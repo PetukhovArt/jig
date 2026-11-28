@@ -180,18 +180,18 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 | atom | group | apply |
 | --- | --- | --- |
-| [automate-repeats](atoms/automate-repeats.md) | process | to any non-trivial edit, migration, analysis or check |
+| [automate-repeats](atoms/automate-repeats.md) | process | to any non-trivial edit, migration, analysis or check: build the tool that does it or proves it (codemod, script, generator) so a reviewer can rerun it |
 | [autonomy](atoms/autonomy.md) | process | when you are about to ask the human 'should I do X?' or to stop and wait |
 | [context-window](atoms/context-window.md) | process | when context fills up: large outputs, long files, repeated reads, fan-out work |
 | [lessons-to-checks](atoms/lessons-to-checks.md) | process | when you catch yourself writing the same instruction a second time, or see a recurring correction or review finding |
-| [questions](atoms/questions.md) | process | before you ask the human anything, or when you interview them about a plan |
+| [questions](atoms/questions.md) | process | before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices |
 | [small-steps](atoms/small-steps.md) | process | to multistep work and to how you stack commits and merge requests |
 | [writing-for-agents](atoms/writing-for-agents.md) | process | when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md |
 | [design-it-twice](atoms/design-it-twice.md) | design | when facing a novel module interface, data shape or architectural decision with no precedent in the codebase, or when a new requirement lands in an existing design |
 | [do-less](atoms/do-less.md) | design | when sizing a change, adding an option or abstraction, or sequencing an addition |
 | [domain-model](atoms/domain-model.md) | design | when writing stateful logic, designing types, naming a new field or term, or when code branches a lot on the same shape |
 | [module-depth](atoms/module-depth.md) | design | before you write code that crosses a function boundary: a new or changed signature, exported type or module surface |
-| [one-way](atoms/one-way.md) | design | when introducing a new API, abstraction or way of doing a task while old ones exist |
+| [one-way](atoms/one-way.md) | design | when introducing a new API, abstraction or way of doing a task while old ones exist: migrate every caller and delete the old way in the same wave |
 | [patterns](atoms/patterns.md) | design | when designing a module interface with two or more variants, or when untangling complex code: a switch on type, an instanceof chain, duplicated conditional creation, an import cycle |
 | [shared-state](atoms/shared-state.md) | design | when concurrent actors, modules or runs might write the same file, key, branch or state object, or when a command must survive crashes and retries |
 | [system-edges](atoms/system-edges.md) | design | when wiring validation, error handling, adapters or imports across modules |
@@ -204,7 +204,7 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 | [typescript](atoms/typescript.md) | code | when reading or editing TypeScript |
 | [change-impact](atoms/change-impact.md) | proof | before you change code other code depends on |
 | [evidence](atoms/evidence.md) | proof | to every claim in a reply or report |
-| [prove-shippable](atoms/prove-shippable.md) | proof | after completing a task, before declaring done |
+| [prove-shippable](atoms/prove-shippable.md) | proof | after completing a task, before declaring done: verify against the real artifact, not a proxy, a self-report or 'it compiles' |
 | [root-causes](atoms/root-causes.md) | proof | when debugging |
 | [why-this-number](atoms/why-this-number.md) | proof | before you trust, report or act on a measured number: a speedup, a regression, a latency, a throughput, an eval score |
 | [reader-cost](atoms/reader-cost.md) | review | when shaping or reviewing code that is hard to trace |
@@ -216,7 +216,7 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- roles:start -->
 
-<details><summary><b>All 24 roles</b></summary>
+<details><summary><b>All 17 roles</b></summary>
 
 | role | tier / effort | when |
 | --- | --- | --- |
@@ -224,23 +224,16 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 | [comment-pruner](skills/jig/references/roles/comment-pruner.md) | fast/low | Use in jig-prune-comments, one per batch of files, to delete comments the comments atom does not allow. Edits only inside one function; hands everything else back. |
 | [composer](skills/jig/references/roles/composer.md) | standard/medium | Use in jig-review, one per architectural Important finding, to write its expanded thread text from the judge's evidence. Writes text only; the verdict is given. |
 | [deepener](skills/jig/references/roles/deepener.md) | deep/high | Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding. |
-| [explainer](skills/jig/references/roles/explainer.md) | deep/medium | Use in investigation (How step) to merge the explorer maps into one explanation of how the code works. Spot-checks their file:line claims; synthesizer answers Why instead. |
-| [explorer](skills/jig/references/roles/explorer.md) | standard/medium | Use in investigation (How step), 2 to 4 in parallel, to map one angle of the code with file:line. Read only, gathers without concluding; investigator searches history instead. |
+| [explorer](skills/jig/references/roles/explorer.md) | standard/medium | Use in investigation (How step) to map the code behind a question with file:line. Read only, gathers without concluding. |
 | [finder](skills/jig/references/roles/finder.md) | deep/high | Use in jig-review, per partition as jig review-plan prints (behavior, and conventions when the project adds such angles), to hunt candidates for its angles in its part of a diff. |
 | [fixer](skills/jig/references/roles/fixer.md) | standard/high | Use in mr-watching, one per merge request in its worktree, to fix, decline or defer each reviewer thread. Handles review threads only, not a general code fixer. |
-| [investigator](skills/jig/references/roles/investigator.md) | deep/high | Use in investigation (Why step), one per evidence source, to find why code is the way it is in commits, merge requests or docs. Gathers dated evidence, not code maps. |
 | [journal-auditor](skills/jig/references/roles/journal-auditor.md) | standard/medium | Use in afk-mode to audit an unattended run against git log and the diff. Lists decisions without evidence and unproven done claims, or says clean. |
 | [module-sketcher](skills/jig/references/roles/module-sketcher.md) | deep/high | Use in the coliseum fan-out (module-design), several in parallel, to sketch one candidate module interface in its own location. Commits to one shape; referee compares. |
 | [outcome-checker](skills/jig/references/roles/outcome-checker.md) | deep/medium | Use in jig-review on a re-review with no developer replies, to give every earlier open finding exactly one status against the current tree. Read only. |
 | [poster](skills/jig/references/roles/poster.md) | fast/low | Use in jig-review-cycle, on the orchestrator's command, to post one merge request's findings from its state file, resolve threads and post replies. Executes only; decides nothing. |
 | [referee](skills/jig/references/roles/referee.md) | deep/high | Use in the coliseum cross-judge (module-design) to score candidate designs against the rubric and red flags and name a base. Read only; verifier judges review findings. |
-| [reflect-divergent](skills/jig/references/roles/reflect-divergent.md) | deep/high | Use in the weekly loop (references/loop.md) to turn jig loop candidates into proposals through the divergent lens: what the others miss, including a wrong rule. |
-| [reflect-judgment](skills/jig/references/roles/reflect-judgment.md) | deep/high | Use in the weekly loop (references/loop.md) to turn jig loop candidates into proposals through the judgment lens: mistakes that need a better atom or flow step. |
-| [reflect-synthesizer](skills/jig/references/roles/reflect-synthesizer.md) | deep/high | Use in the weekly loop (references/loop.md) to merge the three reflect tables and filter proposals into accepted, rejected and backlog. |
-| [reflect-tooling](skills/jig/references/roles/reflect-tooling.md) | deep/high | Use in the weekly loop (references/loop.md) to turn jig loop candidates into proposals through the tooling lens: mistakes a check, message or tool fix can stop. |
 | [review-cycle-pass](skills/jig/references/roles/review-cycle-pass.md) | standard/high | Use in jig-review-cycle, one per invocation, to run a whole pass away from the invoking session and return only its summary. Orchestrates; never reviews or posts by hand. |
 | [review-runner](skills/jig/references/roles/review-runner.md) | deep/medium | Use in jig-review-cycle, one per actionable merge request in its worktree, or from jig-review when the plan has finders, to run jig-review end to end and return its proof of run. Never posts. |
-| [synthesizer](skills/jig/references/roles/synthesizer.md) | deep/high | Use in investigation (Why step) to reconcile the investigators' evidence into found, inferred and unknown. Hunts for gaps; explainer merges code maps for How instead. |
 | [test-reviewer](skills/jig/references/roles/test-reviewer.md) | standard/medium | Use in jig-review, one per partition whose diff adds or changes tests (kind tests), to find wrong and redundant tests for angle 16. Reports only; never deletes or edits a test. |
 | [ui-reviewer](skills/jig/references/roles/ui-reviewer.md) | deep/high | Use in flow ui, each round, to review UI against its reference and the project's rules from shots and code. Read only; each finding cites a shot region or file:line and a rule; never fixes. |
 | [verifier](skills/jig/references/roles/verifier.md) | deep/medium | Use in jig-review, one per cluster of candidates, to judge them on a different model than the finder: a verdict, severity and class per candidate, each on a quoted line. |

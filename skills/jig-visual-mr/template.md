@@ -15,7 +15,7 @@ Two diagrams and one contract block explain more than five code blocks. Cut type
 
 Every view and subheading is optional. Name and order them by the change, not by this list.
 
-- **Two mermaid flowcharts, before and now**: the default start of How it works. Always vertical (`flowchart TD`), even when a view elsewhere is `LR`: a horizontal chain shrinks to the page width until its font is unreadable, a vertical one reads top to bottom. Up to ~7 nodes each; a diagram that needs more hides a second change. Escaped angle brackets and quotes in node labels break the render first.
+- **Two mermaid flowcharts, before and now**: the default start of How it works, written as ```` ```mermaid ```` blocks that the host renders (not terminal art). Always vertical (`flowchart TD`): a horizontal chain shrinks to the page width until its font is unreadable. Up to ~7 nodes each; a diagram that needs more hides a second change. Escaped angle brackets and quotes in node labels break the render first.
   `TD` alone does not keep a diagram narrow: mermaid puts the nodes of one level in a row. To keep it vertical and readable:
   - at most two nodes on one level: no node with more than two inputs or two outputs;
   - no arrow back up and no hub that every arrow runs into: such arrows cross the whole width;

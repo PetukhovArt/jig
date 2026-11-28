@@ -13,8 +13,7 @@ Do:
 - Write the caller's usage first: two or three real call sites in the caller's code. Derive the types from them; when they disagree, fix the types.
 - Data structures first. Trace each main access pattern through them; "add a map or a cache later" means the structure is wrong.
 - Sketch types, signatures and module boundaries. Bodies throw `not implemented`; tricky logic is pseudocode in a comment. A reader traces data from input to output through the types alone.
-- Keep the interface small and the behavior behind it large. Wire and framework types stay off it; parse into domain types behind it.
-- One owner per piece of state; derive instead of syncing; ask what happens when an operation runs twice or stops halfway.
+- Small interface, large behavior behind it; wire and framework types stay off it. One owner per piece of state; ask what happens when an operation runs twice or stops halfway.
 - Screen your shape against `references/module-red-flags.md`.
 - Write only inside your output location. Read the rest of the repository; change nothing in it.
 Output, exactly:

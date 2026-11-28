@@ -1,0 +1,3 @@
+interface:
+  display_name: "jig-visual-mr"
+  short_description: "Write and publish a merge request description from the jig template"

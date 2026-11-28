@@ -2,45 +2,31 @@
 
 The feature list is the contract of the video: every item is shown or narrated, and nothing outside it is. It lives in `<workdir>/features.md`.
 
-## 1. Find the project's changelog standard
+## Source of the items
 
-The project may already define how a change is told to its readers. Look, in order:
+- The project may already define how a change is told to its readers: look at the pointers in `AGENTS.md` / `CLAUDE.md`, then search the docs (`git grep -il -E "changelog|release notes" -- "*.md"`). Found: its format, item types and writing rules govern the list.
+- An MR or PR with a changelog block in that format: take its items as they stand and check each against the diff; an item the diff does not back is dropped and reported to the user.
+- No block, or a bare commit range: read the diff (`git diff <base>...<head> --stat`, then the files behind each user-facing path) and write the items yourself.
 
-1. The pointers in `AGENTS.md` / `CLAUDE.md` (a line naming a changelog, release-notes or MR-description standard).
-2. A search of the repo docs: `git grep -il -E "changelog|release notes" -- "*.md"` over `docs/`, `CONTRIBUTING.md`, `.github/`, `.gitlab/`.
+Each item is **what the user got**, one sentence in the product's language, with no file or symbol names. Only types a viewer can see (`feat`, `fix`, `perf`) become items.
 
-Found: its format, item types and writing rules govern the list. Not found: use the default format below.
+## Columns
 
-## 2. Derive the items
+- **Show**: the UI path that demonstrates it, from the MR's "how to test" section when it has one, else from the code (menu label, button, route).
+- **Proof**: what on screen proves the item (a new window, a value, a message). The viewer must see the difference, not infer it.
+- **Mode**: `show` when the path is reachable in the running app with its current data; `narrate` when it needs something the demo cannot stage (second monitor, permissions, a crash condition). A `narrate` item gets one sentence in a neighbouring step.
 
-- **MR / PR with a changelog block** already written in the project's format: take its items as they stand. Check each against the diff; an item the diff does not back is dropped and reported to the user.
-- **No block, or a bare commit range**: read the diff (`git diff <base>...<head> --stat`, then the files behind each user-facing path) and write the items yourself under the standard's writing rules.
-
-Each item is **what the user got**, one sentence in the product's language, with no file or symbol names. Types that a viewer can see (`feat`, `fix`, `perf`) become video items; team-only types (`refactor`, `docs`, `test`, `chore`) stay out.
-
-## 3. Add the demo columns
-
-For every item, fill:
-
-- **Show**: the UI path that demonstrates it, taken from the MR's "how to test" section when it has one, else from the code (the entry point: menu label, button, route).
-- **Proof**: what on screen proves the item (a new window, a value, a message). A viewer must see the difference, not infer it.
-- **Mode**: `show` when the path is reachable in the running app with its current data, `narrate` when it needs something the demo cannot stage (second monitor, permissions, a crash condition). A `narrate` item gets one sentence in a neighbouring step.
-
-## Default format
-
-Used when the project has none:
+Default format, when the project has none:
 
 ```markdown
 # <MR title>
 
 | # | Type | Item | Show | Proof | Mode |
 |---|------|------|------|-------|------|
-| 1 | feat | Scene opens in a separate window | tab context menu → "Open in separate window" | a second window with the scene | show |
+| 1 | feat | A report opens in a separate window | tab context menu, "Open in separate window" | a second window with the report | show |
 | 2 | fix | reopening a closed tab no longer shows an empty canvas | close tab, reopen | canvas renders | show |
 ```
 
-Types: `feat` (new capability), `fix` (a bug the user felt), `perf` (a speed-up the user notices). 1 to 5 items; more than 5 means the video needs splitting per item group, ask the user.
+1 to 5 items; more than 5 means the video needs splitting per item group: ask the user.
 
-## Done when
-
-Every item has Show, Proof and Mode filled, and the user has seen the table and answered: edits applied, or approved as is.
+Done when every item has Show, Proof and Mode, and the user has seen the table and answered: edits applied, or approved as is.

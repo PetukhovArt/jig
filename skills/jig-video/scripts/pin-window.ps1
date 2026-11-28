@@ -1,5 +1,5 @@
 # Restores the window titled exactly -Title, puts it at the top-left of the primary screen (-Secondary: of the first other screen)
-# and sizes its client area to -Width x -Height physical pixels; at 100% scaling that equals CSS pixels, so `--pos` targets hold on any monitor.
+# and sizes its client area to -Width x -Height physical pixels; at 100% scaling that equals CSS pixels, so positions in CSS pixels hold on any monitor.
 param([Parameter(Mandatory)][string]$Title, [Parameter(Mandatory)][int]$Width, [Parameter(Mandatory)][int]$Height, [switch]$Secondary)
 
 Add-Type @'

@@ -7,40 +7,35 @@ argument-hint: "<task, with how you will know it is done>"
 
 # jig
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}` when the agent sets it, otherwise the directory two levels above this file. Below, `<root>` means this path.
-CLI: `node "<root>/bin/jig.mjs" <command>`; `jig <command>` in flows means this. Atoms: `<root>/atoms/<name>.md`. Flows: `<root>/skills/jig/flows/<name>.md`. Roles: `<root>/skills/jig/references/roles/<name>.md`, indexed with tier and effort in `<root>/skills/jig/references/roles.md`.
+`<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file. CLI: `node "<root>/bin/jig.mjs"`, written `jig` in flows. Atoms: `<root>/atoms/`, flows: `<root>/skills/jig/flows/`, roles: `<root>/skills/jig/references/roles/` (tier and effort in `references/roles.md`).
 
 ## Non-negotiables
-These hold for the whole task, in every flow.
-- **Evidence.** Every claim carries its label in the same sentence: measured (you ran it and saw the output), inferred (from code you read, with `file:line`), or guess (say what would confirm it). A fact you can observe by running something, you run; never hand the human a check you could run. Never fabricate a link, an output or a citation.
-- **hitl by default.** Reversible work proceeds without asking: edits, local commits, branches, worktrees, checks, subagents. A fact is looked up or run, never asked. A fork you can settle by running something is settled by an experiment. Only a real product or taste choice goes to the human: ask it in your reply, with your recommendation, and wait (format: atom `questions`).
-- **afk** when the human said they are away or must not be waited on ("going to bed", "don't stop", "until done") or the flow is `afk-mode`: take the default you recommend, keep going, and list in the final report each question, the option you took and what the human could tell you instead.
-- **Irreversible waits, always**: force-push to a shared branch, deploys, deleting data or branches you did not create, messages to other people, merging, publishing.
-- **Questions are text in your reply.** A tool that blocks the session on a question, or may be turned off, is not a channel.
-- **Context window.** Bulk reading (many files, long logs, wide searches) goes to a subagent with pointers (paths, line ranges), not pasted content. You own every subagent's output: check its diff or claims and write your own summary.
+- **Evidence.** Label each claim measured, inferred (`file:line`) or guess (what would confirm it). Run what you can observe; never hand the human a check you could run.
+- **hitl by default.** Reversible work proceeds unasked; settle a fork by an experiment. A real product or taste choice goes to the human as text in your reply, with a recommendation, then wait (atom `questions`).
+- **afk** when the human is away or said not to wait, or in `afk-mode`: take your recommended default and keep going; the final report lists each question, the option taken and the alternative.
+- **Always wait** before force-pushing a shared branch, deploying, deleting data or branches you did not create, messaging people, merging, publishing.
+- **Context window.** Bulk reading goes to a subagent with pointers; you own its output.
 
 ## Before the first step
-1. Restate the task in one line each: the goal, the done check (something that can pass or fail), the proof you will show, what is already known, the constraints. Missing done check: propose one and continue with it.
-2. Pick the flow whose description fits. None fits, or the work is large and cross-cutting: `custom-flow`.
-3. Read the flow file. Copy its numbered steps verbatim into a todo list, before any task-specific items: the todo tool if the session has one, otherwise a list in your reply, updated at each step. A step you do not do stays in the list as `skip: <reason>`. Mark a step done when it is done; no in-progress updates.
+Restate the goal, the done check (can pass or fail; none given: propose one), the proof you will show and the constraints. Pick the flow (`custom-flow` when none fits or the work is large and cross-cutting). Copy its numbered steps verbatim into a todo list; a step you skip stays as `skip: <reason>`.
 
 ## While working
-- When a step names an atom, read `<root>/atoms/<name>.md` before acting on that step. When what you are about to do matches a trigger in the atom index below, read that atom too.
+- A step that names an atom: read `<root>/atoms/<name>.md` first. Read also an atom whose trigger in the index below matches your next action.
 - When a step names a role, spawn a subagent whose prompt begins `Read <root>/skills/jig/references/roles/<name>.md and follow it.`, then your brief: goal, scope, file pointers, and the paths of the atoms it must read. Do not read the role file yourself. Its tier and effort are in `references/roles.md`; run `jig tiers` once per session for the models of each tier; no mapping for this agent: pick the model that fits the tier description in `references/tiers.md`. OpenCode's `task` tool takes no model: pass `subagent_type: jig-<tier>`. Review what it returns; do not pass its text through.
-- Code crossing a function boundary → `flows/module-design.md` before writing it.
-- **App control**: a way to bring the app up in the right checkout (Where the app runs, below), act as the user (click, type and press keys on elements the user sees), replay a named use case, take a screenshot and read the layout. Which tool gives it is your judgment by the environment: for example agent-view, a browser DevTools protocol client or computer use. A step that drives the app uses the app's own runtime and port, never a browser or a port picked by default. A use case is text in the project's behavior catalog; recording a replay of it is the tool's business. No tool found: that step is `skip: no app control`.
-- **A check never takes the user's focus**: the keyboard, the mouse or the window the user works in. Headless when the tool can, otherwise a window started without activation and behind other windows. Never move or close the window the user is watching. A check that takes none of them runs without asking: in the background, on a monitor the user is not working on, or while the user works remotely and not with this machine's keyboard and mouse. Only a check that would take them (a tool that drives the real input devices while the user uses them): in hitl, ask before taking the screen. Afk: never take the screen and never drop the check silently; do the rest of the task, leave the checks that need the screen to the end, record `jig skip-verify --level <what did run> --why "the check would take the user's screen"`, and end the report with the checks left, their time estimate and the question whether to run them now.
-- **Where the app runs**: never run the dev server or a verify in a checkout where another agent writes code at the same time. One writer working in turn (edit, commit, then run): the dev server and the verify run in its own checkout. A slot (`jig slot show <n> <branch>`, the `jig-slots` skill) only when another agent writes in that checkout meanwhile or it serves another task; a slot shows commits only, so commit first.
-- Hooks may deny an edit or keep you from finishing. Read the reason, fix the cause, do not work around it.
+- Code crossing a function boundary: `flows/module-design.md` first.
+- **App control**: a tool that starts the app, acts as the user on elements they see, replays a named use case from the project's behavior catalog and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
+- **A check never takes the user's focus** (keyboard, mouse, a window they watch): headless, or an unactivated window behind others. A check that must take it: hitl asks first; afk skips it, finishes the rest, runs `jig skip-verify --level <what ran> --why "the check would take the user's screen"` and ends the report with the checks left and whether to run them now.
+- **Where the app runs**: never in a checkout where another agent writes meanwhile; a lone writer uses its own. Otherwise a slot (`jig slot show <n> <branch>`, skill `jig-slots`), which shows commits only: commit first.
+- A hook denial: fix the cause it names, never work around it.
 
 ## Atoms
 <!-- atoms:start -->
 **Process**
-- `automate-repeats`: Apply to any non-trivial edit, migration, analysis or check
+- `automate-repeats`: Apply to any non-trivial edit, migration, analysis or check: build the tool that does it or proves it (codemod, script, generator) so a reviewer can rerun it
 - `autonomy`: Apply when you are about to ask the human 'should I do X?' or to stop and wait
 - `context-window`: Apply when context fills up: large outputs, long files, repeated reads, fan-out work
 - `lessons-to-checks`: Apply when you catch yourself writing the same instruction a second time, or see a recurring correction or review finding
-- `questions`: Apply before you ask the human anything, or when you interview them about a plan
+- `questions`: Apply before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices
 - `small-steps`: Apply to multistep work and to how you stack commits and merge requests
 - `writing-for-agents`: Apply when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md
 
@@ -49,7 +44,7 @@ These hold for the whole task, in every flow.
 - `do-less`: Apply when sizing a change, adding an option or abstraction, or sequencing an addition
 - `domain-model`: Apply when writing stateful logic, designing types, naming a new field or term, or when code branches a lot on the same shape
 - `module-depth`: Apply before you write code that crosses a function boundary: a new or changed signature, exported type or module surface
-- `one-way`: Apply when introducing a new API, abstraction or way of doing a task while old ones exist
+- `one-way`: Apply when introducing a new API, abstraction or way of doing a task while old ones exist: migrate every caller and delete the old way in the same wave
 - `patterns`: Apply when designing a module interface with two or more variants, or when untangling complex code: a switch on type, an instanceof chain, duplicated conditional creation, an import cycle
 - `shared-state`: Apply when concurrent actors, modules or runs might write the same file, key, branch or state object, or when a command must survive crashes and retries
 - `system-edges`: Apply when wiring validation, error handling, adapters or imports across modules
@@ -66,7 +61,7 @@ These hold for the whole task, in every flow.
 **Proof**
 - `change-impact`: Apply before you change code other code depends on
 - `evidence`: Apply to every claim in a reply or report
-- `prove-shippable`: Apply after completing a task, before declaring done
+- `prove-shippable`: Apply after completing a task, before declaring done: verify against the real artifact, not a proxy, a self-report or 'it compiles'
 - `root-causes`: Apply when debugging
 - `why-this-number`: Apply before you trust, report or act on a measured number: a speedup, a regression, a latency, a throughput, an eval score
 
@@ -96,9 +91,7 @@ These hold for the whole task, in every flow.
 - `session-resume`: resume work a previous session left.
 - `ui`: build or change the UI part of a task against a reference (a design, an image, an existing implementation, a spec) or the project's own design system, then prove it on every target, width and theme.
 <!-- flows:end -->
-Every code-changing flow ends with the shared step in `flows/mr.md`.
-Reviewing someone else's merge request: the `jig-review` skill in mode `review`.
-The weekly improvement loop: when the user asks for it, follow `references/loop.md`.
+Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. The weekly improvement loop, when asked: `references/loop.md`.
 
 ## Reply
-Follow the flow's `Reply:` contract. Name each atom that changed a decision and the decision it changed; an atom named without one is noise.
+Follow the flow's `Reply:`. Name each atom that changed a decision and the decision.

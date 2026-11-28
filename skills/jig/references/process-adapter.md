@@ -10,16 +10,7 @@ A team's review process differs per project: what signals "review me" (a label, 
 { "reviewCycle": { "processAdapter": "tools/review-process.mjs" } }
 ```
 
-A path relative to the project root (the main checkout), absolute, or `~/…`. `jig review-cycle <sub> --adapter <path>` overrides it for one call. How jig starts it, by extension:
-
-| Extension | Started as | Note |
-| --- | --- | --- |
-| `.mjs`, `.js`, `.cjs` | `node <path> <op> …` | Preferred: runs the same on every OS. |
-| `.sh` | `bash <path> <op> …` | On Windows: Git for Windows' `bash.exe` (found next to `git`), never WSL's `System32\bash.exe`, which cannot see Windows paths. `JIG_BASH` overrides. Print `repo_dir` with `git rev-parse --show-toplevel` (`C:/…`); a Git Bash path (`/c/…`) is converted. |
-| `.ps1` | `powershell -NoProfile -ExecutionPolicy Bypass -File <path>` (`pwsh` elsewhere) | |
-| anything else | the file itself | An executable with a shebang on Unix, an `.exe` on Windows. |
-
-The adapter runs with the main checkout as its working directory.
+A path relative to the project root (the main checkout), absolute, or `~/…`. `jig review-cycle <sub> --adapter <path>` overrides it for one call. The adapter runs with the main checkout as its working directory. jig starts `.mjs`, `.js` and `.cjs` with node (preferred: the same on every OS), `.sh` with bash, `.ps1` with PowerShell, anything else as the file itself. On Windows `.sh` runs under Git for Windows' `bash.exe`, never WSL's `System32\bash.exe`, which cannot see Windows paths (`JIG_BASH` overrides); print `repo_dir` with `git rev-parse --show-toplevel` (`C:/…`; a Git Bash path `/c/…` is converted).
 
 **No adapter configured: the built-in default.** The queue is the forge's open merge requests where you are a reviewer (GitLab: `reviewer_id`; GitHub: review requested from you or reviewed by you), refs are `!<number>`, `rules` is `stale=on`, no spec, no base-check bullets, and `transition` records nothing. `jig review-cycle queue` says so on its first line, `WARNING built-in adapter: …`, and the cycle's summary repeats it: a pass on the wrong queue is caught before anything is posted, not at the verdict.
 
@@ -36,13 +27,7 @@ The adapter runs with the main checkout as its working directory.
 
 ## Ops
 
-| Op | Output | Used by |
-| --- | --- | --- |
-| `queue` | `ROW` and `NOTE` lines | `jig review-cycle queue` |
-| `rules <refs>` | `key=value` lines | `jig review-cycle queue` |
-| `base-check` | `- ` bullet lines, maybe none | `jig review-cycle base-check` |
-| `spec <refs>` | one path, or nothing | `jig review-cycle spec` |
-| `transition <ref> returned\|ready\|none` | lines for the summary | `jig review-cycle verdict` |
+`queue` (`ROW` and `NOTE` lines), `rules <refs>` (`key=value` lines), `base-check` (`- ` bullet lines, maybe none), `spec <refs>` (one path, or nothing), `transition <ref> returned|ready|none` (lines for the summary; called by `jig review-cycle verdict`).
 
 Rows are tab-separated:
 
@@ -56,25 +41,3 @@ NOTE  <refs>  <text>
 - `rules` keys: `stale=on|off`: whether the stale re-review rule applies to these refs. `off` when the trigger itself means "the developer answered" (a status the developer sets after fixing), so a triggered merge request is never stale. Absent means `off`.
 - `spec` prints the path of a file with the task's spec, by the one definition in `skills/jig-review/steps/01-prepare.md` ("Spec"): the task's tracker text with its subtasks and comments, or a spec or PRD document the task links; never a document that only describes the code the task touches. Nothing: the review reads the tasks the merge request names itself, by the same definition.
 - `transition` targets: `returned` (the ref goes back to its developer), `ready` (nothing left to fix; the ref waits on a human's approval: approval itself is never an adapter op), `none` (the cycle saw an approval and clears its own marker). jig calls it once per ref, as the last step of a cycle.
-
-## Example
-
-```js
-#!/usr/bin/env node
-// review-process.mjs: label-driven GitLab. A ref is !<iid>.
-import { execFileSync } from 'node:child_process'
-const [op, refs, target] = process.argv.slice(2)
-const api = (path) => {
-  try { return JSON.parse(execFileSync('glab', ['api', path], { encoding: 'utf8' })) }
-  catch { process.stderr.write(`ERROR ${path}\n`); process.exit(3) }
-}
-const repoDir = execFileSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).trim()
-if (op === 'queue') {
-  for (const mr of api('projects/:fullpath/merge_requests?state=opened&labels=Waiting%20for%20review&per_page=100')) {
-    const approved = api(`projects/:fullpath/merge_requests/${mr.iid}/approvals`).approved_by.length > 0
-    console.log(['ROW', `!${mr.iid}`, repoDir, mr.iid, mr.source_branch, mr.draft, approved ? 'APPROVED' : 'pending', mr.web_url].join('\t'))
-  }
-} else if (op === 'rules') console.log('stale=on')
-else if (op === 'transition') { /* swap the status label of each ref in `refs` to `target` */ }
-else if (op !== 'spec' && op !== 'base-check') process.exit(2)
-```

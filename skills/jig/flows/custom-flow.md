@@ -8,14 +8,12 @@ description: "no flow fits, or the work is large and cross-cutting: frame it, de
 
 Atoms: prove-shippable, small-steps, design-it-twice, shared-state, do-less, lessons-to-checks.
 
-1. Frame. Ground first (the how step of `flows/investigation.md`), then state: done as a predicate that can pass or fail; the scale in numbers (units, call sites, files, effort) and the blockers grounding found; the rigor, biased high: a one-way door or a wide blast radius gets more gates and artifacts, a reversible low-stakes step gets fewer. Rigor is gates and artifacts, not effort.
-2. A run of hours: present the frame and its trade-offs in your reply and wait for the go (hitl). afk: continue and report it.
-3. Design the workflow. Atomic units that each land on their own; the riskiest unknown first. Build the verification harness before the work and capture its baseline from the current state, so every check reads "old value, new value". A one-way-door design goes through `flows/module-design.md`; mechanical work whose shape is settled does not. Fan out only across seams, each worker in its own worktree (atom shared-state). Write the phase list down: it is what the human reviews. Add its units to the todo list between this step and step 5.
-4. Run each unit as an experiment: the hypothesis, the smallest change, a measurement against the predicate on the real artifact, keep or revert. The verdict is VERIFIED, NOT VERIFIED or INCONCLUSIVE; inconclusive is not a pass, and a negative is reported. Pair delegated work with your review of its diff. A worker that games a gate: reset it and harden the brief. A wrong gate: fix the gate in its own change.
-5. Keep the decision trail as each unit lands: one row per decision, kept or reverted, with `jig task-status log` (fields: `<root>/skills/jig-task-status/SKILL.md`).
-6. Verify the whole against the predicate from step 1 on the real product, not only the harness. A correction you made twice becomes a check (atom lessons-to-checks).
-7. Code changed: `flows/mr.md`. Otherwise `skip: no code changed`.
+1. Ground (`flows/investigation.md`, how step), then frame: done as a predicate that can pass or fail, the scale in numbers, the blockers, the rigor (biased high for a one-way door or a wide blast radius). A run of hours: show the frame and wait for the go (hitl; afk continues and reports it).
+2. Design the workflow before code: atomic units that each land alone, riskiest unknown first; the verification harness built first with its baseline captured, so every check reads old value, new value; a one-way-door design through `flows/module-design.md`; fan out only across seams, each worker in its own worktree. Write the phase list down and add its units to the todo list.
+3. Run each unit as an experiment: hypothesis, smallest change, measurement against the predicate on the real artifact, keep or revert. Verdict VERIFIED, NOT VERIFIED or INCONCLUSIVE (not a pass); negatives are reported. Review every delegate's diff; a worker that games a gate is reset with a harder brief, a wrong gate is fixed in its own change. Log one row per decision with `jig task-status log` (fields: `<root>/skills/jig-task-status/SKILL.md`).
+4. Verify the whole against step 1's predicate on the real product, not only the harness. A correction you made twice becomes a check (atom lessons-to-checks).
+5. Code changed: `flows/mr.md`; else `skip: no code changed`.
 
-Before the reply run `jig task-status open` in the session language: the page opens in the browser.
+Run `jig task-status open` in the session language before the reply.
 
-Reply: the workflow you designed, the rigor and why, the trail, what is verified against the predicate, what is still open.
+Reply: the workflow, the rigor and why, the trail, what is verified against the predicate, what is open.

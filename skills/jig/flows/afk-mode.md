@@ -8,19 +8,11 @@ description: "work unattended toward a checkable done condition, or turn a queue
 
 Atoms: autonomy, small-steps, prove-shippable, shared-state.
 
-The afk stance of atom autonomy holds for the whole run. Progress: read `<root>/skills/jig-task-status/SKILL.md` and follow it for the whole run.
+The afk stance of atom autonomy holds for the whole run; progress follows `<root>/skills/jig-task-status/SKILL.md`. One task (default) or a queue delivered as a stack of merge requests.
 
-Mode: one task (default), or a queue of tasks delivered as a stack of merge requests.
+1. Done is a check that can pass or fail; a queue is done when every item is in the stack with a verdict or parked with a reason. Right after the `start` row, `jig task-status plan` every step of this flow and each queue item; a dropped one gets `--result "skipped: <why>"` or `"superseded: <by what>"`.
+2. Wake with what the user granted (for example `/loop` on that check), never a fixed duration. Loop: the smallest change, verify, commit or revert; `jig task-status log` every decision, reverts included, and for a choice only the human can make, your default with the question and the alternative. Stop only when the condition holds or you are blocked; a plateau is not a block. Parallel workers write each in their own worktree (the agent's own, or `jig worktree seed <dir>`).
+3. Queue, per item: a fresh delegate builds it through its flow up to the merge request, a dependent item branching from its parent's branch. You alone rebase or retarget; delegates push only their own branch and report its tip and intended parent. Each request targets its parent's branch and states its verification level; pre-MR verdicts go to the log, not the description. Rebase the stack bottom-up before landing starts. Never merge, never arm auto-merge: the human lands (`flows/mr-watching.md`, merge step). One task: `skip: one task`.
+4. One subagent with role `journal-auditor` compares the log with `git log` and the diff and lists claims without evidence. Run `jig task-status open` in the session language before the reply.
 
-1. Write the done condition as a check that can pass or fail (a command, a count, a replay). "Work on it for an hour" is not a condition. A queue: done is every item in the stack with its verdict, or parked with the reason. Right after the `start` row, declare the plan with `jig task-status plan`: every step of this flow and, in queue mode, every queue item (each merge request to open), all as todo. A step or item you drop later gets `--result "skipped: <why>"` or `"superseded: <by what>"`.
-2. Set the wake mechanism the user granted (for example `/loop` on that check), never a fixed duration.
-3. Loop: the smallest change toward the condition, verify it, then commit it or revert it. Log every decision with `jig task-status log`, reverted attempts included.
-4. A choice only the human can make: take your recommended default, continue, and log the question, the option taken and what the human could say instead.
-5. Parallel workers each write in their own worktree (the agent's own, or `jig worktree seed <dir>` on a new one). UI checks run where SKILL.md says (Where the app runs).
-6. A plateau is not a stop. Stop only when the condition holds, or when you are truly blocked; then write up why.
-7. Queue mode, per item: a fresh delegate builds it through its flow up to the merge request. An item that depends on another branches from that item's branch, not from the trunk. You are the only writer of the stack's shape: you alone rebase or retarget a link; delegates push only their own branch and report its tip and intended parent. Each merge request targets its parent's branch and carries its verification level in its description; its pre-MR review verdict goes to the delegate's report and the task-status log. Before landing starts, absorb trunk drift by rebasing the stack bottom-up. Never merge, never arm auto-merge: the human lands the stack (`flows/mr-watching.md`, merge step, on their command). One task: `skip: one task`.
-8. At the end: one subagent with role `journal-auditor` compares the task-status log with `git log` and the diff, and lists claims without evidence.
-
-Before the reply run `jig task-status open` in the session language: the page opens in the browser.
-
-Reply: the done condition, iterations run, what landed (commits, or the stack from root to tip with one verdict line per link), what was reverted or parked and why, each question with the default taken, the final state of the condition, the auditor's list, the task-status log path.
+Reply: the condition's final state, iterations, what landed (commits, or the stack root to tip with a verdict per link), what was reverted or parked, each question with the default taken, the auditor's list, the log path.

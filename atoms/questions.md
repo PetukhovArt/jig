@@ -1,6 +1,6 @@
 ---
 name: questions
-description: "Apply before you ask the human anything, or when you interview them about a plan. Look facts up, settle observable forks by experiment, and ask only real choices, each with your recommendation and its vote split."
+description: "Apply before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices."
 metadata:
   group: Process
 ---

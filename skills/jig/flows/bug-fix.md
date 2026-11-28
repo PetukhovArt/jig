@@ -8,17 +8,14 @@ description: "reproduce, find the root cause, fix, prove."
 
 Atoms: root-causes, prove-shippable, change-impact, tests.
 
-Discipline for steps 1 to 4 and 7: `references/diagnosis.md`.
+`references/diagnosis.md` governs steps 1, 3, 5 and 6.
 
-1. Feedback loop: build a tight loop that goes red on the bug, on the surface where the user sees it (diagnosis phase 1). Done when you have run one command that shows the user's exact symptom.
-2. UI touched? Your judgment of what the user will see: the bug shows in the UI, or the fix will change what the user sees. The answer does not depend on whether the app can run here: a changed color, font, label, layout or field the user sees is `ui` even when the proof will be tests only. Record it always: `jig ui scope ui "<why>"` or `jig ui scope none "<why>"`. Ui, app control available (SKILL.md): reuse the feature's use case from the behavior catalog, or record the reproduction path with the app control tool and add it to the catalog; the loop of step 1 and its rerun in step 8 drive the app on its runtime. Ui, no app control: `skip: no app control`, the loop runs through a test or a script. None: `skip: UI not touched`. A fix that changes what the user sees (layout, styles, components) builds and proves that part as `flows/ui.md`, the bug's own screenshot as its reference.
-3. Understand the area: the how and why steps of `flows/investigation.md`, as deep as the bug needs.
-4. Minimize, hypothesize, instrument (diagnosis phases 2 to 4) until you reach the first place the system went wrong.
-5. The fix crosses a function boundary (a signature, an exported type or a module's public surface): `flows/module-design.md` first. Otherwise `skip: the fix stays inside one function`.
-6. Name the fact the fix is safe because of (atom change-impact).
-7. Fix it at the root, every instance of the same mistake. A fix that spans several modules goes to a delegate with a brief, as in `flows/feature.md` step 7; you review its diff. A regression test only when the bug has a cheap local test path and the test passes atom tests: write it before the fix, see it fail for the bug's reason, commit it before the fix. Otherwise `skip: <reason>`, the loop is the proof.
-8. Rerun the same loop: red before, green after. Then clean up (diagnosis phase 6).
-9. Update the feature's behavior catalog and its use case when the project keeps them.
-10. Pre-MR stage: `flows/mr.md`. Always its review of your diff (`jig-review` in mode `pre-mr`) and cleanup. Only when the user asked for a merge request or the repo has a remote: the UI proof, `jig pre-mr`, commits on a branch and the merge request.
+1. Build a loop that goes red on the bug on the surface where the user sees it (phase 1): one command you ran shows the exact symptom.
+2. `jig ui scope`, as `flows/ui.md` says (the bug shows in the UI or the fix changes what the user sees). UI, app control: reuse the use case from the behavior catalog or record the reproduction path and add it; the loop drives the app. No app control: `skip: no app control`, the loop is a test or script. No UI: `skip: UI not touched`. A fix that changes what the user sees is built and proved per `flows/ui.md`, the bug's screenshot as its reference.
+3. Understand the area (`flows/investigation.md`, how and why steps), then minimize, hypothesize, instrument (phases 2 to 4) to the first place the system went wrong.
+4. Name the fact the fix is safe because of (atom change-impact). A fix crossing a function boundary: `flows/module-design.md` first; else `skip: the fix stays inside one function`.
+5. Fix at the root, every instance; a fix over several modules goes to a delegate as in `flows/feature.md` step 5. A regression test when a cheap local test path exists and atom tests allows it: committed before the fix, seen failing for the bug's reason; else `skip: <reason>`, the loop is the proof.
+6. Rerun the loop: red before, green after; clean up (phase 6). Update the behavior catalog and use case if the project has them.
+7. `flows/mr.md`: its review (`jig-review`, mode `pre-mr`) and cleanup always run; the rest only when a merge request is wanted.
 
-Reply: what was broken, the root cause with `file:line` and the hypothesis that held, the fix, how you verified it. Paste the failing-then-passing loop output verbatim.
+Reply: what was broken, the root cause with `file:line` and the hypothesis that held, the fix, how you verified it; the failing-then-passing loop output verbatim.
