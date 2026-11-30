@@ -12,10 +12,10 @@ Every finder gets the whole diff. The questions are split, not the material.
 
 - [1](1.line-by-line.md) · line by line: errors inside a line and a function
 - [2](2.removed-behavior.md) · removed behavior: what was lost with the removed code
-- [3](3.call-tracing.md) · call tracing: what breaks for the callers
+- [3](3.call-tracing.md) · call tracing: what breaks for the callers; a callback that acts after teardown, disable or resubscribe
 - [4](4.language-traps.md) · language traps: the pitfalls of the language
 - [5](5.wrappers.md) · wrappers and proxies: something not forwarded to the wrapped object
-- [12](12.guard-siblings.md) · guard without siblings: a check added in one place of several
+- [12](12.guard-siblings.md) · guard without siblings: a check added in one place of several; a late-delivery guard one layer has and another lacks
 - [14](14.security.md) · security: a sink in the diff with a path from untrusted input
 
 ## Efficiency: survives ONLY as `CONFIRMED` with the proven rate

@@ -1,0 +1,7 @@
+schema_version: "1.1"
+name: review-lifecycle
+description: Branch feature adds a hub adapter whose callbacks still act after disable, and a test whose synchronous mock hub hides that race, reviewed against main.
+tags: [review, lifecycle]
+context:
+  scaffold_script: scaffold.sh
+  add_dirs: []

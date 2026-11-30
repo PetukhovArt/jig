@@ -57,6 +57,30 @@
         }
       ],
       "source": "evals/agent/review-ux"
+    },
+    {
+      "id": "jig-evals-review-lifecycle",
+      "repo": {
+        "scaffold": "evals/agent/review-lifecycle/scaffold.sh",
+        "plugin": true
+      },
+      "range": "main..feature",
+      "mode": "review",
+      "description": "evals/agent/review-lifecycle/fixture/REVIEW_TARGET.md",
+      "mustFind": [
+        {
+          "where": "src/features/stream-sync/stream-sync-adapter.ts:62",
+          "mechanism": "the hub callbacks onChannelChanged and onSettingsChanged never check that their subscription is still current or the adapter still enabled; QueuedEventHub.receive delivers after an awaited decode to the handlers subscribed when the server event arrived, so events in flight at setEnabled(false) still call server.selectChannel and publish a snapshot, and after a re-enable the old subscription's late events run too (PresenceLayer.join already drops late results with members.get(cameraId) !== member)",
+          "severity": "Important"
+        },
+        {
+          "where": "src/features/stream-sync/stream-sync-adapter.test.ts:40",
+          "mechanism": "the test 'disable removes the subscription' uses a MockHub that delivers synchronously and drops every event after unsubscribe, unlike the real hub, so it cannot see the late-delivery race and still claims the disable lifecycle is covered",
+          "severity": "Important"
+        }
+      ],
+      "mustNotPost": [],
+      "source": "synthetic reproduction of a missed review regression: a subscriber callback acts on a late event after teardown (disable or re-enable), and its unit test mocks the event hub synchronously so the race stays hidden"
     }
   ]
 }
