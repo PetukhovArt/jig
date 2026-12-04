@@ -306,6 +306,42 @@ const headOf = (dir: string): string | undefined => {
 const changedFiles = (dir: string, from: string, to: string): string[] =>
   from === to ? [] : git(['diff', '--name-only', '-z', from, to], dir).stdout.split('\0').filter(Boolean)
 
+const READY_TIMEOUT_SECONDS = 120
+const READY_INTERVAL_MS = 2000
+
+const pause = (ms: number): void => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+const lastLine = (text: string): string => text.trim().split(/\r?\n/).at(-1) ?? ''
+
+const slotReady = (args: string[]): number => {
+  const { values, positionals } = parseArgs({ args, options: { timeout: { type: 'string' } }, allowPositionals: true, strict: true })
+  const slot = parseSlotNumber(positionals[0])
+  const timeout = Number(values.timeout ?? READY_TIMEOUT_SECONDS)
+  if (positionals.length !== 1 || slot === undefined || !(timeout > 0)) return fail('usage: slot ready <N> [--timeout <seconds>]', 2)
+  const context = loadContext()
+  const ready = context.slots?.ready
+  if (ready === undefined) return fail('no slots.ready in .jig/config.jsonc: set the command that exits 0 once the app in a slot reaches its working screen', 2)
+  const worktree = findSlot(context, slot)
+  if (typeof worktree === 'string') return fail(worktree, 1)
+  const ports = context.slots === undefined ? {} : slotPorts(context.slots, slot)
+  const env = { ...process.env, ...Object.fromEntries(Object.entries(ports).map(([key, port]) => [key, String(port)])), JIG_SLOT: String(slot) }
+  const started = Date.now()
+  let output = ''
+  for (;;) {
+    const result = spawnSync(ready, { cwd: worktree.path, env, shell: true, windowsHide: true, encoding: 'utf8', timeout: timeout * 1000 })
+    if (result.status === 0) {
+      print(`slot ${slot} ready after ${Math.round((Date.now() - started) / 1000)} s`)
+      return 0
+    }
+    output = lastLine(`${result.stdout ?? ''}\n${result.stderr ?? ''}`)
+    if (Date.now() - started + READY_INTERVAL_MS > timeout * 1000) break
+    pause(READY_INTERVAL_MS)
+  }
+  return fail(`slot ${slot} not ready after ${timeout} s: ${ready} ${output === '' ? 'printed nothing' : `last printed: ${output}`}`, 1)
+}
+
 const slotRelease = (args: string[]): number => {
   const { positionals } = parseArgs({ args, options: {}, allowPositionals: true, strict: true })
   const slot = parseSlotNumber(positionals[0])
@@ -364,6 +400,7 @@ const slotShow = (args: string[]): number => {
 const subcommands = new Map<string, Command>([
   ['new', slotNew],
   ['show', slotShow],
+  ['ready', slotReady],
   ['release', slotRelease],
   ['ls', slotLs],
   ['rm', slotRm],

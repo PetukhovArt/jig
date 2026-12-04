@@ -2642,6 +2642,7 @@ var SLOT_KEYS = [
   "worktreesDir",
   "install",
   "dev",
+  "ready",
   "runtime",
   "verifyRuntime",
   "linkedPackages",
@@ -2660,6 +2661,7 @@ var readSlots = (validator, value) => {
   const readers = {
     install: (raw) => validator.string(raw, at("install")),
     dev: (raw) => validator.string(raw, at("dev")),
+    ready: (raw) => validator.string(raw, at("ready")),
     runtime: (raw) => validator.oneOf(raw, at("runtime"), RUNTIMES),
     verifyRuntime: (raw) => validator.oneOf(raw, at("verifyRuntime"), VERIFY_RUNTIMES),
     linkedPackages: (raw) => validator.strings(raw, at("linkedPackages")),
@@ -10360,6 +10362,39 @@ var headOf = (dir2) => {
   return result.ok ? result.stdout.trim() : void 0;
 };
 var changedFiles2 = (dir2, from, to) => from === to ? [] : git(["diff", "--name-only", "-z", from, to], dir2).stdout.split("\0").filter(Boolean);
+var READY_TIMEOUT_SECONDS = 120;
+var READY_INTERVAL_MS = 2e3;
+var pause2 = (ms) => {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+};
+var lastLine = (text4) => text4.trim().split(/\r?\n/).at(-1) ?? "";
+var slotReady = (args) => {
+  const { values, positionals } = parseArgs7({ args, options: { timeout: { type: "string" } }, allowPositionals: true, strict: true });
+  const slot = parseSlotNumber(positionals[0]);
+  const timeout = Number(values.timeout ?? READY_TIMEOUT_SECONDS);
+  if (positionals.length !== 1 || slot === void 0 || !(timeout > 0)) return fail3("usage: slot ready <N> [--timeout <seconds>]", 2);
+  const context = loadContext();
+  const ready = context.slots?.ready;
+  if (ready === void 0) return fail3("no slots.ready in .jig/config.jsonc: set the command that exits 0 once the app in a slot reaches its working screen", 2);
+  const worktree = findSlot(context, slot);
+  if (typeof worktree === "string") return fail3(worktree, 1);
+  const ports = context.slots === void 0 ? {} : slotPorts(context.slots, slot);
+  const env = { ...process.env, ...Object.fromEntries(Object.entries(ports).map(([key, port]) => [key, String(port)])), JIG_SLOT: String(slot) };
+  const started = Date.now();
+  let output = "";
+  for (; ; ) {
+    const result = spawnSync8(ready, { cwd: worktree.path, env, shell: true, windowsHide: true, encoding: "utf8", timeout: timeout * 1e3 });
+    if (result.status === 0) {
+      print(`slot ${slot} ready after ${Math.round((Date.now() - started) / 1e3)} s`);
+      return 0;
+    }
+    output = lastLine(`${result.stdout ?? ""}
+${result.stderr ?? ""}`);
+    if (Date.now() - started + READY_INTERVAL_MS > timeout * 1e3) break;
+    pause2(READY_INTERVAL_MS);
+  }
+  return fail3(`slot ${slot} not ready after ${timeout} s: ${ready} ${output === "" ? "printed nothing" : `last printed: ${output}`}`, 1);
+};
 var slotRelease = (args) => {
   const { positionals } = parseArgs7({ args, options: {}, allowPositionals: true, strict: true });
   const slot = parseSlotNumber(positionals[0]);
@@ -10417,6 +10452,7 @@ var slotShow = (args) => {
 var subcommands2 = /* @__PURE__ */ new Map([
   ["new", slotNew],
   ["show", slotShow],
+  ["ready", slotReady],
   ["release", slotRelease],
   ["ls", slotLs],
   ["rm", slotRm]

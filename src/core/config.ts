@@ -62,6 +62,7 @@ export interface SlotsConfig {
   worktreesDir: string
   install?: string
   dev?: string
+  ready?: string
   runtime?: (typeof RUNTIMES)[number]
   verifyRuntime?: (typeof VERIFY_RUNTIMES)[number]
   linkedPackages?: string[]
@@ -246,6 +247,7 @@ const SLOT_KEYS = [
   'worktreesDir',
   'install',
   'dev',
+  'ready',
   'runtime',
   'verifyRuntime',
   'linkedPackages',
@@ -265,6 +267,7 @@ const readSlots = (validator: Validator, value: unknown): SlotsConfig | undefine
   const readers: Record<Exclude<(typeof SLOT_KEYS)[number], 'worktreesDir'>, (raw: unknown) => unknown> = {
     install: (raw) => validator.string(raw, at('install')),
     dev: (raw) => validator.string(raw, at('dev')),
+    ready: (raw) => validator.string(raw, at('ready')),
     runtime: (raw) => validator.oneOf(raw, at('runtime'), RUNTIMES),
     verifyRuntime: (raw) => validator.oneOf(raw, at('verifyRuntime'), VERIFY_RUNTIMES),
     linkedPackages: (raw) => validator.strings(raw, at('linkedPackages')),

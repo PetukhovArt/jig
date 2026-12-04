@@ -21,6 +21,7 @@ A human edits it; `jig slot new` refuses without it. Then detect the values, pro
 ```
 
 - `ports`: each entry takes `base` and `step` (both required) and `target` (default `.env`); `slot new` writes `base + N*step` into the target. `slotEnv` writes N itself, only when the dev script already derives its ports from a slot number.
+- `ready`: a command that exits 0 once the app in a slot reaches its working screen, not only once a port answers (a page that renders its main list, a health route that checks the backend). `jig slot ready <N> [--timeout <s>]` runs it in the slot dir with the slot's ports and `JIG_SLOT` in the environment, every 2 s until it passes or the timeout (default 120 s) runs out. Run it after starting the app and before driving it; a verifier runs it before every check.
 - `dev`, `runtime`, `verifyRuntime`, `linkedPackages`, `instance` are validated and never read: they are notes for the agent (the dev command, the app runtime, the runtime the control tool attaches to, local `npm link` deps, per-runtime identity). Nothing acts on them.
 - `clearCache`: build-cache dirs wiped at `slot new`, for env baked at build time (Install and build cache). `worktree.copyFiles`: files inside a folder ignored in full that seed must copy too (`git ls-files --others --ignored --exclude-standard --directory` shows such folders as one `dir/` line). `worktree.seedExclude`: ignored files that must not reach another checkout. `worktree.depsPool`: `{}` for an npm or yarn project whose `node_modules` costs minutes to install.
 

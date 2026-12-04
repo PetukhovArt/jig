@@ -51,6 +51,7 @@
         "worktreesDir": { "type": "string" },
         "install": { "type": "string" },
         "dev": { "type": "string" },
+        "ready": { "type": "string" },
         "runtime": { "enum": ["electron", "tauri", "browser", "none"] },
         "verifyRuntime": { "enum": ["electron", "tauri", "browser"] },
         "linkedPackages": { "type": "array", "items": { "type": "string" } },

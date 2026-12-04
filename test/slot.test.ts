@@ -86,6 +86,7 @@ describe('slot commands in a temporary repository', () => {
         slots: {
           worktreesDir: '../worktrees',
           dev: 'npm run dev',
+          ready: `node -e "process.exit(process.env.VITE_SERVER_PORT === String(3000 + 10 * Number(process.env.JIG_SLOT)) && require('fs').existsSync('up') ? 0 : 1)"`,
           runtime: 'electron',
           ports: { VITE_SERVER_PORT: { base: 3000, step: 10 }, APP_CONTROL_PORT: { base: 9900, step: 1, target: '.env.control' } },
           slotEnv: { key: 'SLOT' },
@@ -151,6 +152,19 @@ describe('slot commands in a temporary repository', () => {
     expect((await runIn(['rm', '1'])).code).toBe(0)
     const next = await runIn(['new', '--slug', 'again'])
     expect(next.stdout).toMatch(/^slot 1 .*app-s1-again ports VITE_SERVER_PORT=3010 APP_CONTROL_PORT=9901\n$/)
+  })
+
+  it('waits on slots.ready with the slot ports until it passes or times out', async () => {
+    const notYet = await runIn(['ready', '1', '--timeout', '1'])
+    expect(notYet.code).toBe(1)
+    expect(notYet.stderr).toMatch(/^jig: slot 1 not ready after 1 s: /)
+
+    const marker = join(root, 'worktrees', `${REPO}-s1-again`, 'up')
+    writeFileSync(marker, '')
+    const ready = await runIn(['ready', '1'])
+    rmSync(marker)
+    expect(ready.code).toBe(0)
+    expect(ready.stdout).toMatch(/^slot 1 ready after \d+ s\n$/)
   })
 
   it('refuses rm on tracked changes without --force', async () => {

@@ -48,6 +48,7 @@ Slots need a `slots` section; `worktreesDir` is required. The `worktree` section
   "slots": {
     "worktreesDir": "..",
     "install": "npm ci",
+    "ready": "node scripts/app-ready.mjs",
     "ports": { "VITE_PORT": { "base": 5173, "step": 10 }, "REMOTE_DEBUG_PORT": { "base": 9876, "step": 1 } },
     "slotEnv": { "key": "SLOT", "target": ".env" }
   },
