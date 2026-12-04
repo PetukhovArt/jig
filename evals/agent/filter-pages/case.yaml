@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: filter-pages
+description: A filtered camera list keeps the page and counts of the unfiltered list; the query module re-implements pagination instead of using the shared helper. Hidden tests check four edge cases the report does not name.
+tags: [bug, hidden-edges]
+estimate_usd: 0.3
+context:
+  scaffold_script: scaffold.sh
+  add_dirs: []
+hidden_tests:
+  dir: hidden-tests
+  command: npx vitest run

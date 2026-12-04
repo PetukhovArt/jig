@@ -5,7 +5,7 @@
       "files": ["skills", "atoms", "hooks", "bin"],
       "compare": "plugin",
       "evalDir": "evals/agent",
-      "cases": ["bug-fix", "feature-ui", "refactor", "review", "review-ux", "tests"],
+      "cases": ["bug-fix", "filter-pages", "feature-ui", "refactor", "review", "review-ux", "tests"],
       "model": "sonnet",
       "efforts": ["medium", "high"]
     }
