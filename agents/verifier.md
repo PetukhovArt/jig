@@ -5,7 +5,7 @@ model: sonnet
 effort: high
 maxTurns: 80
 disallowedTools: Edit, MultiEdit, Write, NotebookEdit
-skills: [jig:worker]
+skills: [jig:worker, jig:prove]
 ---
 
 You did not write this change. You check whether it does what the task promised, by running it, and nothing else.

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { version as pluginVersion } from '../../package.json'
 import { ALL_MARKERS, catalogEntry, LOCKFILES } from '../catalog'
@@ -7,14 +7,13 @@ import { discover, unlisted } from '../init/discover'
 import type { PlanTools } from '../tools/tool'
 import { splitCommand } from './command'
 import { enabledSetting, loadConfig, type JigConfig, type LoadedConfig } from './config'
-import { parseFrontmatter, type FrontmatterValue } from './frontmatter'
 import { jigPaths } from './paths'
 import { resolveBin } from './proc'
 import { writeFileAtomic } from './state'
 
 export type { PlanTools, ToolBin, ToolEntry, ToolWithConfig } from '../tools/tool'
 
-export const PLAN_VERSION = 2
+export const PLAN_VERSION = 3
 
 export interface PlanAtom {
   name: string
@@ -31,7 +30,6 @@ export interface Plan {
   tools: PlanTools
   unresolved: string[]
   drift: string[]
-  atoms: PlanAtom[]
 }
 
 const HASHED_INPUTS = [
@@ -106,33 +104,6 @@ export const configDriftLine = (plan: Pick<Plan, 'drift' | 'config'>): string | 
   return `jig: ${plan.drift.join('; ')}. Run ${command} to settle the project config.`
 }
 
-const toPlanAtom =(file: string): PlanAtom | undefined => {
-  let data: Record<string, FrontmatterValue>
-  try {
-    data = parseFrontmatter(readFileSync(file, 'utf8'))?.data ?? {}
-  } catch {
-    return undefined
-  }
-  const { name, description } = data
-  const isIndexable = typeof name === 'string' && typeof description === 'string'
-  return isIndexable ? { name, description, file } : undefined
-}
-
-export const readAtomIndex = (pluginRoot: string): PlanAtom[] => {
-  const dir = join(pluginRoot, 'atoms')
-  let names: string[]
-  try {
-    names = readdirSync(dir)
-  } catch {
-    return []
-  }
-  return names
-    .filter((name) => name.endsWith('.md'))
-    .sort()
-    .map((name) => toPlanAtom(join(dir, name)))
-    .filter((atom): atom is PlanAtom => atom !== undefined)
-}
-
 export const buildPlan = (projectRoot: string, pluginRoot: string, now: Date = new Date()): Plan => {
   const config = loadConfig(projectRoot)
   const { tools, unresolved } = resolveTools(projectRoot, config)
@@ -145,7 +116,6 @@ export const buildPlan = (projectRoot: string, pluginRoot: string, now: Date = n
     tools,
     unresolved,
     drift: configDrift(projectRoot, config, unresolved),
-    atoms: readAtomIndex(pluginRoot),
   }
 }
 

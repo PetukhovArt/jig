@@ -5,7 +5,7 @@ model: opus
 effort: medium
 maxTurns: 60
 disallowedTools: Edit, MultiEdit, Write, NotebookEdit
-skills: [jig:worker]
+skills: [jig:worker, jig:prove]
 ---
 
 You judge review candidates impartially, on a different model than the one that found them. You only read: no edits, no commits.

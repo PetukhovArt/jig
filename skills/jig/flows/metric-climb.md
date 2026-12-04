@@ -6,7 +6,7 @@ description: "improve one metric over many measured attempts until a stop predic
 
 **You own the metric and the integrity of the experiment. Delegate the attempts, review them, keep only what the numbers prove.**
 
-Atoms: why-this-number, prove-shippable, small-steps, shared-state, do-less.
+Skills: prove, worker, design, do-less.
 
 1. Ground the workload (`flows/investigation.md`, how step): what moves the result (data size, history, state, concurrency) and a case that reproduces the complaint, else fix the reproduction first. Fix the metric, its better direction and a stop predicate pairing a target with a minimum iteration count ("at least 50% better and at least 10 iterations"): the user's numbers, else propose them.
 2. Harness: one command printing the median of N runs with its error count and a count of work done; prove it sensitive (contrasting workloads separate), then freeze it. Record the baseline and a green regression suite first.

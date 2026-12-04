@@ -1,6 +1,8 @@
 ---
 name: domain-model
-description: "Naming a type, field or term; an if/else growing on one shape; an ADR-level decision."
+description: "Apply when naming a type, field or term, when an if/else grows on one shape, or for an ADR-level decision."
+metadata:
+  kind: discipline
 ---
 
 # Domain model
@@ -11,7 +13,7 @@ Apply it every time you write a name or a stateful shape.
 
 - Take names from the nearest glossary: `GLOSSARY.md` (or `*glossary*.md`) in the directory of the files you change or one above, or the one `GLOSSARY-MAP.md` assigns to them. A word on a term's `_Avoid_` line is wrong for that concept. Ticket wording is the user's language, not the code's. No glossary: nothing to look up.
 - A feature that grows an if/else chain by one more branch is the sign of a missing model. Put the domain in a structure (a union, a state machine, a registry) so an illegal state cannot be written.
-- Fields that mean something only in some states become one variant per state (atom `typescript`).
+- Fields that mean something only in some states become one variant per state (skill `jig:code` (TypeScript)).
 - A rule that lives in outside functions makes the model anemic: move the rule onto the data it guards. A DTO at a boundary stays plain.
 
 ## Procedure

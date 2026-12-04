@@ -59,7 +59,7 @@ node evals/proof.mjs check [--enforce] [--json]
 
 `check` reports each part as proven, missing, stale (its files, model or effort changed since the proof) or not proven. `npm run check` runs it in report mode; `--enforce` fails on anything but proven.
 
-`scripts/context-budget.mjs` (also in `npm run check`) measures, at four characters per token, what jig adds to every session (model-invocable skill and agent descriptions, the `SessionStart` and `UserPromptSubmit` hook text on a sample project), what `/jig` adds when it routes, and the heaviest routed flow with its atoms. It fails above `evals/context-budget.json`; `--write` sets the budget to the measured values, `--verbose` prints every line.
+`scripts/context-budget.mjs` (also in `npm run check`) measures, at four characters per token, what jig adds to every session (model-invocable skill and agent descriptions, the `SessionStart` and `UserPromptSubmit` hook text on a sample project), what `/jig` adds when it routes, and the heaviest routed flow with its skills. It fails above `evals/context-budget.json`; `--write` sets the budget to the measured values, `--verbose` prints every line.
 
 ## Benchmarks
 

@@ -6,7 +6,7 @@ argument-hint: "[pre-mr] [<merge request URL or number>] [quick|full|<selector>]
 
 # jig-review
 
-Plugin root: `${CLAUDE_PLUGIN_ROOT}` when the agent sets it, otherwise the directory two levels above this file; below, `<root>` means this path and `<skill>` means `<root>/skills/jig-review`. CLI: `node "<root>/bin/jig.mjs" <command>`. Atoms: `<root>/atoms/<name>.md`. Agents: `<root>/agents/<name>.md`, spawned as `jig:<name>` (a host without plugin agents: a subagent told to read that file and `<root>/skills/worker/SKILL.md`). Forge commands (`glab`, `gh`): `<root>/skills/jig/references/forge.md`, only when a merge request is involved.
+Plugin root: `${CLAUDE_PLUGIN_ROOT}` when the agent sets it, otherwise the directory two levels above this file; below, `<root>` means this path and `<skill>` means `<root>/skills/jig-review`. CLI: `node "<root>/bin/jig.mjs" <command>`. Skills: `<root>/skills/<name>/SKILL.md`. Agents: `<root>/agents/<name>.md`, spawned as `jig:<name>` (a host without plugin agents: a subagent told to read that file and `<root>/skills/worker/SKILL.md`). Forge commands (`glab`, `gh`): `<root>/skills/jig/references/forge.md`, only when a merge request is involved.
 
 ## Start here
 
@@ -49,7 +49,7 @@ The other layout, by `--layout solo`, `JIG_REVIEW_LAYOUT` or the project config:
 - **A spawn's description is `<Role> <detail> !<iid>`**: the role word first (`Finder`, `Judge`, `Deepener`, `Outcome check`), the merge request number with `!`, e.g. `Finder bugs-1 !12`. `jig review cost` attributes the subagent's spend by it; without a merge request, `<Role> <detail>`.
 - **Subagents only read.** Every brief says that edits and commits are forbidden.
 - **A review never runs tests**, builds or installs dependencies, you included: a claim only a test would settle is not proven (a candidate is `REFUTED: not proven`, an outcome stays `unverified`).
-- **Briefs give paths, not text.** A subagent reads the skill files it needs itself: the brief names their absolute paths as `jig review-plan` prints them (angle files, atoms, gate files). Paste only what is not a file: the diff command, candidates, facts and decisions, the project's severity sections.
+- **Briefs give paths, not text.** A subagent reads the skill files it needs itself: the brief names their absolute paths as `jig review-plan` prints them (angle files, skills, gate files). Paste only what is not a file: the diff command, candidates, facts and decisions, the project's severity sections.
 - **Subagents run in the foreground and report to you only.** Several spawns in one message run in parallel. A background subagent may deliver its report to the session at the top (a review cycle, which must never act on findings) and keeps running after you fail. Never `sleep`, never read a subagent's output file in a loop: every such turn re-sends the whole context.
 - **Read shared context once** ([finders](steps/04-finders.md#shared-context)): the diff index; each finder reads its own partition's diff parts.
 - **Finders are spawned fresh, never forked**, with the tier and effort `jig review-plan` printed: a fork inherits the spawner's effort, and a partition finder needs nothing of its context.

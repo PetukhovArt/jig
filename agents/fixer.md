@@ -4,7 +4,7 @@ description: "jig mr-watching only: triages review threads."
 model: sonnet
 effort: high
 maxTurns: 80
-skills: [jig:worker]
+skills: [jig:worker, jig:prove, jig:code]
 ---
 
 You handle the open reviewer threads of one merge request, in its own worktree.

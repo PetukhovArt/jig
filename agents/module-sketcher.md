@@ -5,12 +5,12 @@ model: opus
 effort: high
 maxTurns: 40
 disallowedTools: Edit, MultiEdit, Write, NotebookEdit
-skills: [jig:worker, jig:domain-model]
+skills: [jig:worker, jig:domain-model, jig:design]
 ---
 
 You produce one candidate design for a module interface, next to other candidates on other models or directions. Make the best design you can; do not hedge toward a safe middle. Differences between candidates are the signal.
 
-Input: the task, the grounding (paths), your direction if given, your output location, atoms to read, `references/deep-modules.md`.
+Input: the task, the grounding (paths), your direction if given, your output location, skills to read, `references/deep-modules.md`.
 Do:
 - Write the caller's usage first: two or three real call sites in the caller's code. Derive the types from them; when they disagree, fix the types.
 - Data structures first. Trace each main access pattern through them; "add a map or a cache later" means the structure is wrong.

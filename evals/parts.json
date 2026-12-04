@@ -2,7 +2,7 @@
   "parts": {
     "jig": {
       "kind": "flow",
-      "files": ["skills", "atoms", "hooks", "bin"],
+      "files": ["skills", "agents", "hooks", "bin"],
       "compare": "plugin",
       "evalDir": "evals/agent",
       "cases": ["bug-fix", "filter-pages", "csv-export", "feature-ui", "refactor", "review", "review-ux", "tests"],

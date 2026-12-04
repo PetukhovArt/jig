@@ -1,10 +1,10 @@
 # UX catalog
 
-Data for atom `ux`: the values that break UI and what the break looks like. The rules stay in the atom.
+Data for skill `jig:ux`: the values that break UI and what the break looks like. The rules stay in the skill.
 
 ## Failure signatures
 
-What the user sees, its usual cause and fix. Before you report one, find the box owner (atom `ux`, section A): a wrapper may already apply the fix.
+What the user sees, its usual cause and fix. Before you report one, find the box owner (skill `jig:ux`, section A): a wrapper may already apply the fix.
 
 | Seen | Cause | Fix |
 | --- | --- | --- |

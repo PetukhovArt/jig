@@ -1,9 +1,11 @@
 ---
 name: tests
-description: "Apply when you write, change, keep or review a test. Assert what the code's users can observe, so the test fails when that behavior breaks and keeps passing when only the internals change. No test is the default."
+description: "Apply when you write, change, keep or review a test."
+user-invocable: false
 metadata:
-  group: Code
+  kind: discipline
 ---
+
 # Tests
 
 - Default: no new test. Write one only if you can finish the sentence "this test fails when a developer <edit>, which breaks <behavior>" with a realistic edit.

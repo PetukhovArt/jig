@@ -5,7 +5,6 @@ import { build } from 'esbuild'
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const bundlePath = join(root, 'bin', 'jig.mjs')
-const atomsDir = join(root, 'atoms')
 const skillDir = join(root, 'skills', 'jig')
 const roleIndexPath = join(skillDir, 'references', 'roles.md')
 const agentsDir = join(root, 'agents')
@@ -13,12 +12,11 @@ const flowsDir = join(skillDir, 'flows')
 const skillPath = join(skillDir, 'SKILL.md')
 const skillsDir = join(root, 'skills')
 const readmePath = join(root, 'README.md')
-const README_BLOCKS = ['flows', 'skills', 'atoms', 'roles']
+const README_BLOCKS = ['flows', 'skills', 'disciplines', 'roles']
 const FLOWS_START = '<!-- flows:start -->'
 const FLOWS_END = '<!-- flows:end -->'
-const ATOMS_START = '<!-- atoms:start -->'
-const ATOMS_END = '<!-- atoms:end -->'
-const ATOM_GROUPS = ['Process', 'Design', 'Code', 'Proof', 'Review']
+const DISCIPLINES_START = '<!-- disciplines:start -->'
+const DISCIPLINES_END = '<!-- disciplines:end -->'
 const SHARED_FLOW = 'mr'
 const isCheck = process.argv.includes('--check')
 
@@ -90,25 +88,23 @@ const readEntries = (dir, label) =>
     return { file, ...fields }
   })
 
-const triggerOf = (file, description) => {
-  const match = /^(.*?)\.(\s|$)/.exec(description)
-  if (!match) throw new Error(`atoms/${file}: description needs a first sentence ending with a period`)
+const triggerOf = (dir, description) => {
+  const match = /^(Apply .*?)\.(\s|$)/.exec(description)
+  if (!match) throw new Error(`skills/${dir}/SKILL.md: a discipline description is one sentence that starts with "Apply " and ends with a period`)
   return match[1]
 }
 
-const atomIndexLines = () => {
-  const atoms = readEntries(atomsDir, 'atoms').map(({ file, name, description, metadata }) => {
-    const group = metadata?.group
-    if (!ATOM_GROUPS.includes(group)) {
-      throw new Error(`atoms/${file}: metadata.group must be one of ${ATOM_GROUPS.join(', ')}`)
-    }
-    return { group, line: `- \`${name}\`: ${triggerOf(file, description)}` }
-  })
-  return ATOM_GROUPS.flatMap((group) => {
-    const lines = atoms.filter((atom) => atom.group === group).map((atom) => atom.line)
-    return lines.length === 0 ? [] : ['', `**${group}**`, ...lines]
-  }).slice(1)
-}
+const readSkills = () =>
+  readdirSync(skillsDir)
+    .filter((dir) => existsSync(join(skillsDir, dir, 'SKILL.md')))
+    .sort()
+    .map((dir) => ({ dir, ...readFrontmatter(readFileSync(join(skillsDir, dir, 'SKILL.md'), 'utf8')) }))
+
+const isDiscipline = (skill) => skill.metadata?.kind === 'discipline'
+
+const disciplines = () => readSkills().filter(isDiscipline).map(({ dir, name, description }) => ({ dir, name, when: triggerOf(dir, description) }))
+
+const disciplineIndexLines = () => disciplines().map(({ name, when }) => `- \`${name}\`: ${when}`)
 
 const roleIndex = () => {
   const agents = readEntries(agentsDir, 'agents').map(({ file, name, description, model, effort }) => `- agent \`jig:${name}\` (\`agents/${file}\`, ${model}/${effort}): ${description}`)
@@ -138,10 +134,7 @@ const readmeFlows = () => {
 }
 
 const readmeSkills = () => {
-  const skills = readdirSync(skillsDir)
-    .filter((dir) => existsSync(join(skillsDir, dir, 'SKILL.md')))
-    .sort()
-    .map((dir) => ({ dir, ...readFrontmatter(readFileSync(join(skillsDir, dir, 'SKILL.md'), 'utf8')) }))
+  const skills = readSkills().filter((skill) => !isDiscipline(skill))
   return details(`All ${skills.length} skills`, [
     '| skill | started by | what it does |',
     '| --- | --- | --- |',
@@ -157,14 +150,12 @@ const readmeSkills = () => {
   ])
 }
 
-const readmeAtoms = () => {
-  const atoms = readEntries(atomsDir, 'atoms')
-    .map(({ file, name, description, metadata }) => ({ file, name, group: metadata?.group, when: triggerOf(file, description) }))
-    .sort((a, b) => ATOM_GROUPS.indexOf(a.group) - ATOM_GROUPS.indexOf(b.group))
-  return details(`All ${atoms.length} atoms`, [
-    '| atom | group | apply |',
-    '| --- | --- | --- |',
-    ...atoms.map(({ file, name, group, when }) => `| [${name}](atoms/${file}) | ${group.toLowerCase()} | ${cell(when.replace(/^Apply /, ''))} |`),
+const readmeDisciplines = () => {
+  const list = disciplines()
+  return details(`All ${list.length} disciplines`, [
+    '| discipline | apply |',
+    '| --- | --- |',
+    ...list.map(({ dir, name, when }) => `| [${name}](skills/${dir}/SKILL.md) | ${cell(when.replace(/^Apply /, ''))} |`),
   ])
 }
 
@@ -178,7 +169,7 @@ const readmeRoles = () => {
 }
 
 const readmeWithIndexes = () => {
-  const generators = { flows: readmeFlows, skills: readmeSkills, atoms: readmeAtoms, roles: readmeRoles }
+  const generators = { flows: readmeFlows, skills: readmeSkills, disciplines: readmeDisciplines, roles: readmeRoles }
   return README_BLOCKS.reduce(
     (text, block) => replaceBlock(text, `<!-- ${block}:start -->`, `<!-- ${block}:end -->`, generators[block](), 'README.md'),
     normalizeEol(readFileSync(readmePath, 'utf8')),
@@ -190,8 +181,8 @@ const skillWithIndexes = () => {
   const flowLines = readEntries(flowsDir, 'flows')
     .filter(({ name }) => name !== SHARED_FLOW)
     .map(({ name, description }) => `- \`${name}\`: ${description}`)
-  const withAtoms = replaceBlock(text, ATOMS_START, ATOMS_END, atomIndexLines())
-  return replaceBlock(withAtoms, FLOWS_START, FLOWS_END, flowLines)
+  const withDisciplines = replaceBlock(text, DISCIPLINES_START, DISCIPLINES_END, disciplineIndexLines())
+  return replaceBlock(withDisciplines, FLOWS_START, FLOWS_END, flowLines)
 }
 
 const isStale = (path, expected) => {

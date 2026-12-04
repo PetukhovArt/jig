@@ -1,10 +1,22 @@
 ---
-name: writing-for-agents
-description: "Apply when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md."
+name: docs
+description: "Apply when writing a Markdown document or text an agent runs on: README, docs, ADR, a skill, a flow, AGENTS.md or CLAUDE.md."
+user-invocable: false
 metadata:
-  group: Process
+  kind: discipline
 ---
-# Writing for agents
+
+# Docs
+
+## Docs
+
+- A doc exists only if it says what the code cannot: intent, decisions and their reasons, how to run things, terms of the domain. A claim that restates the code drifts: delete it or link to the code.
+- Every claim must hold today. A claim that no longer matches the code is a bug in the doc.
+- An ADR records one decision that was hard to reverse, its context, the options and why the others lost. A routine choice is not an ADR.
+- A glossary term has one meaning across the code, the docs and the conversation. Synonyms for one concept are a finding.
+- Text an agent runs on: section Writing for agents.
+
+## Writing for agents
 
 The goal is predictability: the agent takes the same process every run.
 
@@ -16,5 +28,5 @@ The goal is predictability: the agent takes the same process every run.
 - The environment is a source of truth: scripts, config, directory layout, `--help`. Restate only what looking cannot find: the unwritten convention, the reason, the gotcha.
 - A pointer (a description, an index line, a line naming a file) decides when the agent reads the material. Front-load its leading word, one trigger per case it covers, no synonyms for one case. Material every run needs sits inline; the rest sits behind a pointer. Split a file near 200 lines.
 - Reuse a word the model already knows (tight, red, lever) over a coined term. Use one term per concept everywhere.
-- A rule a check can enforce becomes the check (atom `lessons-to-checks`); the prose goes.
+- A rule a check can enforce becomes the check (skill `jig:correct`); the prose goes.
 - Validate after editing: frontmatter has name and description, every referenced file and name exists. Prove a behavior change by running the agent on a task, not by rereading the text.

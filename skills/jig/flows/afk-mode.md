@@ -6,9 +6,9 @@ description: "work unattended toward a checkable done condition, or turn a queue
 
 **You own the exit condition. Define done, then drive to it without stopping. You never own the landing.**
 
-Atoms: autonomy, small-steps, prove-shippable, shared-state.
+Skills: worker, prove, design.
 
-The afk stance of atom autonomy holds for the whole run; progress follows `<root>/skills/jig-task-status/SKILL.md`. One task (default) or a queue delivered as a stack of merge requests.
+The afk stance of skill `jig:worker` (Autonomy) holds for the whole run; progress follows `<root>/skills/jig-task-status/SKILL.md`. One task (default) or a queue delivered as a stack of merge requests.
 
 1. Done is a check that can pass or fail; a queue is done when every item is in the stack with a verdict or parked with a reason. Right after the `start` row, `jig task-status plan` every step of this flow and each queue item; a dropped one gets `--result "skipped: <why>"` or `"superseded: <by what>"`.
 2. Wake with what the user granted (for example `/loop` on that check), never a fixed duration. Loop: the smallest change, verify, commit or revert; `jig task-status log` every decision, reverts included, and for a choice only the human can make, your default with the question and the alternative. Stop only when the condition holds or you are blocked; a plateau is not a block. Parallel workers write each in their own worktree (the agent's own, or `jig worktree seed <dir>`).

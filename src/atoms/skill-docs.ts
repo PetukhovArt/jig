@@ -34,6 +34,21 @@ const findMentions = (file: string, text: string): { roles: Mention[]; flows: Me
   return { roles, flows, agents }
 }
 
+const SKILL_MENTION = /\bskills? `jig:([a-z0-9-]+)`/g
+const SKILLS_LINE = /^Skills: (.+)$/gm
+const SKILLS_HEADER = /^\*\*Class:\*\*[^\n]*?\*\*Skills?:\*\*([^\n]*)/gm
+const PRELOADED = /^skills: \[([^\]]*)\]$/gm
+
+const skillMentions = (text: string): Mention[] => {
+  const at = (name: string, index: number): Mention => ({ name, file: '', line: lineAt(text, index) })
+  return [
+    ...[...text.matchAll(SKILL_MENTION)].map((match) => at(match[1] ?? '', match.index)),
+    ...[...text.matchAll(SKILLS_LINE)].flatMap((match) => (match[1] ?? '').split(',').map((item) => at(item.trim().split(' ')[0]?.replace(/\.$/, '') ?? '', match.index))),
+    ...[...text.matchAll(SKILLS_HEADER)].flatMap((match) => [...(match[1] ?? '').matchAll(/`([a-z0-9-]+)`/g)].map((name) => at(name[1] ?? '', match.index))),
+    ...[...text.matchAll(PRELOADED)].flatMap((match) => (match[1] ?? '').split(',').map((item) => at(item.trim().replace(/^jig:/, ''), match.index))),
+  ]
+}
+
 const listSkillMarkdown = (pluginRoot: string): string[] => {
   try {
     return readdirSync(join(pluginRoot, 'skills'), { recursive: true, encoding: 'utf8' })
@@ -119,6 +134,13 @@ export const validateSkillDocs = (pluginRoot: string): string[] => {
     ),
     ...agentMentions.filter((mention) => !agentNames.has(mention.name)).map((mention) => `${mention.file}:${mention.line}: agent \`jig:${mention.name}\` does not exist in ${AGENTS_DIR}/`),
   ]
-  const skillErrors = listSkillFolders(pluginRoot).flatMap((folder) => checkSkill(pluginRoot, folder))
-  return [...skillErrors, ...agentErrors, ...flowErrors, ...mentionErrors]
+  const skillFolders = listSkillFolders(pluginRoot)
+  const skillErrors = skillFolders.flatMap((folder) => checkSkill(pluginRoot, folder))
+  const known = new Set(skillFolders)
+  const skillMentionErrors = [...listSkillMarkdown(pluginRoot), ...agents.map((name) => `${AGENTS_DIR}/${name}.md`)].flatMap((file) =>
+    skillMentions(readText(join(pluginRoot, file)).replace(/\r\n/g, '\n'))
+      .filter((mention) => !known.has(mention.name))
+      .map((mention) => `${file}:${mention.line}: skill \`${mention.name}\` does not exist in skills/`),
+  )
+  return [...skillErrors, ...agentErrors, ...flowErrors, ...mentionErrors, ...skillMentionErrors]
 }

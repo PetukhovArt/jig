@@ -77,9 +77,9 @@ const routes = (entryTokens) => {
     .filter((file) => file.endsWith('.md'))
     .map((file) => {
       const text = readFileSync(join(flowsDir, file), 'utf8')
-      const atoms = (/^Atoms:\s*(.+?)\.?$/m.exec(text)?.[1] ?? '').split(',').map((name) => name.trim()).filter(Boolean)
-      const atomTokens = atoms.map((name) => join(root, 'atoms', `${name}.md`)).filter(existsSync).reduce((sum, path) => sum + tokens(readFileSync(path, 'utf8')), 0)
-      return { flow: file.replace(/\.md$/, ''), tokens: entryTokens + tokens(text) + atomTokens }
+      const skills = (/^Skills:\s*(.+?)\.?$/m.exec(text)?.[1] ?? '').split(',').map((item) => item.trim().split(' ')[0]).filter(Boolean)
+      const skillTokens = skills.map((name) => join(root, 'skills', name, 'SKILL.md')).filter(existsSync).reduce((sum, path) => sum + tokens(readFileSync(path, 'utf8')), 0)
+      return { flow: file.replace(/\.md$/, ''), tokens: entryTokens + tokens(text) + skillTokens }
     })
     .sort((left, right) => right.tokens - left.tokens)
 }
@@ -95,7 +95,7 @@ const main = () => {
   const budget = JSON.parse(readFileSync(BUDGET_FILE, 'utf8'))
   const heaviest = result.routes[0]?.tokens ?? 0
   const lines = [
-    `context: ${result.alwaysTokens} tokens in every session (budget ${budget.always}), ${result.entryTokens} more when /jig routes (budget ${budget.entry}), at most ${heaviest} for a routed flow with its atoms (budget ${budget.route}); chars/${CHARS_PER_TOKEN}`,
+    `context: ${result.alwaysTokens} tokens in every session (budget ${budget.always}), ${result.entryTokens} more when /jig routes (budget ${budget.entry}), at most ${heaviest} for a routed flow with its skills (budget ${budget.route}); chars/${CHARS_PER_TOKEN}`,
     ...result.always.filter((item) => item.tokens > 0).map((item) => `  ${item.source}: ${item.tokens}`),
     ...result.routes.map((route) => `  route ${route.flow}: ${route.tokens}`),
   ]

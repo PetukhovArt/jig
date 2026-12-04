@@ -134,10 +134,10 @@ describe('steps', () => {
 })
 
 describe('reads', () => {
-  it('gives every angle file and the atoms it names as paths, so a reader does not search', () => {
+  it('gives every angle file and the skills it names as paths, so a reader does not search', () => {
     const reads = readsFor(process.cwd(), [4, 8])
     expect(reads.angles.map((path) => path.split('/').pop())).toEqual(['4.language-traps.md', '8.efficiency.md'])
-    expect(reads.atoms.map((path) => path.split('/').pop())).toEqual(['typescript.md', 'effects.md', 'why-this-number.md'])
+    expect(reads.skills.map((path) => path.split('/').slice(-2).join('/'))).toEqual(['code/SKILL.md', 'prove/SKILL.md'])
   })
 })
 

@@ -94,7 +94,7 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 | [custom-flow](skills/jig/flows/custom-flow.md) | no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail. |
 | [deepening](skills/jig/flows/deepening.md) | find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks. |
 | [diagnose](skills/jig/flows/diagnose.md) | find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix. |
-| [eval](skills/jig/flows/eval.md) | measure how a change to an atom, flow or skill changes agent behavior before you keep it. |
+| [eval](skills/jig/flows/eval.md) | measure how a change to a skill, flow or agent changes agent behavior before you keep it. |
 | [feature](skills/jig/flows/feature.md) | build new behavior with the right data shape and prove it on the running product. |
 | [investigation](skills/jig/flows/investigation.md) | understand code or a decision without changing it. |
 | [metric-climb](skills/jig/flows/metric-climb.md) | improve one metric over many measured attempts until a stop predicate holds; a one-off slowness fix is perf. |
@@ -127,12 +127,11 @@ The model can start some of them on its own, because a flow, an agent or a sched
 
 <!-- skills:start -->
 
-<details><summary><b>All 16 skills</b></summary>
+<details><summary><b>All 14 skills</b></summary>
 
 | skill | started by | what it does |
 | --- | --- | --- |
 | [`/correct`](skills/correct/SKILL.md) | you | Find the mistakes agents keep repeating in this repository and make each one impossible: a structure, a type, a lint or a test, proven on a real past mistake; prose last. |
-| [`/domain-model`](skills/domain-model/SKILL.md) | you or the model | Naming a type, field or term; an if/else growing on one shape; an ADR-level decision. |
 | [`/grill`](skills/grill/SKILL.md) | you | Interview the user about a plan, a decision or an idea, one question at a time, until every branch of its decision tree is settled. |
 | [`/jig`](skills/jig/SKILL.md) | you | Run a task through a jig flow: pick the flow, track its steps, prove the result. |
 | [`/jig-explain`](skills/jig-explain/SKILL.md) | you | Explain the current topic visually: pseudocode, call trees, file trees, diagrams. |
@@ -146,7 +145,6 @@ The model can start some of them on its own, because a flow, an agent or a sched
 | [`/to-gherkin`](skills/to-gherkin/SKILL.md) | you or the model | Writing acceptance: Gherkin scenarios or an HP/ALT/EXC list. |
 | [`/to-spec`](skills/to-spec/SKILL.md) | you | Turn the current conversation and the code into a spec (a PRD), without interviewing the user. |
 | [`/to-tickets`](skills/to-tickets/SKILL.md) | you | Split a decided plan or spec into tickets on the project's tracker, one vertical slice each, in dependency order. |
-| [`/worker`](skills/worker/SKILL.md) | you or the model | Ground rules and report format of every jig agent; loaded by the jig agents, not the main session. |
 
 </details>
 
@@ -159,7 +157,7 @@ The model can start some of them on its own, because a flow, an agent or a sched
 ```text
        evolution       journal, /jig:correct                 ┐
      orchestration     /jig, flows, review, decision trail   │ thin: models catch up here
-        context        atoms read when they apply            ┘
+        context        skills loaded when they apply         ┘
      verification      gates, tsc, ESLint, stratum, UI proof ┐
         safety         no suppressions, rules for comments   │ solid: worth the effort
        execution       worktrees, slots with a running app   ┘
@@ -173,49 +171,31 @@ The model can start some of them on its own, because a flow, an agent or a sched
 
 **Review findings need evidence.** Finders look for problems aggressively, each with its own question. Then a judge on a different model keeps only what it can prove on quoted lines, so one model's blind spot can't confirm itself. Severity comes from a closed list: `Important` means the merge waits ([review](docs/review.md)).
 
-**Short rules, read when they apply.** There's no giant system prompt. Each rule is a short file (an atom) with a one-line trigger, and the agent reads it only when the work matches.
+**Short rules, read when they apply.** There's no giant system prompt. The rules live in eight discipline skills with a one-line trigger each, and the agent loads one only when the work matches.
 
-## Atoms and roles
+## Disciplines and agents
 
-Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL.md) by when in the work they apply. Roles are templates for the subagents that flows start, each with a model tier and effort ([more](docs/flows.md)).
+Disciplines are those short rules: skills the model or an agent loads when their trigger matches, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL.md). Agents are the subagents flows start, each with its model and effort ([more](docs/flows.md)).
 
-<!-- atoms:start -->
+<!-- disciplines:start -->
 
-<details><summary><b>All 27 atoms</b></summary>
+<details><summary><b>All 9 disciplines</b></summary>
 
-| atom | group | apply |
-| --- | --- | --- |
-| [automate-repeats](atoms/automate-repeats.md) | process | to any non-trivial edit, migration, analysis or check: build the tool that does it or proves it (codemod, script, generator) so a reviewer can rerun it |
-| [autonomy](atoms/autonomy.md) | process | when you are about to ask the human 'should I do X?' or to stop and wait |
-| [context-window](atoms/context-window.md) | process | when context fills up: large outputs, long files, repeated reads, fan-out work |
-| [questions](atoms/questions.md) | process | before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices |
-| [small-steps](atoms/small-steps.md) | process | to multistep work and to how you stack commits and merge requests |
-| [writing-for-agents](atoms/writing-for-agents.md) | process | when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md |
-| [design-it-twice](atoms/design-it-twice.md) | design | when facing a novel module interface, data shape or architectural decision with no precedent in the codebase, or when a new requirement lands in an existing design |
-| [do-less](atoms/do-less.md) | design | when sizing a change, adding an option or abstraction, or sequencing an addition |
-| [module-depth](atoms/module-depth.md) | design | before you write code that crosses a function boundary: a new or changed signature, exported type or module surface |
-| [one-way](atoms/one-way.md) | design | when introducing a new API, abstraction or way of doing a task while old ones exist: migrate every caller and delete the old way in the same wave |
-| [patterns](atoms/patterns.md) | design | when designing a module interface with two or more variants, or when untangling complex code: a switch on type, an instanceof chain, duplicated conditional creation, an import cycle |
-| [shared-state](atoms/shared-state.md) | design | when concurrent actors, modules or runs might write the same file, key, branch or state object, or when a command must survive crashes and retries |
-| [system-edges](atoms/system-edges.md) | design | when wiring validation, error handling, adapters or imports across modules |
-| [ux](atoms/ux.md) | design | when you build, review or attack UI: components, markup, styles, screens |
-| [comments](atoms/comments.md) | code | when you add, keep or review a code comment |
-| [dead-code](atoms/dead-code.md) | code | when deleting code believed unused, or reviewing a diff that leaves an export, file or branch nothing reaches |
-| [docs](atoms/docs.md) | code | when writing, editing or reviewing a Markdown document (README, docs, ADR, glossary) |
-| [effects](atoms/effects.md) | code | when writing or reviewing reactive code (Vue, React, Solid, signals, stores) |
-| [tests](atoms/tests.md) | code | when you write, change, keep or review a test |
-| [typescript](atoms/typescript.md) | code | when reading or editing TypeScript |
-| [change-impact](atoms/change-impact.md) | proof | before you change code other code depends on |
-| [evidence](atoms/evidence.md) | proof | to every claim in a reply or report |
-| [prove-shippable](atoms/prove-shippable.md) | proof | after completing a task, before declaring done: verify against the real artifact, not a proxy, a self-report or 'it compiles' |
-| [root-causes](atoms/root-causes.md) | proof | when debugging |
-| [why-this-number](atoms/why-this-number.md) | proof | before you trust, report or act on a measured number: a speedup, a regression, a latency, a throughput, an eval score |
-| [reader-cost](atoms/reader-cost.md) | review | when shaping or reviewing code that is hard to trace |
-| [smells](atoms/smells.md) | review | when judging whether a hunk is a code smell |
+| discipline | apply |
+| --- | --- |
+| [code](skills/code/SKILL.md) | when writing, reading or reviewing TypeScript, reactive code or a code comment, or code that is hard to trace or smells |
+| [design](skills/design/SKILL.md) | before code crosses a function boundary, for a novel interface or data shape, state that several actors write, or a change other code depends on |
+| [do-less](skills/do-less/SKILL.md) | when sizing a change, adding an option, API or abstraction, or deleting code believed unused |
+| [docs](skills/docs/SKILL.md) | when writing a Markdown document or text an agent runs on: README, docs, ADR, a skill, a flow, AGENTS.md or CLAUDE.md |
+| [domain-model](skills/domain-model/SKILL.md) | when naming a type, field or term, when an if/else grows on one shape, or for an ADR-level decision |
+| [prove](skills/prove/SKILL.md) | to every claim, when debugging, before you trust a number and before you declare a task done |
+| [tests](skills/tests/SKILL.md) | when you write, change, keep or review a test |
+| [ux](skills/ux/SKILL.md) | when you build, review or attack UI: components, markup, styles, screens |
+| [worker](skills/worker/SKILL.md) | when you work a step of a jig task: scope, facts and questions, autonomy, context, small steps, and the report every jig agent ends with |
 
 </details>
 
-<!-- atoms:end -->
+<!-- disciplines:end -->
 
 <!-- roles:start -->
 
@@ -251,6 +231,6 @@ Adapters exist for Claude Code (the plugin's hooks), Grok Build (it reads the sa
 
 ## Docs
 
-[Hooks and gates](docs/hooks.md) · [Configuration](docs/configuration.md) · [UI proof](docs/ui-proof.md) · [Review](docs/review.md) · [Review cycle](docs/review-cycle.md) · [Flows, atoms and roles](docs/flows.md) · [Commands](docs/commands.md) · [Agents](docs/agents.md) · [Evals and benchmarks](docs/evals.md) · [Issues](docs/issues.md) · [Changelog](CHANGELOG.md)
+[Hooks and gates](docs/hooks.md) · [Configuration](docs/configuration.md) · [UI proof](docs/ui-proof.md) · [Review](docs/review.md) · [Review cycle](docs/review-cycle.md) · [Flows, skills and agents](docs/flows.md) · [Commands](docs/commands.md) · [Agents](docs/agents.md) · [Evals and benchmarks](docs/evals.md) · [Issues](docs/issues.md) · [Changelog](CHANGELOG.md)
 
 MIT © Artem Petukhov

@@ -6,7 +6,7 @@ description: "stop cleanly with a resume point."
 
 **You own a clean stop. Leave a checkpoint a cold-start agent can resume from.**
 
-Atoms: autonomy.
+Skills: worker.
 
 Finish or revert the change in flight and stop the subagents you started. Commit work in progress as `wip: <what>` on the current branch. Write `.jig/pause/<branch>.md`: the flow and its step, the todo list with states, the open question, the last decision, the first action on resume; a run with a task-status log also logs a `pause` row (`jig task-status log`).
 

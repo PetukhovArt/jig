@@ -21,7 +21,7 @@ import {
   writeState,
   type SessionState,
 } from '../core/state'
-import { gateEdit, pruneGateClaims, resetGateAtoms } from '../rules/gate'
+import { gateEdit, pruneGateClaims, resetGateSkills } from '../rules/gate'
 import { deliver, markTold, resetTold } from '../context/deliver'
 import { RULE_FILES } from '../context/chain'
 import { checkEdit } from '../gates/edit'
@@ -162,7 +162,7 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
   const parts: string[] = []
   if (event.source === 'compact') {
     resetTold(state, ctx.agent)
-    resetGateAtoms(ctx.projectRoot, ctx.sessionId, ctx.agent)
+    resetGateSkills(ctx.projectRoot, ctx.sessionId, ctx.agent)
     const runLine = compactRunLine(ctx, now)
     if (runLine !== undefined) {
       parts.push(runLine)
@@ -180,7 +180,7 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
 const compact = (ctx: HookContext): Outcome => {
   const state = openSession(ctx)
   resetTold(state, ctx.agent)
-  resetGateAtoms(ctx.projectRoot, ctx.sessionId, ctx.agent)
+  resetGateSkills(ctx.projectRoot, ctx.sessionId, ctx.agent)
   writeState(ctx.projectRoot, state)
   return NONE
 }

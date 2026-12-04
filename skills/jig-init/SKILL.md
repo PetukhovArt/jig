@@ -11,7 +11,7 @@ At runtime jig reads only `.jig/config.jsonc` (in git) and `.jig/config.local.js
 
 CLI: `node "<root>/bin/jig.mjs" <command>`. `<root>` is the plugin root: `${CLAUDE_PLUGIN_ROOT}` when the agent sets it, otherwise the directory two levels above this file. Config schema: `<root>/schema/config.schema.json`.
 
-Read `<root>/atoms/questions.md` before the first question and follow it. Ask in your reply, as text; never through a blocking question tool.
+Read `<root>/skills/worker/SKILL.md` (Questions) before the first question and follow it. Ask in your reply, as text; never through a blocking question tool.
 
 ## Procedure
 

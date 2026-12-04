@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { defaultConfig, type JigConfig, type JigRuleId, type Severity } from '../src/core/config'
 import { addedComments } from '../src/rules/comments'
-import { gateEdit, resetGateAtoms, type GateInput } from '../src/rules/gate'
+import { gateEdit, resetGateSkills, type GateInput } from '../src/rules/gate'
 import type { Edit } from '../src/rules/rule'
 
 const FIXTURES = join(import.meta.dirname, 'fixtures', 'rules')
@@ -73,11 +73,11 @@ describe.each(Object.entries(casesOf('good')))('%s good fixtures', (_, cases) =>
 })
 
 describe('deny once, then let the same call pass', () => {
-  const lastLine = (atom: string): string => readFileSync(join(PLUGIN_ROOT, 'atoms', `${atom}.md`), 'utf8').trim().split('\n').at(-1) ?? ''
+  const lastLine = (atom: string): string => readFileSync(join(PLUGIN_ROOT, 'skills', atom, 'SKILL.md'), 'utf8').trim().split('\n').at(-1) ?? ''
   const TEST_RULE_LINE = lastLine('tests')
   const add = (text: string): Edit[] => [{ before: 'const a = 1\n', after: `const a = 1\n${text}\n` }]
 
-  it('denies a new comment on every call, without the atom', () => {
+  it('denies a new comment on every call, without the skill text', () => {
     sessions++
     const first = gate('src/a.ts', add('// explains a'), commentGateOn).reason
     expect(first).toMatch(/^jig\/comments: the edit adds or rewords 1 comment\(s\):\n {2}src\/a\.ts, line 2 of the new text \/\/ explains a\n/)
@@ -85,12 +85,12 @@ describe('deny once, then let the same call pass', () => {
     expect(gate('src/a.ts', add('// explains a'), commentGateOn).reason).toBe(first)
   })
 
-  it('counts each agent apart and gives the full tests atom again after a compaction', () => {
+  it('counts each agent apart and gives the full tests skill again after a compaction', () => {
     sessions++
     const edits = (name: string): Edit[] => [{ before: '', after: `it('${name}', () => {})\n` }]
     gate('src/sum.test.ts', edits('one'), defaultConfig())
     expect(gate('src/sum.test.ts', edits('two'), defaultConfig(), { agent: 'sub-1' }).reason).toContain(TEST_RULE_LINE)
-    resetGateAtoms(sandbox, `s${sessions}`, 'main')
+    resetGateSkills(sandbox, `s${sessions}`, 'main')
     expect(gate('src/other.test.ts', edits('three'), defaultConfig()).reason).toContain(TEST_RULE_LINE)
   })
 
@@ -107,7 +107,7 @@ describe('deny once, then let the same call pass', () => {
     expect(gate('src/a.ts', add('// explains a'), withRules({ 'jig/comments': 'off' })).reason).toBeUndefined()
   })
 
-  it('gives the full tests atom on the first new test case and passes the retry', () => {
+  it('gives the full tests skill on the first new test case and passes the retry', () => {
     sessions++
     const edits = [{ before: '', after: "it('adds', () => {})\n" }]
     const first = gate('src/sum.test.ts', edits, defaultConfig()).reason

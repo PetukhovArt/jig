@@ -8,6 +8,6 @@ Several candidates attempt the same artifact in parallel, a referee scores them,
 
 **Cross-judge.** Once all finish, one subagent with agent `jig:referee`, on a model of its tier that wrote no candidate, gets the rubric, `references/module-red-flags.md` and the candidates by location label. It runs while you read every candidate end to end and score it per criterion; a disagreement with the referee means a bias or an ambiguous rubric, so look again.
 
-**Pick and graft.** The base is the one a maintainer extends most easily without breaking its invariants; a tie goes to the smaller interface. Rewrite one or two parts of the losers into it by hand, never paste. Convergence is consensus; wild divergence means the Frame was under-specified: reframe and rerun, never average. Check the result per atom `prove-shippable`.
+**Pick and graft.** The base is the one a maintainer extends most easily without breaking its invariants; a tie goes to the smaller interface. Rewrite one or two parts of the losers into it by hand, never paste. Convergence is consensus; wild divergence means the Frame was under-specified: reframe and rerun, never average. Check the result per skill `jig:prove` (Prove shippable).
 
 Output: the artifact, the base and why, the referee's verdict, each graft with its source, what was rejected, dropouts, the verification result.

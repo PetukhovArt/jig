@@ -299,10 +299,10 @@ const shellWord = (word: string): string => (/^[\w./:@=+-]+$/.test(word) ? word 
 export const diffCommand = (mergeBase: string, paths: readonly string[]): string =>
   ['git', 'diff', mergeBase, ...pathspec(paths)].map(shellWord).join(' ')
 
-/** Files a reader of some angles reads before the hunt: the angle files and the atoms they name, absolute. */
+/** Files a reader of some angles reads before the hunt: the angle files and the skills they name, absolute. */
 export interface Reads {
   angles: string[]
-  atoms: string[]
+  skills: string[]
   diff: string[]
   rules: string[]
 }
@@ -358,22 +358,22 @@ export const resolveLayout = (argument: string | undefined, env: string | undefi
   return config === undefined ? { name: DEFAULT_LAYOUT, source: 'default' } : { name: config, source: 'config' }
 }
 
-/** The atom names an angle file declares in its `**Atom:**` / `**Atoms:**` header. */
-export const angleAtoms = (text: string): string[] => {
-  const header = /\*\*Atoms?:\*\*([^\n]*)/.exec(text)?.[1] ?? ''
+/** The skill names an angle file declares in its `**Skill:**` / `**Skills:**` header. */
+export const angleSkills = (text: string): string[] => {
+  const header = /\*\*Skills?:\*\*([^\n]*)/.exec(text)?.[1] ?? ''
   return [...header.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? '').filter((name) => name !== '')
 }
 
 export const readsFor = (pluginRoot: string, angles: readonly Angle[], projectFiles: readonly string[] = []): Reads => {
   const angleDir = join(pluginRoot, 'skills', 'jig-review', 'angles')
-  const atomDir = join(pluginRoot, 'atoms')
+  const skillDir = join(pluginRoot, 'skills')
   const names = existsSync(angleDir) ? readdirSync(angleDir) : []
   const files = [
     ...angles.flatMap((angle) => names.filter((name) => name.startsWith(`${angle}.`) && name.endsWith('.md')).map((name) => join(angleDir, name))),
     ...projectFiles,
   ]
-  const atoms = [...new Set(files.flatMap((file) => angleAtoms(readFileSync(file, 'utf8'))))].map((name) => join(atomDir, `${name}.md`)).filter((path) => existsSync(path))
-  return { angles: files.map(toSlash), atoms: atoms.map(toSlash), diff: [], rules: [] }
+  const skills = [...new Set(files.flatMap((file) => angleSkills(readFileSync(file, 'utf8'))))].map((name) => join(skillDir, name, 'SKILL.md')).filter((path) => existsSync(path))
+  return { angles: files.map(toSlash), skills: skills.map(toSlash), diff: [], rules: [] }
 }
 
 const angleList = (angles: readonly (number | string)[]): string => angles.join('+')
@@ -411,7 +411,7 @@ const stateText = (report: ReviewPlanReport): string => {
 const diffLine = (reads: Reads | undefined): string[] => (reads === undefined || reads.diff.length === 0 ? [] : [`  diff: ${reads.diff.join(' ')}`])
 
 const angleReadLines = (reads: Reads | undefined): string[] =>
-  reads === undefined ? [] : [`  read: ${reads.angles.join(' ')}`, ...(reads.atoms.length > 0 ? [`  atoms: ${reads.atoms.join(' ')}`] : [])]
+  reads === undefined ? [] : [`  read: ${reads.angles.join(' ')}`, ...(reads.skills.length > 0 ? [`  skills: ${reads.skills.join(' ')}`] : [])]
 
 const rulesLine = (reads: Reads | undefined): string[] => (reads === undefined || reads.rules.length === 0 ? [] : [`  rules: ${reads.rules.join(' ')}`])
 
@@ -435,8 +435,8 @@ const partitionText = (partition: Partition | undefined): string => {
 const KIND_TEXT: Readonly<Record<FinderKind, string>> = {
   behavior: 'bugs, state, wire contracts, spec',
   conventions: 'the project angles of kind conventions; reads its rules',
-  tests: 'wrong and redundant tests by atom tests; role test-reviewer, reports only, never deletes',
-  ux: 'what the user of the changed UI meets with realistic data, by atom ux; traces each value to its box owner, wrappers included',
+  tests: 'wrong and redundant tests by skill tests; agent jig:test-reviewer, reports only, never deletes',
+  ux: 'what the user of the changed UI meets with realistic data, by skill ux; traces each value to its box owner, wrappers included',
 }
 
 const policyText = (policy: string): string => policy.split('\n').join('\n  ')

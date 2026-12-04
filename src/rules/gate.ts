@@ -11,8 +11,8 @@ import type { Edit } from './rule'
 import { findSuppression, isToolDirective } from './suppressions'
 import { addedTestCases } from './tests'
 
-export const GATE_ATOMS = ['tests'] as const
-type GateAtom = (typeof GATE_ATOMS)[number]
+const GATE_SKILLS = ['tests'] as const
+type GateSkill = (typeof GATE_SKILLS)[number]
 
 export interface GateInput {
   projectRoot: string
@@ -48,7 +48,7 @@ const claimPath = (projectRoot: string, sessionId: string, agent: string, key: s
   return join(sessionDir(projectRoot, sessionId), createHash('sha1').update(`${agent}\n${name}`).digest('hex'))
 }
 
-const atomKey = (atom: GateAtom): string => `atom\n${atom}`
+const skillKey = (skill: GateSkill): string => `atom\n${skill}`
 
 const claimFirst = ({ projectRoot, sessionId, agent }: GateInput, key: string): boolean => {
   mkdirSync(sessionDir(projectRoot, sessionId), { recursive: true })
@@ -60,11 +60,11 @@ const claimFirst = ({ projectRoot, sessionId, agent }: GateInput, key: string): 
   }
 }
 
-const atomPath = (pluginRoot: string, atom: GateAtom): string => toSlash(join(pluginRoot, 'atoms', `${atom}.md`))
+const skillPath = (pluginRoot: string, skill: GateSkill): string => toSlash(join(pluginRoot, 'skills', skill, 'SKILL.md'))
 
-const rulesText = (input: GateInput, atom: GateAtom, reminder: string): string => {
-  const path = atomPath(input.pluginRoot, atom)
-  if (!claimFirst(input, atomKey(atom))) return `${reminder} Rules: ${path}.`
+const rulesText = (input: GateInput, skill: GateSkill, reminder: string): string => {
+  const path = skillPath(input.pluginRoot, skill)
+  if (!claimFirst(input, skillKey(skill))) return `${reminder} Rules: ${path}.`
   try {
     const text = readFileSync(path, 'utf8')
     return (parseFrontmatter(text)?.body ?? text).replace(/^\s+/, '').replace(LEADING_HEADING, '').trim()
@@ -134,9 +134,9 @@ export const gateEdit = (input: GateInput): GateVerdict => {
   return { reason: texts.join('\n\n'), hits }
 }
 
-export const resetGateAtoms = (projectRoot: string, sessionId: string, agent: string): void => {
-  for (const atom of GATE_ATOMS) {
-    rmSync(claimPath(projectRoot, sessionId, agent, atomKey(atom)), { force: true })
+export const resetGateSkills = (projectRoot: string, sessionId: string, agent: string): void => {
+  for (const skill of GATE_SKILLS) {
+    rmSync(claimPath(projectRoot, sessionId, agent, skillKey(skill)), { force: true })
   }
 }
 

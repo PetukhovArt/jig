@@ -1,10 +1,14 @@
 ---
 name: ux
-description: "Apply when you build, review or attack UI: components, markup, styles, screens. Values of any realistic size render readably, every state exists, numbers and time are formatted, every action is reachable, motion is fast and rare."
+description: "Apply when you build, review or attack UI: components, markup, styles, screens."
+user-invocable: false
 metadata:
-  group: Design
+  kind: discipline
 ---
+
 # UX
+
+`<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file.
 
 The one UX criterion: build to it, review against it, attack with it. Worst-case values and failure signatures: `<root>/skills/jig/references/ux-catalog.md`; read it before you feed data or judge a layout.
 

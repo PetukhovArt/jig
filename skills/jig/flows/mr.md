@@ -6,10 +6,10 @@ description: "the shared last step of every code-changing flow: review your own 
 
 **You own what the reviewer sees: a reviewed diff, proven behavior, small ordered commits, nothing left as a draft.**
 
-Atoms: small-steps, prove-shippable, comments, do-less.
+Skills: worker, prove, code, do-less.
 
-1. Trim your own diff against the base before anyone reviews it (atom do-less): remove guards and validation for states the types or the caller already rule out, `try`/`catch` around code that cannot throw, casts to `any` that only silence a type error, nesting an early `return` flattens, options every caller sets the same, interfaces with one implementation, code that breaks the style of its file, and every change outside the task. Behavior stays: run the same checks before and after.
-2. Review your own diff: skill `jig-review`, mode `pre-mr`. Fix every Act on item; Consider items go to the user in your reply; no second review after the fixes. Then remove stray files, debug output and new comments (atom comments).
+1. Trim your own diff against the base before anyone reviews it (skill `jig:do-less` (Do less)): remove guards and validation for states the types or the caller already rule out, `try`/`catch` around code that cannot throw, casts to `any` that only silence a type error, nesting an early `return` flattens, options every caller sets the same, interfaces with one implementation, code that breaks the style of its file, and every change outside the task. Behavior stays: run the same checks before and after.
+2. Review your own diff: skill `jig-review`, mode `pre-mr`. Fix every Act on item; Consider items go to the user in your reply; no second review after the fixes. Then remove stray files, debug output and new comments (skill `jig:code` (Comments)).
 3. Merge request wanted: the user asked, or `git remote` prints a name. No: `skip: no merge request asked and no remote` for steps 4, 5 and 7 to 10; run step 6, then stop with the changes uncommitted.
 4. On the default branch or a detached HEAD, `git switch -c <type>/<slug>` before the first commit.
 5. `jig ui scope` is `ui`: after your last UI edit run the missing `jig ui` commands (`reference`, `reuse`, `mockup`, `prove`; step 7 of `flows/ui.md`). Then `flows/break-it.md` in final-step mode on your diff (hitl: ask with your recommendation; afk: run it), fix what it finds and record `jig pre-mr break-it "<bugs found and fixed, what could not be tested>"`.

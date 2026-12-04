@@ -7,11 +7,11 @@ argument-hint: "<task, with how you will know it is done>"
 
 # jig
 
-`<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file. CLI: `node "<root>/bin/jig.mjs"`, written `jig` in flows. Atoms: `<root>/atoms/`, flows: `<root>/skills/jig/flows/`, agents: `<root>/agents/` (index in `references/roles.md`).
+`<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file. CLI: `node "<root>/bin/jig.mjs"`, written `jig` in flows. Skills: `<root>/skills/`, flows: `<root>/skills/jig/flows/`, agents: `<root>/agents/` (index in `references/roles.md`).
 
 ## Non-negotiables
 - **Evidence.** Label each claim measured, inferred (`file:line`) or guess (what would confirm it). Run what you can observe; never hand the human a check you could run.
-- **hitl by default.** Reversible work proceeds unasked; settle a fork by an experiment. A real product or taste choice goes to the human as text in your reply, with a recommendation, then wait (atom `questions`).
+- **hitl by default.** Reversible work proceeds unasked; settle a fork by an experiment. A real product or taste choice goes to the human as text in your reply, with a recommendation, then wait (skill `jig:worker` (Questions)).
 - **afk** when the human is away or said not to wait, or in `afk-mode`: take your recommended default and keep going; the final report lists each question, the option taken and the alternative.
 - **Always wait** before force-pushing a shared branch, deploying, deleting data or branches you did not create, messaging people, merging, publishing.
 - **Context window.** Bulk reading goes to a subagent with pointers; you own its output.
@@ -20,54 +20,27 @@ argument-hint: "<task, with how you will know it is done>"
 Restate the goal, the done check (can pass or fail; none given: propose one), the proof you will show and the constraints. Pick the flow (`custom-flow` when none fits or the work is large and cross-cutting). Copy its numbered steps verbatim into a todo list; a step you skip stays as `skip: <reason>`.
 
 ## While working
-- A step that names an atom: read `<root>/atoms/<name>.md` first. Read also an atom whose trigger in the index below matches your next action.
+- A skill a step or a `Skills:` line names: invoke it first (`jig:<name>` through the host's skill tool, else read `<root>/skills/<name>/SKILL.md`). Invoke also a discipline whose trigger in the index below matches your next action.
 - When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.` (and the SKILL.md of each other skill in its `skills:`), on the tier of the file's model (`opus` deep, `sonnet` standard, `haiku` fast; `jig tiers` for the models; OpenCode's `task` tool takes `subagent_type: jig-<tier>`). Its report starts with `STATUS:`; act on the status, check its Evidence, and treat Not checked as unproven.
-- A skill `jig:<name>`: the host's skill tool, else read `<root>/skills/<name>/SKILL.md`. Naming a type, field or term, a growing if/else on one shape, an ADR-level decision: skill `jig:domain-model`.
+- Naming a type, field or term, a growing if/else on one shape, an ADR-level decision: skill `jig:domain-model`.
 - Code crossing a function boundary: `flows/module-design.md` first.
 - **App control**: a tool that starts the app, acts as the user on elements they see, replays the step a scenario ID names (skill `jig:to-gherkin`) and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
 - **A check never takes the user's focus** (keyboard, mouse, a window they watch): headless, or an unactivated window behind others. A check that must take it: hitl asks first; afk skips it, finishes the rest, runs `jig skip-verify --level <what ran> --why "the check would take the user's screen"` and ends the report with the checks left and whether to run them now.
 - **Where the app runs**: never in a checkout where another agent writes meanwhile; a lone writer uses its own. Otherwise a slot (`jig slot show <n> <branch>`, skill `jig-slots`), which shows commits only: commit first.
 - A hook denial: fix the cause it names, never work around it.
 
-## Atoms
-<!-- atoms:start -->
-**Process**
-- `automate-repeats`: Apply to any non-trivial edit, migration, analysis or check: build the tool that does it or proves it (codemod, script, generator) so a reviewer can rerun it
-- `autonomy`: Apply when you are about to ask the human 'should I do X?' or to stop and wait
-- `context-window`: Apply when context fills up: large outputs, long files, repeated reads, fan-out work
-- `questions`: Apply before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices
-- `small-steps`: Apply to multistep work and to how you stack commits and merge requests
-- `writing-for-agents`: Apply when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md
-
-**Design**
-- `design-it-twice`: Apply when facing a novel module interface, data shape or architectural decision with no precedent in the codebase, or when a new requirement lands in an existing design
-- `do-less`: Apply when sizing a change, adding an option or abstraction, or sequencing an addition
-- `module-depth`: Apply before you write code that crosses a function boundary: a new or changed signature, exported type or module surface
-- `one-way`: Apply when introducing a new API, abstraction or way of doing a task while old ones exist: migrate every caller and delete the old way in the same wave
-- `patterns`: Apply when designing a module interface with two or more variants, or when untangling complex code: a switch on type, an instanceof chain, duplicated conditional creation, an import cycle
-- `shared-state`: Apply when concurrent actors, modules or runs might write the same file, key, branch or state object, or when a command must survive crashes and retries
-- `system-edges`: Apply when wiring validation, error handling, adapters or imports across modules
-- `ux`: Apply when you build, review or attack UI: components, markup, styles, screens
-
-**Code**
-- `comments`: Apply when you add, keep or review a code comment
-- `dead-code`: Apply when deleting code believed unused, or reviewing a diff that leaves an export, file or branch nothing reaches
-- `docs`: Apply when writing, editing or reviewing a Markdown document (README, docs, ADR, glossary)
-- `effects`: Apply when writing or reviewing reactive code (Vue, React, Solid, signals, stores)
+## Disciplines
+<!-- disciplines:start -->
+- `code`: Apply when writing, reading or reviewing TypeScript, reactive code or a code comment, or code that is hard to trace or smells
+- `design`: Apply before code crosses a function boundary, for a novel interface or data shape, state that several actors write, or a change other code depends on
+- `do-less`: Apply when sizing a change, adding an option, API or abstraction, or deleting code believed unused
+- `docs`: Apply when writing a Markdown document or text an agent runs on: README, docs, ADR, a skill, a flow, AGENTS.md or CLAUDE.md
+- `domain-model`: Apply when naming a type, field or term, when an if/else grows on one shape, or for an ADR-level decision
+- `prove`: Apply to every claim, when debugging, before you trust a number and before you declare a task done
 - `tests`: Apply when you write, change, keep or review a test
-- `typescript`: Apply when reading or editing TypeScript
-
-**Proof**
-- `change-impact`: Apply before you change code other code depends on
-- `evidence`: Apply to every claim in a reply or report
-- `prove-shippable`: Apply after completing a task, before declaring done: verify against the real artifact, not a proxy, a self-report or 'it compiles'
-- `root-causes`: Apply when debugging
-- `why-this-number`: Apply before you trust, report or act on a measured number: a speedup, a regression, a latency, a throughput, an eval score
-
-**Review**
-- `reader-cost`: Apply when shaping or reviewing code that is hard to trace
-- `smells`: Apply when judging whether a hunk is a code smell
-<!-- atoms:end -->
+- `ux`: Apply when you build, review or attack UI: components, markup, styles, screens
+- `worker`: Apply when you work a step of a jig task: scope, facts and questions, autonomy, context, small steps, and the report every jig agent ends with
+<!-- disciplines:end -->
 
 ## Flows
 <!-- flows:start -->
@@ -77,7 +50,7 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 - `custom-flow`: no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail.
 - `deepening`: find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks.
 - `diagnose`: find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix.
-- `eval`: measure how a change to an atom, flow or skill changes agent behavior before you keep it.
+- `eval`: measure how a change to a skill, flow or agent changes agent behavior before you keep it.
 - `feature`: build new behavior with the right data shape and prove it on the running product.
 - `investigation`: understand code or a decision without changing it.
 - `metric-climb`: improve one metric over many measured attempts until a stop predicate holds; a one-off slowness fix is perf.
@@ -93,4 +66,4 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. Mistakes agents keep repeating: skill `correct`, started by the user.
 
 ## Reply
-Follow the flow's `Reply:`. Name each atom that changed a decision and the decision.
+Follow the flow's `Reply:`. Name each skill that changed a decision and the decision.

@@ -2,7 +2,7 @@
 
 An angle is one concrete question to the diff, with a procedure for answering it and a condition for evidence. Not a topic and not a checklist.
 
-A finder carries several angles and reads the diff once. A section for every assigned angle is required, an empty one too ("angle 2: nothing"); otherwise the finder is asked again. An angle that names an atom: read `<root>/atoms/<name>.md` before the hunt; it holds the rules the angle applies.
+A finder carries several angles and reads the diff once. A section for every assigned angle is required, an empty one too ("angle 2: nothing"); otherwise the finder is asked again. An angle that names a skill: read `<root>/skills/<name>/SKILL.md` before the hunt; it holds the rules the angle applies.
 
 **What the review does not hunt.** Code shape the project's tooling can own (duplication, naming, style, layers and imports, comments, documents) is not an angle: a review spends a deep model on what a linter, a type checker or an architecture check proves for free, and its threads turn into nitpicks. A project that wants such a check in its review adds it as its own angle of kind `conventions` ([project config](../references/project-config.md)); better, it moves the rule into a check that blocks the merge.
 
@@ -28,11 +28,11 @@ Every finder gets the whole diff. The questions are split, not the material.
 
 ## Tests: survive ONLY as `CONFIRMED`, when the diff adds or changes tests
 
-- [16](16.tests.md) · wrong and redundant tests, by atom `tests`
+- [16](16.tests.md) · wrong and redundant tests, by skill `jig:tests`
 
 ## UX: survives ONLY as `CONFIRMED` with initiator, path, effect, when the diff changes UI files
 
-- [18](18.ux.md) · what the user of the changed UI meets with realistic data, by atom `ux`
+- [18](18.ux.md) · what the user of the changed UI meets with realistic data, by skill `jig:ux`
 
 The numbers keep the gaps of removed angles: state files and project configs name angles by number, and a number never changes its meaning.
 

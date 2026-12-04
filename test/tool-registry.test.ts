@@ -39,7 +39,7 @@ let root: string
 const ON: ToolSetting = { level: 'error', ignoreRules: [] }
 
 const plan = (tools: Record<string, ToolSetting>, extra: Partial<JigConfig> = {}): Plan => ({
-  v: 2,
+  v: 3,
   inputsHash: '',
   pluginVersion: '',
   builtAt: '',
@@ -47,7 +47,6 @@ const plan = (tools: Record<string, ToolSetting>, extra: Partial<JigConfig> = {}
   tools: {},
   unresolved: [],
   drift: [],
-  atoms: [],
 })
 
 const ALL_ON = { beta: ON, gamma: ON, alpha: ON, styles: ON }

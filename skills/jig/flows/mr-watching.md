@@ -6,7 +6,7 @@ description: "drive your open merge requests through conflicts, threads and CI, 
 
 **You own the merge frontier. Clear one merge request at a time and stop where the human's call begins.**
 
-Atoms: autonomy, evidence, small-steps, shared-state.
+Skills: worker, prove, design.
 
 One pass per call; recurrence is the user's `/loop`.
 

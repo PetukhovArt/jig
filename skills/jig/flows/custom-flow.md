@@ -6,7 +6,7 @@ description: "no flow fits, or the work is large and cross-cutting: frame it, de
 
 **You own the workflow. Design it before any code, run it as experiments, leave a trail a human can audit after stepping away.**
 
-Atoms: prove-shippable, small-steps, design-it-twice, shared-state, do-less.
+Skills: prove, worker, design, do-less.
 
 1. Ground (`flows/investigation.md`, how step), then frame: done as a predicate that can pass or fail, the scale in numbers, the blockers, the rigor (biased high for a one-way door or a wide blast radius). A run of hours: show the frame and wait for the go (hitl; afk continues and reports it).
 2. Design the workflow before code: atomic units that each land alone, riskiest unknown first; the verification harness built first with its baseline captured, so every check reads old value, new value; a one-way-door design through `flows/module-design.md`; fan out only across seams, each worker in its own worktree. Write the phase list down and add its units to the todo list.

@@ -1,6 +1,6 @@
 import { version } from '../../package.json'
 import { runHooks } from '../adapters/install'
-import { runAtom, runBuild } from '../atoms/atoms'
+import { runBuild } from '../atoms/build'
 import { runContext } from '../context/command'
 import { runDoctor } from '../doctor'
 import { runCheck } from '../gates/stop'
@@ -34,7 +34,6 @@ const commands = new Map<string, Command>([
   ['hooks', runHooks],
   ['check', runCheck],
   ['build', runBuild],
-  ['atom', runAtom],
   ['context', runContext],
   ['slot', runSlot],
   ['worktree', runWorktree],

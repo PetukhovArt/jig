@@ -6,7 +6,7 @@ description: "measure, explain the limiter, fix, measure again."
 
 **You own the measurement story. Plan, review, verify the numbers.**
 
-Atoms: why-this-number, root-causes, prove-shippable.
+Skills: prove.
 
 1. Baseline on the user's scenario (a trace, profile or benchmark), several runs, production build mode; name what limits it before changing anything.
 2. Order hypotheses: don't do it, don't repeat it, do less, do it later, do it while the user is not looking, do it concurrently, do it cheaper.
