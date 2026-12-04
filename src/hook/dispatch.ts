@@ -1,3 +1,4 @@
+import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { resolveAdapter, type AgentAdapter } from '../adapters'
@@ -331,6 +332,15 @@ const subagentStart = (event: EventOf<'subagent-start'>, ctx: HookContext): Outc
   return NONE
 }
 
+const subagentStop = (event: EventOf<'subagent-stop'>, ctx: HookContext): Outcome => {
+  if (!JIG_AGENT.test(event.agentType) || event.stopHookActive) return NONE
+  const report = reportProblems(event.message).length === 0 ? event.message : (handbackReportIn(event.transcriptPath) ?? event.message)
+  const problems = reportProblems(report)
+  if (problems.length === 0) return NONE
+  journal(ctx, { kind: 'report-block', tool: 'jig', rule: event.agentType, message: problems.join('; ') })
+  return { type: 'block', reason: reportBlock(problems) }
+}
+
 const stop = async (event: EventOf<'stop'>, ctx: HookContext): Promise<Outcome> => {
   const state = openSession(ctx)
   const attributesShell = ctx.attributesShell === true
@@ -374,6 +384,8 @@ const route = (event: JigEvent, ctx: HookContext): Outcome | Promise<Outcome> =>
       return postShell(event, ctx)
     case 'subagent-start':
       return subagentStart(event, { ...ctx, agent: event.agentId })
+    case 'subagent-stop':
+      return subagentStop(event, { ...ctx, agent: event.agentId })
     case 'stop':
       return stop(event, ctx)
   }

@@ -6,6 +6,11 @@ import { listMarkdown, listSkillFolders, parseMarkdownFile, readText } from './m
 
 const ROLES_DIR = 'skills/jig/references/roles'
 const FLOWS_DIR = 'skills/jig/flows'
+const AGENTS_DIR = 'agents'
+const AGENT_KEYS = new Set(['name', 'description', 'model', 'effort', 'maxTurns', 'tools', 'disallowedTools', 'skills'])
+const AGENT_MODELS = ['opus', 'sonnet', 'haiku', 'fable', 'inherit']
+const AGENT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max']
+const AGENT_MENTION = /\bagents? `jig:([a-z0-9-]+)`/g
 const ROLE_KEYS = new Set(['name', 'description', 'metadata'])
 const TIERS = ['deep', 'standard', 'fast']
 const EFFORTS = ['low', 'medium', 'high']
@@ -24,12 +29,13 @@ interface Mention {
 
 const lineAt = (text: string, index: number): number => text.slice(0, index).split('\n').length
 
-const findMentions = (file: string, text: string): { roles: Mention[]; flows: Mention[] } => {
+const findMentions = (file: string, text: string): { roles: Mention[]; flows: Mention[]; agents: Mention[] } => {
   const roles = [...text.matchAll(ROLE_MENTION)].flatMap((match) =>
     [...match[0].matchAll(BACKTICKED)].map((name) => ({ name: name[1] ?? '', file, line: lineAt(text, match.index) })),
   )
   const flows = [...text.matchAll(FLOW_MENTION)].map((match) => ({ name: match[1] ?? '', file, line: lineAt(text, match.index) }))
-  return { roles, flows }
+  const agents = [...text.matchAll(AGENT_MENTION)].map((match) => ({ name: match[1] ?? '', file, line: lineAt(text, match.index) }))
+  return { roles, flows, agents }
 }
 
 const listSkillMarkdown = (pluginRoot: string): string[] => {
@@ -80,6 +86,23 @@ const checkDoc = (pluginRoot: string, path: string, isRole: boolean): string[] =
   return [...unknownKeys.map((key) => `unknown frontmatter key "${key}"`), ...problems, ...checkMetadata(data['metadata'])]
 }
 
+const checkAgent = (pluginRoot: string, name: string): string[] => {
+  const parsed = parseMarkdownFile(readText(join(pluginRoot, AGENTS_DIR, `${name}.md`)))
+  if (typeof parsed === 'string') return [parsed]
+  const { data } = parsed
+  const unknownKeys = Object.keys(data).filter((key) => !AGENT_KEYS.has(key))
+  const choices: [string, readonly string[]][] = [
+    ['model', AGENT_MODELS],
+    ['effort', AGENT_EFFORTS],
+  ]
+  return [
+    ...unknownKeys.map((key) => `unknown frontmatter key "${key}"`),
+    ...checkName(data['name'], name),
+    ...checkDescription(data['description']),
+    ...choices.filter(([key, allowed]) => !allowed.includes(String(data[key] ?? ''))).map(([key, allowed]) => `${key} must be one of ${allowed.join(', ')}`),
+  ]
+}
+
 const checkSkill = (pluginRoot: string, folder: string): string[] => {
   const parsed = parseMarkdownFile(readText(join(pluginRoot, 'skills', folder, 'SKILL.md')))
   const problems = typeof parsed === 'string' ? [parsed] : checkName(parsed.data['name'], folder, 'folder name')
@@ -117,6 +140,18 @@ export const validateSkillDocs = (pluginRoot: string): string[] => {
       .filter((mention) => !flows.has(mention.name))
       .map((mention) => `${mention.file}:${mention.line}: flows/${mention.name}.md does not exist in ${FLOWS_DIR}/`),
   ]
+  const agents = listMarkdown(join(pluginRoot, AGENTS_DIR)).map((name) => basename(name, '.md'))
+  const agentNames = new Set(agents)
+  const agentMentions = mentions.flatMap((found) => found.agents)
+  const spawned = new Set(agentMentions.map((mention) => mention.name))
+  const agentErrors = [
+    ...agents.flatMap((name) =>
+      [...checkAgent(pluginRoot, name), ...(spawned.has(name) ? [] : [`agent is never spawned: name it as agent \`jig:${name}\` in a flow or skill, or delete it`])].map(
+        (problem) => `${AGENTS_DIR}/${name}.md: ${problem}`,
+      ),
+    ),
+    ...agentMentions.filter((mention) => !agentNames.has(mention.name)).map((mention) => `${mention.file}:${mention.line}: agent \`jig:${mention.name}\` does not exist in ${AGENTS_DIR}/`),
+  ]
   const skillErrors = listSkillFolders(pluginRoot).flatMap((folder) => checkSkill(pluginRoot, folder))
-  return [...skillErrors, ...roleErrors, ...flowErrors, ...mentionErrors]
+  return [...skillErrors, ...roleErrors, ...agentErrors, ...flowErrors, ...mentionErrors]
 }

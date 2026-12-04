@@ -29,6 +29,7 @@ const HOOK_EVENT_NAMES: Record<JigEvent['kind'], string> = {
   'pre-shell': 'PreToolUse',
   'post-shell': 'PostToolUse',
   'subagent-start': 'SubagentStart',
+  'subagent-stop': 'SubagentStop',
   stop: 'Stop',
 }
 
@@ -179,6 +180,17 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
       const prompt = text(input, 'prompt')
       const event: JigEvent = { kind: 'subagent-start', agentId, agentType: text(input, 'agent_type') ?? '' }
       return prompt === undefined ? event : { ...event, prompt }
+    }
+    case 'subagent-stop': {
+      const transcriptPath = text(input, 'agent_transcript_path')
+      const event: JigEvent = {
+        kind: 'subagent-stop',
+        agentId: text(input, 'agent_id') ?? '',
+        agentType: text(input, 'agent_type') ?? '',
+        message: text(input, 'last_assistant_message') ?? '',
+        stopHookActive: input['stop_hook_active'] === true,
+      }
+      return transcriptPath === undefined ? event : { ...event, transcriptPath }
     }
     case 'stop':
       return { kind: 'stop', stopHookActive: input['stop_hook_active'] === true }

@@ -59,7 +59,7 @@ const checkBacktickedPaths = ({ file, text }: Doc, pluginRoot: string): string[]
     const root = SKILL_RELATIVE.test(path) ? skillRoot(file) : ''
     if (root === undefined) return []
     const resolved = root === '' ? path : `${root}/${path}`
-    return exists(pluginRoot, resolved) ? [] : [`${file}:${lineAt(text, match.index)}: \`${path}\` points at no file`]
+    return exists(pluginRoot, resolved) || exists(pluginRoot, path) ? [] : [`${file}:${lineAt(text, match.index)}: \`${path}\` points at no file`]
   })
 
 const checkFlowTable = ({ file, text }: Doc, pluginRoot: string): string[] => {

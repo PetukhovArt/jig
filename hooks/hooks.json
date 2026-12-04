@@ -24,6 +24,9 @@
     "SubagentStart": [
       { "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "subagent-start"], "timeout": 10 } ] }
     ],
+    "SubagentStop": [
+      { "matcher": "^jig:", "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "subagent-stop"], "timeout": 10 } ] }
+    ],
     "Stop": [
       { "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "stop"], "timeout": 120 } ] }
     ]

@@ -12,6 +12,7 @@ export type JournalKind =
   | 'gate-giveup'
   | 'foreign-change'
   | 'subagent-start'
+  | 'report-block'
   | 'tool-failure'
   | 'hook-failure'
   | 'skip-verify'

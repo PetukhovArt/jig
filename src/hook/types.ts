@@ -23,6 +23,7 @@ export type JigEvent =
   | { kind: 'pre-shell'; callId: string }
   | { kind: 'post-shell'; callId: string; isBackground: boolean; paths?: string[] }
   | { kind: 'subagent-start'; agentId: string; agentType: string; prompt?: string }
+  | { kind: 'subagent-stop'; agentId: string; agentType: string; message: string; transcriptPath?: string; stopHookActive: boolean }
   | { kind: 'stop'; stopHookActive: boolean }
 
 export interface NativeRules {

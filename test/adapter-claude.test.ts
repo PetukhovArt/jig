@@ -138,3 +138,26 @@ describe('pre-edit and subagent-start through the adapter', () => {
     expect(record).toMatchObject({ agent: 'ag-1', rule: 'general-purpose', message: 'Read role implementer, then fix src/a.ts' })
   })
 })
+
+describe('subagent-stop checks the jig agent report', () => {
+  const GOOD = 'STATUS: done\nDone: fixed src/a.ts\nEvidence: npm test passed\nNot checked: none'
+  const stopInput = (agentType: string, message: string, extra: Record<string, unknown> = {}): string =>
+    JSON.stringify({ session_id: 's-stop', cwd: project, hook_event_name: 'SubagentStop', agent_id: 'ag-2', agent_type: agentType, last_assistant_message: message, stop_hook_active: false, ...extra })
+
+  it('blocks a jig agent report without the status line once, and passes the format or other agents', async () => {
+    const output = JSON.parse(await handleHook('subagent-stop', stopInput('jig:fixer', 'I fixed it.'), env())) as { decision: string; reason: string }
+    expect(output.decision).toBe('block')
+    expect(output.reason).toMatch(/^jig\/report: the first line is not `STATUS: /)
+    expect(output.reason).toContain('sections missing: Done, Evidence, Not checked')
+    expect(await handleHook('subagent-stop', stopInput('jig:fixer', 'I fixed it.', { stop_hook_active: true }), env())).toBe('')
+    expect(await handleHook('subagent-stop', stopInput('jig:fixer', GOOD), env())).toBe('')
+    expect(await handleHook('subagent-stop', stopInput('general-purpose', 'free text'), env())).toBe('')
+  })
+
+  it('reads a report sent through the handback tool from the transcript', async () => {
+    const transcript = join(project, 'agent.jsonl')
+    const call = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message: GOOD } }] } }
+    writeFileSync(transcript, `${JSON.stringify({ type: 'user' })}\n${JSON.stringify(call)}\n`)
+    expect(await handleHook('subagent-stop', stopInput('jig:fixer', 'Handed back.', { agent_transcript_path: transcript }), env())).toBe('')
+  })
+})

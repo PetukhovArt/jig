@@ -9,6 +9,7 @@ const atomsDir = join(root, 'atoms')
 const skillDir = join(root, 'skills', 'jig')
 const rolesDir = join(skillDir, 'references', 'roles')
 const roleIndexPath = join(skillDir, 'references', 'roles.md')
+const agentsDir = join(root, 'agents')
 const flowsDir = join(skillDir, 'flows')
 const skillPath = join(skillDir, 'SKILL.md')
 const skillsDir = join(root, 'skills')
@@ -118,7 +119,8 @@ const roleIndex = () => {
     }
     return `- \`${name}\` (\`skills/jig/references/roles/${file}\`, ${tier}/${effort}): ${description}`
   })
-  return ['# Role index', '', ...lines].join('\n').trimEnd() + '\n'
+  const agents = readEntries(agentsDir, 'agents').map(({ file, name, description, model, effort }) => `- agent \`jig:${name}\` (\`agents/${file}\`, ${model}/${effort}): ${description}`)
+  return ['# Role index', '', ...agents, ...lines].join('\n').trimEnd() + '\n'
 }
 
 const replaceBlock = (text, startMarker, endMarker, lines, label = 'skills/jig/SKILL.md') => {
@@ -176,9 +178,11 @@ const readmeAtoms = () => {
 
 const readmeRoles = () => {
   const roles = readEntries(rolesDir, 'roles')
-  return details(`All ${roles.length} roles`, [
-    '| role | tier / effort | when |',
+  const agents = readEntries(agentsDir, 'agents')
+  return details(`All ${agents.length} agents and ${roles.length} roles`, [
+    '| agent or role | model or tier / effort | when |',
     '| --- | --- | --- |',
+    ...agents.map(({ file, name, description, model, effort }) => `| [jig:${name}](agents/${file}) | ${model}/${effort} | ${cell(description)} |`),
     ...roles.map(({ file, name, description, metadata }) =>
       `| [${name}](skills/jig/references/roles/${file}) | ${metadata?.tier}/${metadata?.effort} | ${cell(description)} |`),
   ])

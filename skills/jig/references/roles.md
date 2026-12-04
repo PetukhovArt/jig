@@ -1,12 +1,12 @@
 # Role index
 
-- `breaker` (`skills/jig/references/roles/breaker.md`, standard/high): Use in break-it, one per screen or claim, to attack it in the running app and return only the bugs that reproduced twice. Attacks and triages; never fixes, posts or runs the UX council.
+- agent `jig:breaker` (`agents/breaker.md`, sonnet/high): Use in break-it, one per screen or claim, to attack it in the running app and return only the bugs that reproduced twice. Attacks and triages; never fixes, posts or judges visual design.
+- agent `jig:fixer` (`agents/fixer.md`, sonnet/high): Use in mr-watching, one per merge request in its worktree, to triage each reviewer thread into fix, decline, defer or ask. Handles review threads only, not a general code fixer.
 - `comment-pruner` (`skills/jig/references/roles/comment-pruner.md`, fast/low): Use in jig-prune-comments, one per batch of files, to delete comments the comments atom does not allow. Edits only inside one function; hands everything else back.
 - `composer` (`skills/jig/references/roles/composer.md`, standard/medium): Use in jig-review, one per architectural Important finding, to write its expanded thread text from the judge's evidence. Writes text only; the verdict is given.
 - `deepener` (`skills/jig/references/roles/deepener.md`, deep/high): Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding.
 - `explorer` (`skills/jig/references/roles/explorer.md`, standard/medium): Use in investigation (How step) to map the code behind a question with file:line. Read only, gathers without concluding.
 - `finder` (`skills/jig/references/roles/finder.md`, deep/high): Use in jig-review, per partition as jig review-plan prints (behavior, and conventions when the project adds such angles), to hunt candidates for its angles in its part of a diff.
-- `fixer` (`skills/jig/references/roles/fixer.md`, standard/high): Use in mr-watching, one per merge request in its worktree, to fix, decline or defer each reviewer thread. Handles review threads only, not a general code fixer.
 - `journal-auditor` (`skills/jig/references/roles/journal-auditor.md`, standard/medium): Use in afk-mode to audit an unattended run against git log and the diff. Lists decisions without evidence and unproven done claims, or says clean.
 - `module-sketcher` (`skills/jig/references/roles/module-sketcher.md`, deep/high): Use in the coliseum fan-out (module-design), several in parallel, to sketch one candidate module interface in its own location. Commits to one shape; referee compares.
 - `outcome-checker` (`skills/jig/references/roles/outcome-checker.md`, deep/medium): Use in jig-review on a re-review with no developer replies, to give every earlier open finding exactly one status against the current tree. Read only.
