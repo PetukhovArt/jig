@@ -30,7 +30,7 @@ The bottom layers (execution, safety, verification) are durable and get the inve
 | Execution | feature worktrees (`jig worktree`) and slots with a warm dev server (`jig slot`) |
 | Context | atoms (`atoms/*.md`), indexed in `skills/jig/SKILL.md`; the project's `AGENTS.md`/`CLAUDE.md` chain for each path the agent touches ([hooks](hooks.md)) |
 | Orchestration | `/jig`, flows, review (`jig-review`, `jig review-plan`), the decision trail (`jig task-status`) |
-| Evolution | the journal and the improvement loop (`jig loop`, run on request) |
+| Evolution | the journal, `jig loop` and skill `correct`, run on request or on a schedule |
 
 ## What each agent offers a plugin
 

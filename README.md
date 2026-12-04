@@ -20,7 +20,7 @@ Agents are good at writing code and bad at noticing when they broke something. A
 - **Gets out of the way.** After three blocks in a row the gate stops blocking and writes it down, so the agent never loops on it. Edit hooks have a 300 ms budget (p95), the end-of-turn gate 20 s for 20 files, and the [benchmarks](docs/evals.md#benchmarks) check both.
 - **Several agents at once.** Each task can get its own worktree. Finished branches can be shown in a slot with its own dev server and ports. Each session's gate only looks at its own files, and heavy checks take turns instead of all running at once.
 - **Overnight runs you can check in the morning.** `afk-mode` keeps a log of every decision, and a separate agent compares that log with `git log` before you read the summary.
-- **It improves from its own journal.** Every refusal, block and crash is written down. `jig loop` groups the repeats, and when you ask, `/jig` turns them into proposed rules and checks; nothing changes until you approve it. Nothing runs it on a schedule yet.
+- **It improves from its own journal.** Every refusal, block and crash is written down. `/jig:correct` reads the repeats, your corrections in past sessions and the review threads, and turns each repeated mistake into a type, lint or test proven on the real mistake; nothing changes until you approve it. A schedule may start it (`/loop 7d /jig:correct`): then it only proposes.
 - **Changes to it get measured.** Evals run the same tasks with and without the plugin, and a change to a rule goes through the [`eval`](skills/jig/flows/eval.md) flow before it stays.
 - **Cheap models where they're enough.** Each subagent role has a tier: fast models prune comments and post threads, stronger ones judge findings and designs.
 - **Light.** One CLI on Node 20+, no runtime dependencies. In your project it only creates `.jig/`.
@@ -127,10 +127,11 @@ The model can start some of them on its own, because a flow, an agent or a sched
 
 <!-- skills:start -->
 
-<details><summary><b>All 15 skills</b></summary>
+<details><summary><b>All 16 skills</b></summary>
 
 | skill | started by | what it does |
 | --- | --- | --- |
+| [`/correct`](skills/correct/SKILL.md) | you | Find the mistakes agents keep repeating in this repository and make each one impossible: a structure, a type, a lint or a test, proven on a real past mistake; prose last. |
 | [`/domain-model`](skills/domain-model/SKILL.md) | you or the model | Naming a type, field or term; an if/else growing on one shape; an ADR-level decision. |
 | [`/grill`](skills/grill/SKILL.md) | you | Interview the user about a plan, a decision or an idea, one question at a time, until every branch of its decision tree is settled. |
 | [`/jig`](skills/jig/SKILL.md) | you | Run a task through a jig flow: pick the flow, track its steps, prove the result. |
@@ -156,7 +157,7 @@ The model can start some of them on its own, because a flow, an agent or a sched
 **Basics first.** Think of Maslow's pyramid. An agent that can break the build gets nothing out of a clever plan, so the lower layers come first. They also last longest. The upper layers get thinner with each model release, because models learn to do that part themselves, so jig keeps them small ([more](docs/agents.md#the-harness-pyramid)).
 
 ```text
-       evolution       journal, weekly loop                  ┐
+       evolution       journal, /jig:correct                 ┐
      orchestration     /jig, flows, review, decision trail   │ thin: models catch up here
         context        atoms read when they apply            ┘
      verification      gates, tsc, ESLint, stratum, UI proof ┐
@@ -180,14 +181,13 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- atoms:start -->
 
-<details><summary><b>All 28 atoms</b></summary>
+<details><summary><b>All 27 atoms</b></summary>
 
 | atom | group | apply |
 | --- | --- | --- |
 | [automate-repeats](atoms/automate-repeats.md) | process | to any non-trivial edit, migration, analysis or check: build the tool that does it or proves it (codemod, script, generator) so a reviewer can rerun it |
 | [autonomy](atoms/autonomy.md) | process | when you are about to ask the human 'should I do X?' or to stop and wait |
 | [context-window](atoms/context-window.md) | process | when context fills up: large outputs, long files, repeated reads, fan-out work |
-| [lessons-to-checks](atoms/lessons-to-checks.md) | process | when you catch yourself writing the same instruction a second time, or see a recurring correction or review finding |
 | [questions](atoms/questions.md) | process | before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices |
 | [small-steps](atoms/small-steps.md) | process | to multistep work and to how you stack commits and merge requests |
 | [writing-for-agents](atoms/writing-for-agents.md) | process | when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md |

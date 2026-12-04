@@ -35,7 +35,6 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 - `automate-repeats`: Apply to any non-trivial edit, migration, analysis or check: build the tool that does it or proves it (codemod, script, generator) so a reviewer can rerun it
 - `autonomy`: Apply when you are about to ask the human 'should I do X?' or to stop and wait
 - `context-window`: Apply when context fills up: large outputs, long files, repeated reads, fan-out work
-- `lessons-to-checks`: Apply when you catch yourself writing the same instruction a second time, or see a recurring correction or review finding
 - `questions`: Apply before you ask the human anything, or when you interview them about a plan: look facts up, settle observable forks by experiment, ask only real choices
 - `small-steps`: Apply to multistep work and to how you stack commits and merge requests
 - `writing-for-agents`: Apply when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md
@@ -91,7 +90,7 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 - `session-resume`: resume work a previous session left.
 - `ui`: build or change the UI part of a task against a reference (a design, an image, an existing implementation, a spec) or the project's own design system, then prove it on every target, width and theme.
 <!-- flows:end -->
-Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. The improvement loop, when asked: `references/loop.md`.
+Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. Mistakes agents keep repeating: skill `correct`, started by the user.
 
 ## Reply
 Follow the flow's `Reply:`. Name each atom that changed a decision and the decision.

@@ -47,6 +47,7 @@ Run as `node "<plugin root>/bin/jig.mjs" <command>`.
 | `task-status open [--lang en\|ru] [--no-browser]` / `task-status path` | builds the HTML page from the journal, opens it in the default browser (not with `--no-browser` or `CI` set) and prints its path; the page takes answers to open questions and copies them for the chat / prints the journal path |
 | `tiers [--agent <id>] [--json]` | the models of each tier for the agent: `--agent`, else `JIG_AGENT`, else the agent whose environment variables are set |
 | `loop [--days 7]` | aggregates the journal into improvement candidates |
+| `correct inputs [--days 14]` | the reverts and fixups in git and the user's follow-up messages in this repository's host sessions (Claude Code transcripts), into `.jig/runs/correct/<date>/inputs.md`, for skill `correct` |
 | `doctor` | diagnostics: Node, config, each catalog tool, deny block (in Claude Code or a plain terminal), journal size, locks |
 | `version` | plugin version |
 

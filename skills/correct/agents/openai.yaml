@@ -1,0 +1,5 @@
+interface:
+  display_name: "correct"
+  short_description: "Make the mistakes agents repeat here impossible"
+policy:
+  allow_implicit_invocation: false

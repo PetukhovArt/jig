@@ -29,6 +29,7 @@ A skill with `disable-model-invocation: true` runs only when the user types it: 
 | `to-gherkin` | user or model | `feature` and `bug-fix` write their acceptance with it before code, and `jig:verifier` checks it by scenario ID |
 | `to-spec` | user | it writes a spec from the conversation; no flow needs a spec to start |
 | `to-tickets` | user | it publishes tickets to a tracker, after the user approves the slices |
+| `correct` | user | it changes the repository's checks and instruction files; a schedule (`/loop 7d /jig:correct`) may start it, then it only proposes |
 | `jig-explain` | user | it answers a request for a visual explanation; open to the model, it would fire on every "explain" |
 | `jig-visual-mr` | user or model | the `mr` step of every code-changing flow writes and publishes the description with it |
 | `jig-video` | user or model | the user asks for a video of a feature mid-task; hidden from the model, the agent builds its own recorder instead. It never starts one unasked and waits for the user's go-ahead before it takes the screen |
