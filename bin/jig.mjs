@@ -8351,11 +8351,378 @@ var processIo = {
 var runPreMr = (args) => preMr(args, { cwd: process.cwd(), io: processIo });
 var runSkipVerify = (args) => skipVerify(args, { cwd: process.cwd(), io: processIo });
 
+// src/mr/status.ts
+import { parseArgs as parseArgs4 } from "node:util";
+
+// src/review-cycle/exec.ts
+import { spawnSync as spawnSync6 } from "node:child_process";
+var MAX_BUFFER3 = 256 * 1024 * 1024;
+var spawnExec = (command, args, cwd) => {
+  const result = spawnSync6(command, args, { cwd, encoding: "utf8", windowsHide: true, maxBuffer: MAX_BUFFER3 });
+  if (result.error) return { code: null, stdout: "", stderr: "", error: result.error.message };
+  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
+};
+var EnvironmentError = class extends Error {
+  exitCode = 3;
+};
+var BlockedRefError = class extends Error {
+  exitCode = 4;
+};
+var firstLine4 = (text4) => text4.trim().split(/\r?\n/)[0] ?? "";
+var parseJsonPages = (text4) => {
+  const values = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  let escaped = false;
+  for (let index = 0; index < text4.length; index++) {
+    const char = text4[index];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+    } else if (char === "[" || char === "{") {
+      if (depth === 0) start = index;
+      depth++;
+    } else if (char === "]" || char === "}") {
+      depth--;
+      if (depth === 0) values.push(JSON.parse(text4.slice(start, index + 1)));
+    }
+  }
+  if (depth !== 0 || inString) throw new Error("truncated JSON");
+  return values.flatMap((value) => Array.isArray(value) ? value : [value]);
+};
+
+// src/review-cycle/forge.ts
+import { mkdtempSync as mkdtempSync2, rmSync as rmSync10, writeFileSync as writeFileSync12 } from "node:fs";
+import { tmpdir as tmpdir4 } from "node:os";
+import { join as join38 } from "node:path";
+var detectForge = (remote) => /github/i.test(remote) ? "github" : "gitlab";
+var isObject4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var text2 = (value) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
+var Cli = class {
+  constructor(exec, bin, cwd) {
+    this.exec = exec;
+    this.bin = bin;
+    this.cwd = cwd;
+  }
+  exec;
+  bin;
+  cwd;
+  run(args, label) {
+    const result = this.exec(this.bin, args, this.cwd);
+    if (result.code === 0) return result.stdout;
+    const reason = result.error ?? (firstLine4(result.stderr) || firstLine4(result.stdout) || `exit ${String(result.code)}`);
+    throw new EnvironmentError(`${this.bin} ${label}: ${reason}`);
+  }
+  json(args, label) {
+    const output = this.run(args, label);
+    try {
+      return parseJsonPages(output);
+    } catch {
+      throw new EnvironmentError(`${this.bin} ${label}: unreadable JSON`);
+    }
+  }
+  one(args, label) {
+    const [value] = this.json(args, label);
+    if (!isObject4(value)) throw new EnvironmentError(`${this.bin} ${label}: expected an object`);
+    return value;
+  }
+};
+var objects = (values) => values.filter(isObject4);
+var gitlabNote = (raw) => ({
+  id: text2(raw["id"]),
+  author: isObject4(raw["author"]) ? text2(raw["author"]["id"]) : "",
+  system: raw["system"] === true,
+  resolvable: raw["resolvable"] === true,
+  resolved: raw["resolved"] === true,
+  createdAt: text2(raw["created_at"]),
+  body: text2(raw["body"])
+});
+var gitlabDiscussion = (raw) => ({
+  id: text2(raw["id"]),
+  notes: Array.isArray(raw["notes"]) ? objects(raw["notes"]).map(gitlabNote) : []
+});
+var GITLAB_CI = {
+  failed: "failing",
+  canceled: "failing",
+  success: "passing",
+  skipped: "passing",
+  manual: "pending",
+  created: "pending",
+  pending: "pending",
+  running: "pending",
+  preparing: "pending",
+  scheduled: "pending",
+  waiting_for_resource: "pending"
+};
+var gitlabCi = (raw) => {
+  const pipeline = raw["head_pipeline"] ?? raw["pipeline"];
+  return isObject4(pipeline) ? GITLAB_CI[text2(pipeline["status"])] ?? "pending" : "none";
+};
+var gitlabForge = (exec, cwd) => {
+  const cli = new Cli(exec, "glab", cwd);
+  const mr = (iid) => `projects/:fullpath/merge_requests/${iid}`;
+  let me;
+  return {
+    name: "gitlab",
+    me() {
+      if (me !== void 0) return me;
+      const id = text2(cli.one(["api", "user"], "api user")["id"]);
+      if (!/^\d+$/.test(id)) throw new EnvironmentError(`glab api user: no numeric user id (host, token or remote is wrong)`);
+      me = id;
+      return me;
+    },
+    reviewQueue() {
+      const path2 = `projects/:fullpath/merge_requests?state=opened&reviewer_id=${this.me()}&per_page=100`;
+      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map((raw) => ({
+        iid: Number(raw["iid"]),
+        sourceBranch: text2(raw["source_branch"]),
+        draft: raw["draft"] === true || raw["work_in_progress"] === true,
+        webUrl: text2(raw["web_url"])
+      }));
+    },
+    ownRequests() {
+      const path2 = `projects/:fullpath/merge_requests?state=opened&author_id=${this.me()}&per_page=100`;
+      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map((listed) => {
+        const iid = Number(listed["iid"]);
+        const raw = cli.one(["api", mr(iid)], `api ${mr(iid)}`);
+        return {
+          iid,
+          title: text2(raw["title"]),
+          webUrl: text2(raw["web_url"]),
+          sourceBranch: text2(raw["source_branch"]),
+          targetBranch: text2(raw["target_branch"]),
+          draft: raw["draft"] === true || raw["work_in_progress"] === true,
+          conflict: raw["has_conflicts"] === true,
+          ci: gitlabCi(raw)
+        };
+      });
+    },
+    approved(iid) {
+      const approvals = cli.one(["api", `${mr(iid)}/approvals`], `api ${mr(iid)}/approvals`);
+      const by = approvals["approved_by"];
+      return Array.isArray(by) && by.length > 0;
+    },
+    head(iid) {
+      const raw = cli.one(["api", mr(iid)], `api ${mr(iid)}`);
+      const sha = text2(raw["sha"]);
+      if (sha === "") throw new EnvironmentError(`glab api ${mr(iid)}: no head sha`);
+      return { sha, target: text2(raw["target_branch"]) };
+    },
+    commitDates(iid) {
+      const path2 = `${mr(iid)}/commits?per_page=100`;
+      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map((raw) => text2(raw["created_at"]));
+    },
+    discussions(iid) {
+      const path2 = `${mr(iid)}/discussions?per_page=100`;
+      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map(gitlabDiscussion);
+    },
+    discussion(iid, id) {
+      const path2 = `${mr(iid)}/discussions/${id}`;
+      try {
+        return gitlabDiscussion(cli.one(["api", path2], `api ${path2}`));
+      } catch (error) {
+        if (error instanceof EnvironmentError && /404/.test(error.message)) return void 0;
+        throw error;
+      }
+    },
+    deleteNote(iid, noteId) {
+      const path2 = `${mr(iid)}/notes/${noteId}`;
+      cli.run(["api", "--method", "DELETE", path2], `api DELETE ${path2}`);
+    },
+    reply(iid, discussionId, body) {
+      const path2 = `${mr(iid)}/discussions/${discussionId}/notes`;
+      const dir2 = mkdtempSync2(join38(tmpdir4(), "jig-note-"));
+      try {
+        const payload = join38(dir2, "payload.json");
+        writeFileSync12(payload, JSON.stringify({ body }));
+        cli.run(["api", "--method", "POST", path2, "-H", "Content-Type: application/json", "--input", payload], `api POST ${path2}`);
+      } finally {
+        rmSync10(dir2, { recursive: true, force: true });
+      }
+    },
+    resolve(iid, discussionId) {
+      const path2 = `${mr(iid)}/discussions/${discussionId}`;
+      cli.run(["api", "--method", "PUT", path2, "-f", "resolved=true"], `api PUT ${path2}`);
+    }
+  };
+};
+var THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
+  repository(owner: $owner, name: $repo) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes {
+    id isResolved comments(first: 100) { nodes { databaseId author { login } createdAt body } }
+  } } } }
+}`;
+var githubComment = (raw, resolvable, resolved) => ({
+  id: text2(raw["databaseId"] ?? raw["id"]),
+  author: isObject4(raw["author"]) ? text2(raw["author"]["login"]) : isObject4(raw["user"]) ? text2(raw["user"]["login"]) : "",
+  system: false,
+  resolvable,
+  resolved,
+  createdAt: text2(raw["createdAt"] ?? raw["created_at"]),
+  body: text2(raw["body"])
+});
+var path = (value, keys) => keys.reduce((current, key) => isObject4(current) ? current[key] : void 0, value);
+var nodes = (value) => {
+  const list2 = path(value, ["nodes"]);
+  return Array.isArray(list2) ? objects(list2) : [];
+};
+var githubThreads = (response) => nodes(path(response, ["data", "repository", "pullRequest", "reviewThreads"])).map((thread) => {
+  const resolved = thread["isResolved"] === true;
+  return { id: text2(thread["id"]), notes: nodes(thread["comments"]).map((comment) => githubComment(comment, true, resolved)) };
+});
+var FAILING_CHECK = /* @__PURE__ */ new Set(["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"]);
+var githubCi = (rollup) => {
+  const checks = Array.isArray(rollup) ? objects(rollup) : [];
+  if (checks.length === 0) return "none";
+  const results = checks.map((check2) => text2(check2["conclusion"] ?? check2["state"]).toUpperCase());
+  if (results.some((result) => FAILING_CHECK.has(result))) return "failing";
+  return results.every((result) => ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(result)) ? "passing" : "pending";
+};
+var githubForge = (exec, cwd) => {
+  const cli = new Cli(exec, "gh", cwd);
+  const view = (iid, fields) => cli.one(["pr", "view", String(iid), "--json", fields], `pr view ${iid}`);
+  const unsupported = (operation) => {
+    throw new EnvironmentError(`${operation} is not supported on GitHub yet`);
+  };
+  let me;
+  return {
+    name: "github",
+    me() {
+      me ??= text2(cli.one(["api", "user"], "api user")["login"]);
+      if (me === "") throw new EnvironmentError("gh api user: no login (run gh auth login)");
+      return me;
+    },
+    reviewQueue() {
+      const seen = /* @__PURE__ */ new Map();
+      for (const search of ["review-requested:@me", "reviewed-by:@me"]) {
+        const args = ["pr", "list", "--state", "open", "--search", search, "--limit", "200", "--json", "number,headRefName,isDraft,url"];
+        for (const raw of objects(cli.json(args, `pr list --search ${search}`))) {
+          const iid = Number(raw["number"]);
+          seen.set(iid, { iid, sourceBranch: text2(raw["headRefName"]), draft: raw["isDraft"] === true, webUrl: text2(raw["url"]) });
+        }
+      }
+      return [...seen.values()];
+    },
+    ownRequests() {
+      const args = ["pr", "list", "--author", "@me", "--state", "open", "--limit", "200", "--json", "number,title,url,headRefName,baseRefName,isDraft,mergeable,statusCheckRollup"];
+      return objects(cli.json(args, "pr list --author @me")).map((raw) => ({
+        iid: Number(raw["number"]),
+        title: text2(raw["title"]),
+        webUrl: text2(raw["url"]),
+        sourceBranch: text2(raw["headRefName"]),
+        targetBranch: text2(raw["baseRefName"]),
+        draft: raw["isDraft"] === true,
+        conflict: raw["mergeable"] === "CONFLICTING",
+        ci: githubCi(raw["statusCheckRollup"])
+      }));
+    },
+    approved(iid) {
+      const reviews = view(iid, "latestReviews")["latestReviews"];
+      return Array.isArray(reviews) && objects(reviews).some((review) => review["state"] === "APPROVED");
+    },
+    head(iid) {
+      const raw = view(iid, "headRefOid,baseRefName");
+      const sha = text2(raw["headRefOid"]);
+      if (sha === "") throw new EnvironmentError(`gh pr view ${iid}: no head sha`);
+      return { sha, target: text2(raw["baseRefName"]) };
+    },
+    commitDates(iid) {
+      const commits = view(iid, "commits")["commits"];
+      return Array.isArray(commits) ? objects(commits).map((commit) => text2(commit["committedDate"])) : [];
+    },
+    discussions(iid) {
+      const args = ["api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", `number=${iid}`, "-f", `query=${THREADS_QUERY}`];
+      const threads = githubThreads(cli.one(args, `api graphql reviewThreads ${iid}`));
+      const issuePath = `repos/{owner}/{repo}/issues/${iid}/comments`;
+      const general = objects(cli.json(["api", issuePath, "--paginate"], `api ${issuePath}`)).map((raw) => ({
+        id: text2(raw["id"]),
+        notes: [githubComment(raw, false, false)]
+      }));
+      return [...threads, ...general];
+    },
+    discussion: () => unsupported("withdraw and merge"),
+    deleteNote: () => unsupported("withdraw"),
+    reply: () => unsupported("merge"),
+    resolve: () => unsupported("merge")
+  };
+};
+var createForge = (name, exec, cwd) => name === "github" ? githubForge(exec, cwd) : gitlabForge(exec, cwd);
+
+// src/mr/status.ts
+var openThreads = (discussions) => discussions.filter((discussion) => {
+  const notes = discussion.notes.filter((note) => !note.system);
+  return notes.length > 0 && notes.some((note) => note.resolvable) && !notes.some((note) => note.resolved);
+});
+var lastAuthor = (discussion) => discussion.notes.filter((note) => !note.system).at(-1)?.author ?? "";
+var requestStatus = (request, discussions, me) => {
+  const open = openThreads(discussions);
+  const threadsForYou = open.filter((thread) => lastAuthor(thread) !== me).map((thread) => thread.id);
+  const threadsForReviewer = open.filter((thread) => lastAuthor(thread) === me).map((thread) => thread.id);
+  const blockers = [
+    ...request.conflict ? [{ kind: "conflict" }] : [],
+    ...threadsForYou.length > 0 ? [{ kind: "threads", ids: threadsForYou }] : [],
+    ...request.ci === "failing" ? [{ kind: "ci-failing" }] : [],
+    ...request.ci === "pending" ? [{ kind: "ci-pending" }] : []
+  ];
+  const yours = blockers.some((blocker) => blocker.kind !== "ci-pending");
+  const next = yours ? "you" : request.ci === "pending" ? "ci" : threadsForReviewer.length > 0 ? "reviewer" : "merge";
+  const { iid, title, webUrl, sourceBranch, targetBranch, draft, ci, conflict } = request;
+  return { iid, title, webUrl, sourceBranch, targetBranch, draft, ci, conflict, threadsForYou, threadsForReviewer, blockers, next };
+};
+var BLOCKER_TEXT = {
+  conflict: () => "conflict with the target branch",
+  threads: (blocker) => `${blocker.kind === "threads" ? blocker.ids.length : 0} thread(s) wait for you`,
+  "ci-failing": () => "CI failed",
+  "ci-pending": () => "CI is running"
+};
+var formatStatus = (statuses) => statuses.length === 0 ? "no open merge requests of yours\n" : statuses.map((status) => {
+  const head = `!${status.iid} ${status.title}${status.draft ? " (draft)" : ""} -> ${status.targetBranch}: next ${status.next}`;
+  const lines2 = status.blockers.map((blocker) => `  - ${BLOCKER_TEXT[blocker.kind](blocker)}`);
+  const waiting = status.threadsForReviewer.length > 0 ? [`  - ${status.threadsForReviewer.length} answered thread(s) wait for the reviewer`] : [];
+  return [head, ...lines2, ...waiting, `  ${status.webUrl}`].join("\n");
+}).join("\n") + "\n";
+var forgeOf = (cwd, exec) => {
+  const remote = git(["remote", "get-url", "origin"], cwd);
+  if (!remote.ok) throw new EnvironmentError(`no origin remote in ${toSlash(cwd)}`);
+  const name = loadConfig(cwd).reviewCycle?.forge ?? detectForge(remote.stdout.trim());
+  return createForge(name, exec, cwd);
+};
+var mrStatus = (forge) => {
+  const me = forge.me();
+  return forge.ownRequests().map((request) => requestStatus(request, forge.discussions(request.iid), me));
+};
+var USAGE5 = "usage: jig mr status [--json]";
+var runMr = (args, exec = spawnExec) => {
+  const [sub, ...rest] = args;
+  if (sub !== "status") {
+    process.stderr.write(`jig: ${USAGE5}
+`);
+    return 2;
+  }
+  const { values } = parseArgs4({ args: rest, options: { json: { type: "boolean" } }, strict: true });
+  try {
+    const statuses = mrStatus(forgeOf(process.cwd(), exec));
+    process.stdout.write(values.json === true ? `${JSON.stringify(statuses, null, 2)}
+` : formatStatus(statuses));
+    return 0;
+  } catch (error) {
+    if (!(error instanceof EnvironmentError)) throw error;
+    process.stderr.write(`jig: ${error.message}
+`);
+    return error.exitCode;
+  }
+};
+
 // src/review/cost.ts
 import { appendFileSync as appendFileSync5, existsSync as existsSync21, mkdirSync as mkdirSync17, readdirSync as readdirSync17, readFileSync as readFileSync34, statSync as statSync14 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename7, dirname as dirname16, join as join38 } from "node:path";
-import { parseArgs as parseArgs4 } from "node:util";
+import { basename as basename7, dirname as dirname16, join as join39 } from "node:path";
+import { parseArgs as parseArgs5 } from "node:util";
 var ROLES = ["pass", "runner", "finder", "judge", "deepener", "outcome", "poster", "other"];
 var ROLE_PATTERNS = [
   ["pass", /^cycle pass\b/i],
@@ -8493,30 +8860,30 @@ var readSessionRuns = (text4, session, prices, subagents) => {
     };
   });
 };
-var claudeProjectsDir = (env = process.env) => join38(env["CLAUDE_CONFIG_DIR"] ?? join38(homedir3(), ".claude"), "projects");
+var claudeProjectsDir = (env = process.env) => join39(env["CLAUDE_CONFIG_DIR"] ?? join39(homedir3(), ".claude"), "projects");
 var projectSlug = (dir2) => dir2.replace(/[^a-zA-Z0-9]/g, "-");
 var TRANSCRIPTS_ONLY = "jig review cost reads Claude Code transcripts only";
 var resolveSessionDir = (given, projectDir, projectsDir) => {
-  if (given !== void 0 && existsSync21(join38(given, "subagents"))) return given;
+  if (given !== void 0 && existsSync21(join39(given, "subagents"))) return given;
   if (given !== void 0) {
-    const found = existsSync21(projectsDir) ? readdirSync17(projectsDir).map((slug2) => join38(projectsDir, slug2, given)).find((dir2) => existsSync21(dir2)) : void 0;
+    const found = existsSync21(projectsDir) ? readdirSync17(projectsDir).map((slug2) => join39(projectsDir, slug2, given)).find((dir2) => existsSync21(dir2)) : void 0;
     if (found === void 0) throw new Error(`session ${given} not found under ${toSlash(projectsDir)}; ${TRANSCRIPTS_ONLY}`);
     return found;
   }
-  const slugDir = join38(projectsDir, projectSlug(projectDir));
+  const slugDir = join39(projectsDir, projectSlug(projectDir));
   if (!existsSync21(slugDir)) throw new Error(`no sessions for ${toSlash(projectDir)} under ${toSlash(projectsDir)}; ${TRANSCRIPTS_ONLY}`);
-  const sessions = readdirSync17(slugDir).map((name) => join38(slugDir, name)).filter((dir2) => existsSync21(join38(dir2, "subagents"))).sort((left, right) => statSync14(right).mtimeMs - statSync14(left).mtimeMs);
+  const sessions = readdirSync17(slugDir).map((name) => join39(slugDir, name)).filter((dir2) => existsSync21(join39(dir2, "subagents"))).sort((left, right) => statSync14(right).mtimeMs - statSync14(left).mtimeMs);
   if (sessions[0] === void 0) throw new Error(`no session with subagents under ${toSlash(slugDir)}; ${TRANSCRIPTS_ONLY}`);
   return sessions[0];
 };
 var readAgents = (sessionDir2, prices) => {
-  const subagents = join38(sessionDir2, "subagents");
+  const subagents = join39(sessionDir2, "subagents");
   const sessionTranscript = `${sessionDir2}.jsonl`;
   const sessionIds = existsSync21(sessionTranscript) ? messageIds(readFileSync34(sessionTranscript, "utf8")) : /* @__PURE__ */ new Set();
   const read = readdirSync17(subagents).filter((name) => name.endsWith(".jsonl")).map((name) => {
-    const metaPath = join38(subagents, name.replace(/\.jsonl$/, ".meta.json"));
+    const metaPath = join39(subagents, name.replace(/\.jsonl$/, ".meta.json"));
     const meta = existsSync21(metaPath) ? JSON.parse(readFileSync34(metaPath, "utf8")) : {};
-    return { id: name.replace(/^agent-/, "").replace(/\.jsonl$/, ""), meta, text: readFileSync34(join38(subagents, name), "utf8") };
+    return { id: name.replace(/^agent-/, "").replace(/\.jsonl$/, ""), meta, text: readFileSync34(join39(subagents, name), "utf8") };
   });
   const idsByAgent = new Map(read.map((agent) => [agent.id, messageIds(agent.text)]));
   return read.map(({ id, meta, text: text4 }) => {
@@ -8562,11 +8929,11 @@ var groupByLatestRunner = (agents) => {
   return [...groups.values()];
 };
 var readStates = (projectRoot) => {
-  const dir2 = join38(projectRoot, ".jig", "runs", "review");
+  const dir2 = join39(projectRoot, ".jig", "runs", "review");
   if (!existsSync21(dir2)) return [];
   return readdirSync17(dir2).filter((name) => /^[0-9a-f]+\.json$/.test(name)).flatMap((name) => {
     try {
-      return [JSON.parse(readFileSync34(join38(dir2, name), "utf8"))];
+      return [JSON.parse(readFileSync34(join39(dir2, name), "utf8"))];
     } catch {
       return [];
     }
@@ -8626,7 +8993,7 @@ var formatSession = (session, agents, groups) => {
   lines2.push("", "prices are estimates: per 1M tokens from ~/.jig/config.jsonc `prices`, else built-in list prices; cache write 5m \xD71.25, 1h \xD72, cache read \xD70.1");
   return lines2.join("\n");
 };
-var costLogPath = (env = process.env) => env["JIG_COST_LOG"] ?? join38(homedir3(), ".jig", "review-cost.jsonl");
+var costLogPath = (env = process.env) => env["JIG_COST_LOG"] ?? join39(homedir3(), ".jig", "review-cost.jsonl");
 var readLog = (path2) => existsSync21(path2) ? readFileSync34(path2, "utf8").split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line)) : [];
 var toRecords = (session, project, groups) => groups.filter((group) => group.runner !== void 0).map((group) => {
   const usage2 = emptyUsage();
@@ -8686,9 +9053,9 @@ var projectName = (root) => {
   const url = remote.ok ? remote.stdout.trim() : "";
   return url === "" ? basename7(root) : url.replace(/\.git$/, "").replace(/^.*[/:]([^/:]+\/[^/:]+)$/, "$1");
 };
-var USAGE5 = "usage: jig review cost [<session id or dir>] [--project <dir>] [--record] [--json] | jig review cost --report [--by project|week]";
+var USAGE6 = "usage: jig review cost [<session id or dir>] [--project <dir>] [--record] [--json] | jig review cost --report [--by project|week]";
 var runReviewCost = (args) => {
-  const { values, positionals } = parseArgs4({
+  const { values, positionals } = parseArgs5({
     args,
     allowPositionals: true,
     strict: true,
@@ -8707,7 +9074,7 @@ var runReviewCost = (args) => {
 `);
     return 0;
   }
-  if (positionals.length > 1) throw new Error(USAGE5);
+  if (positionals.length > 1) throw new Error(USAGE6);
   const cwd = values.project ?? process.cwd();
   const projectRoot = listWorktrees(cwd)[0]?.path ?? cwd;
   const loaded = loadUserConfig();
@@ -8738,7 +9105,7 @@ var runReviewCost = (args) => {
 
 // src/review/route.ts
 import { readFileSync as readFileSync35 } from "node:fs";
-import { parseArgs as parseArgs5 } from "node:util";
+import { parseArgs as parseArgs6 } from "node:util";
 var FORGE_CONTEXT_LINES = 3;
 var gitOut2 = (root, args) => {
   const result = git(args, root);
@@ -8821,11 +9188,11 @@ var formatRoutes = (routed) => [
   ),
   `routes: ${ROUTES.map((route2) => `${routed.filter((item) => item.route === route2).length} ${route2}`).join(" \xB7 ")}`
 ];
-var USAGE6 = "usage: jig review route <state file> <base_sha> <head_sha> [--hold <id>]...";
+var USAGE7 = "usage: jig review route <state file> <base_sha> <head_sha> [--hold <id>]...";
 var runReviewRoute = (args) => {
-  const { values, positionals } = parseArgs5({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs6({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
   const [path2, base, head] = positionals;
-  if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE6);
+  if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE7);
   const state = JSON.parse(readFileSync35(path2, "utf8"));
   process.stdout.write(`${formatRoutes(routeFindings(process.cwd(), state, base, head, values.hold ?? [])).join("\n")}
 `);
@@ -8834,7 +9201,7 @@ var runReviewRoute = (args) => {
 
 // src/review/glossary-avoid.ts
 import { readFileSync as readFileSync36 } from "node:fs";
-import { join as join39 } from "node:path";
+import { join as join40 } from "node:path";
 var AVOID_MARKER = /(?:^|[\s(|>*_-])[_*]{0,2}(?:avoid|не\s+использовать|избегать)[_*]{0,2}\s*:\s*[_*]{0,2}/iu;
 var isMarkdown2 = createMatcher(["**/*.md"]);
 var wordsOf = (text4) => (text4.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((token) => token.split(new RegExp("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})", "u"))).map((word) => word.toLowerCase());
@@ -8867,7 +9234,7 @@ var addedLines = (root, mergeBase, paths) => {
 };
 var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
 var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
-  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync36(join39(root, path2), "utf8")) }));
+  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync36(join40(root, path2), "utf8")) }));
   if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
   const hits = /* @__PURE__ */ new Map();
   for (const added of addedLines(root, mergeBase, paths)) {
@@ -8894,10 +9261,10 @@ var reviewInputs = (root, base, paths, env) => {
   return { ...inputs, avoid: glossaryAvoidHits(root, mergeBase, paths, inputs) };
 };
 var avoidLine = (hit) => `avoid ${hit.file}:${hit.line} ${hit.word}${hit.lines > 1 ? ` (${hit.lines} lines)` : ""} \xB7 ${hit.glossary}:${hit.glossaryLine} ${hit.quote}`;
-var USAGE7 = "usage: jig review rules [<base>] [-- <pathspec>...]";
+var USAGE8 = "usage: jig review rules [<base>] [-- <pathspec>...]";
 var runReviewRules = (args) => {
   const split = splitPathspec(args);
-  if (split.options.length > 1) throw new Error(USAGE7);
+  if (split.options.length > 1) throw new Error(USAGE8);
   const root = gitToplevel(process.cwd());
   if (root === void 0) throw new Error("not inside a git repository");
   const paths = toRootPaths(root, process.cwd(), split.paths ?? []);
@@ -8971,57 +9338,12 @@ var runReview = (args) => {
 // src/review-cycle/review-cycle.ts
 import { existsSync as existsSync25, readdirSync as readdirSync19, readFileSync as readFileSync40 } from "node:fs";
 import { basename as basename9, relative as relative8, resolve as resolve18 } from "node:path";
-import { parseArgs as parseArgs6 } from "node:util";
+import { parseArgs as parseArgs7 } from "node:util";
 
 // src/review-cycle/adapter.ts
 import { existsSync as existsSync22 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname17, extname as extname4, isAbsolute as isAbsolute9, join as join40, resolve as resolve17 } from "node:path";
-
-// src/review-cycle/exec.ts
-import { spawnSync as spawnSync6 } from "node:child_process";
-var MAX_BUFFER3 = 256 * 1024 * 1024;
-var spawnExec = (command, args, cwd) => {
-  const result = spawnSync6(command, args, { cwd, encoding: "utf8", windowsHide: true, maxBuffer: MAX_BUFFER3 });
-  if (result.error) return { code: null, stdout: "", stderr: "", error: result.error.message };
-  return { code: result.status, stdout: result.stdout, stderr: result.stderr };
-};
-var EnvironmentError = class extends Error {
-  exitCode = 3;
-};
-var BlockedRefError = class extends Error {
-  exitCode = 4;
-};
-var firstLine4 = (text4) => text4.trim().split(/\r?\n/)[0] ?? "";
-var parseJsonPages = (text4) => {
-  const values = [];
-  let depth = 0;
-  let start = -1;
-  let inString = false;
-  let escaped = false;
-  for (let index = 0; index < text4.length; index++) {
-    const char = text4[index];
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (char === "\\") escaped = true;
-      else if (char === '"') inString = false;
-      continue;
-    }
-    if (char === '"') {
-      inString = true;
-    } else if (char === "[" || char === "{") {
-      if (depth === 0) start = index;
-      depth++;
-    } else if (char === "]" || char === "}") {
-      depth--;
-      if (depth === 0) values.push(JSON.parse(text4.slice(start, index + 1)));
-    }
-  }
-  if (depth !== 0 || inString) throw new Error("truncated JSON");
-  return values.flatMap((value) => Array.isArray(value) ? value : [value]);
-};
-
-// src/review-cycle/adapter.ts
+import { dirname as dirname17, extname as extname4, isAbsolute as isAbsolute9, join as join41, resolve as resolve17 } from "node:path";
 var nativePath2 = (path2, platform = process.platform) => {
   if (platform !== "win32") return path2;
   const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(path2);
@@ -9064,7 +9386,7 @@ var findBash = (env = process.env, platform = process.platform) => {
   const git2 = findInPath("git.exe", env);
   if (git2 !== void 0) {
     for (const root of [dirname17(dirname17(git2)), dirname17(dirname17(dirname17(git2)))]) {
-      const candidate = join40(root, "bin", "bash.exe");
+      const candidate = join41(root, "bin", "bash.exe");
       if (existsSync22(candidate)) return candidate;
     }
   }
@@ -9083,7 +9405,7 @@ var adapterCommand = (path2, env = process.env, platform = process.platform) => 
   return [path2];
 };
 var resolveAdapterPath = (path2, base) => {
-  if (path2 === "~" || path2.startsWith("~/")) return join40(homedir4(), path2.slice(1));
+  if (path2 === "~" || path2.startsWith("~/")) return join41(homedir4(), path2.slice(1));
   return isAbsolute9(path2) ? path2 : resolve17(base, path2);
 };
 var scriptAdapter = (path2, exec, cwd) => {
@@ -9190,207 +9512,6 @@ var reviewDecision = (facts2) => {
   if (isStale && facts2.staleRule) return { kind: "skip", reason: "stale" };
   return { kind: "actionable" };
 };
-
-// src/review-cycle/forge.ts
-import { mkdtempSync as mkdtempSync2, rmSync as rmSync10, writeFileSync as writeFileSync12 } from "node:fs";
-import { tmpdir as tmpdir4 } from "node:os";
-import { join as join41 } from "node:path";
-var detectForge = (remote) => /github/i.test(remote) ? "github" : "gitlab";
-var isObject4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
-var text2 = (value) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
-var Cli = class {
-  constructor(exec, bin, cwd) {
-    this.exec = exec;
-    this.bin = bin;
-    this.cwd = cwd;
-  }
-  exec;
-  bin;
-  cwd;
-  run(args, label) {
-    const result = this.exec(this.bin, args, this.cwd);
-    if (result.code === 0) return result.stdout;
-    const reason = result.error ?? (firstLine4(result.stderr) || firstLine4(result.stdout) || `exit ${String(result.code)}`);
-    throw new EnvironmentError(`${this.bin} ${label}: ${reason}`);
-  }
-  json(args, label) {
-    const output = this.run(args, label);
-    try {
-      return parseJsonPages(output);
-    } catch {
-      throw new EnvironmentError(`${this.bin} ${label}: unreadable JSON`);
-    }
-  }
-  one(args, label) {
-    const [value] = this.json(args, label);
-    if (!isObject4(value)) throw new EnvironmentError(`${this.bin} ${label}: expected an object`);
-    return value;
-  }
-};
-var objects = (values) => values.filter(isObject4);
-var gitlabNote = (raw) => ({
-  id: text2(raw["id"]),
-  author: isObject4(raw["author"]) ? text2(raw["author"]["id"]) : "",
-  system: raw["system"] === true,
-  resolvable: raw["resolvable"] === true,
-  resolved: raw["resolved"] === true,
-  createdAt: text2(raw["created_at"]),
-  body: text2(raw["body"])
-});
-var gitlabDiscussion = (raw) => ({
-  id: text2(raw["id"]),
-  notes: Array.isArray(raw["notes"]) ? objects(raw["notes"]).map(gitlabNote) : []
-});
-var gitlabForge = (exec, cwd) => {
-  const cli = new Cli(exec, "glab", cwd);
-  const mr = (iid) => `projects/:fullpath/merge_requests/${iid}`;
-  let me;
-  return {
-    name: "gitlab",
-    me() {
-      if (me !== void 0) return me;
-      const id = text2(cli.one(["api", "user"], "api user")["id"]);
-      if (!/^\d+$/.test(id)) throw new EnvironmentError(`glab api user: no numeric user id (host, token or remote is wrong)`);
-      me = id;
-      return me;
-    },
-    reviewQueue() {
-      const path2 = `projects/:fullpath/merge_requests?state=opened&reviewer_id=${this.me()}&per_page=100`;
-      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map((raw) => ({
-        iid: Number(raw["iid"]),
-        sourceBranch: text2(raw["source_branch"]),
-        draft: raw["draft"] === true || raw["work_in_progress"] === true,
-        webUrl: text2(raw["web_url"])
-      }));
-    },
-    approved(iid) {
-      const approvals = cli.one(["api", `${mr(iid)}/approvals`], `api ${mr(iid)}/approvals`);
-      const by = approvals["approved_by"];
-      return Array.isArray(by) && by.length > 0;
-    },
-    head(iid) {
-      const raw = cli.one(["api", mr(iid)], `api ${mr(iid)}`);
-      const sha = text2(raw["sha"]);
-      if (sha === "") throw new EnvironmentError(`glab api ${mr(iid)}: no head sha`);
-      return { sha, target: text2(raw["target_branch"]) };
-    },
-    commitDates(iid) {
-      const path2 = `${mr(iid)}/commits?per_page=100`;
-      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map((raw) => text2(raw["created_at"]));
-    },
-    discussions(iid) {
-      const path2 = `${mr(iid)}/discussions?per_page=100`;
-      return objects(cli.json(["api", path2, "--paginate"], `api ${path2}`)).map(gitlabDiscussion);
-    },
-    discussion(iid, id) {
-      const path2 = `${mr(iid)}/discussions/${id}`;
-      try {
-        return gitlabDiscussion(cli.one(["api", path2], `api ${path2}`));
-      } catch (error) {
-        if (error instanceof EnvironmentError && /404/.test(error.message)) return void 0;
-        throw error;
-      }
-    },
-    deleteNote(iid, noteId) {
-      const path2 = `${mr(iid)}/notes/${noteId}`;
-      cli.run(["api", "--method", "DELETE", path2], `api DELETE ${path2}`);
-    },
-    reply(iid, discussionId, body) {
-      const path2 = `${mr(iid)}/discussions/${discussionId}/notes`;
-      const dir2 = mkdtempSync2(join41(tmpdir4(), "jig-note-"));
-      try {
-        const payload = join41(dir2, "payload.json");
-        writeFileSync12(payload, JSON.stringify({ body }));
-        cli.run(["api", "--method", "POST", path2, "-H", "Content-Type: application/json", "--input", payload], `api POST ${path2}`);
-      } finally {
-        rmSync10(dir2, { recursive: true, force: true });
-      }
-    },
-    resolve(iid, discussionId) {
-      const path2 = `${mr(iid)}/discussions/${discussionId}`;
-      cli.run(["api", "--method", "PUT", path2, "-f", "resolved=true"], `api PUT ${path2}`);
-    }
-  };
-};
-var THREADS_QUERY = `query($owner: String!, $repo: String!, $number: Int!) {
-  repository(owner: $owner, name: $repo) { pullRequest(number: $number) { reviewThreads(first: 100) { nodes {
-    id isResolved comments(first: 100) { nodes { databaseId author { login } createdAt body } }
-  } } } }
-}`;
-var githubComment = (raw, resolvable, resolved) => ({
-  id: text2(raw["databaseId"] ?? raw["id"]),
-  author: isObject4(raw["author"]) ? text2(raw["author"]["login"]) : isObject4(raw["user"]) ? text2(raw["user"]["login"]) : "",
-  system: false,
-  resolvable,
-  resolved,
-  createdAt: text2(raw["createdAt"] ?? raw["created_at"]),
-  body: text2(raw["body"])
-});
-var path = (value, keys) => keys.reduce((current, key) => isObject4(current) ? current[key] : void 0, value);
-var nodes = (value) => {
-  const list2 = path(value, ["nodes"]);
-  return Array.isArray(list2) ? objects(list2) : [];
-};
-var githubThreads = (response) => nodes(path(response, ["data", "repository", "pullRequest", "reviewThreads"])).map((thread) => {
-  const resolved = thread["isResolved"] === true;
-  return { id: text2(thread["id"]), notes: nodes(thread["comments"]).map((comment) => githubComment(comment, true, resolved)) };
-});
-var githubForge = (exec, cwd) => {
-  const cli = new Cli(exec, "gh", cwd);
-  const view = (iid, fields) => cli.one(["pr", "view", String(iid), "--json", fields], `pr view ${iid}`);
-  const unsupported = (operation) => {
-    throw new EnvironmentError(`${operation} is not supported on GitHub yet`);
-  };
-  let me;
-  return {
-    name: "github",
-    me() {
-      me ??= text2(cli.one(["api", "user"], "api user")["login"]);
-      if (me === "") throw new EnvironmentError("gh api user: no login (run gh auth login)");
-      return me;
-    },
-    reviewQueue() {
-      const seen = /* @__PURE__ */ new Map();
-      for (const search of ["review-requested:@me", "reviewed-by:@me"]) {
-        const args = ["pr", "list", "--state", "open", "--search", search, "--limit", "200", "--json", "number,headRefName,isDraft,url"];
-        for (const raw of objects(cli.json(args, `pr list --search ${search}`))) {
-          const iid = Number(raw["number"]);
-          seen.set(iid, { iid, sourceBranch: text2(raw["headRefName"]), draft: raw["isDraft"] === true, webUrl: text2(raw["url"]) });
-        }
-      }
-      return [...seen.values()];
-    },
-    approved(iid) {
-      const reviews = view(iid, "latestReviews")["latestReviews"];
-      return Array.isArray(reviews) && objects(reviews).some((review) => review["state"] === "APPROVED");
-    },
-    head(iid) {
-      const raw = view(iid, "headRefOid,baseRefName");
-      const sha = text2(raw["headRefOid"]);
-      if (sha === "") throw new EnvironmentError(`gh pr view ${iid}: no head sha`);
-      return { sha, target: text2(raw["baseRefName"]) };
-    },
-    commitDates(iid) {
-      const commits = view(iid, "commits")["commits"];
-      return Array.isArray(commits) ? objects(commits).map((commit) => text2(commit["committedDate"])) : [];
-    },
-    discussions(iid) {
-      const args = ["api", "graphql", "-F", "owner={owner}", "-F", "repo={repo}", "-F", `number=${iid}`, "-f", `query=${THREADS_QUERY}`];
-      const threads = githubThreads(cli.one(args, `api graphql reviewThreads ${iid}`));
-      const issuePath = `repos/{owner}/{repo}/issues/${iid}/comments`;
-      const general = objects(cli.json(["api", issuePath, "--paginate"], `api ${issuePath}`)).map((raw) => ({
-        id: text2(raw["id"]),
-        notes: [githubComment(raw, false, false)]
-      }));
-      return [...threads, ...general];
-    },
-    discussion: () => unsupported("withdraw and merge"),
-    deleteNote: () => unsupported("withdraw"),
-    reply: () => unsupported("merge"),
-    resolve: () => unsupported("merge")
-  };
-};
-var createForge = (name, exec, cwd) => name === "github" ? githubForge(exec, cwd) : gitlabForge(exec, cwd);
 
 // src/review-cycle/import-state.ts
 import { createHash as createHash9 } from "node:crypto";
@@ -9702,7 +9823,7 @@ var applyVerdicts = (adapter, verdicts, dryRun) => {
 };
 
 // src/review-cycle/review-cycle.ts
-var USAGE8 = [
+var USAGE9 = [
   "usage: jig review-cycle <subcommand>",
   "  queue [--adapter <path>] [--json]",
   "  state-path <mr> [--repo <dir>]",
@@ -9849,7 +9970,7 @@ var flagOptions = {
 };
 var parse2 = (args) => {
   try {
-    return parseArgs6({ args, options: flagOptions, allowPositionals: true, strict: true });
+    return parseArgs7({ args, options: flagOptions, allowPositionals: true, strict: true });
   } catch (error) {
     throw new UsageError2(error instanceof Error ? error.message : String(error));
   }
@@ -10103,7 +10224,7 @@ var runReviewCycleWith = (args, deps) => {
   const [name, ...rest] = args;
   const subcommand = name === void 0 ? void 0 : subcommands.get(name);
   if (subcommand === void 0) {
-    process.stderr.write(`${USAGE8}
+    process.stderr.write(`${USAGE9}
 `);
     return 2;
   }
@@ -10112,7 +10233,7 @@ var runReviewCycleWith = (args, deps) => {
   } catch (error) {
     if (error instanceof UsageError2) {
       process.stderr.write(`jig review-cycle ${name}: ${error.message}
-${USAGE8}
+${USAGE9}
 `);
       return 2;
     }
@@ -10131,7 +10252,7 @@ var runReviewCycle = (args) => runReviewCycleWith(args, { exec: spawnExec, cwd: 
 import { spawnSync as spawnSync8 } from "node:child_process";
 import { existsSync as existsSync26, mkdirSync as mkdirSync20, readFileSync as readFileSync42, rmSync as rmSync12, writeFileSync as writeFileSync16 } from "node:fs";
 import { basename as basename10, dirname as dirname20, isAbsolute as isAbsolute10, join as join45, relative as relative9, resolve as resolve19 } from "node:path";
-import { parseArgs as parseArgs7 } from "node:util";
+import { parseArgs as parseArgs8 } from "node:util";
 
 // src/slot/guard.ts
 import { spawnSync as spawnSync7 } from "node:child_process";
@@ -10367,7 +10488,7 @@ var poolDeps = (context, dir2) => {
 };
 var isPoolServed = (outcome) => outcome !== void 0 && outcome.kind !== "skipped";
 var slotNew = async (args) => {
-  const { values } = parseArgs7({ args, options: { slug: { type: "string" }, branch: { type: "string" } }, strict: true });
+  const { values } = parseArgs8({ args, options: { slug: { type: "string" }, branch: { type: "string" } }, strict: true });
   const slug2 = values.slug;
   if (slug2 !== void 0 && !SLUG.test(slug2)) return fail3(`invalid --slug ${slug2}: use letters, digits, ., _, -`, 2);
   const context = loadContext();
@@ -10397,7 +10518,7 @@ var slotNew = async (args) => {
   return 0;
 };
 var slotLs = (args) => {
-  const { values } = parseArgs7({ args, options: { json: { type: "boolean" } }, strict: true });
+  const { values } = parseArgs8({ args, options: { json: { type: "boolean" } }, strict: true });
   const context = loadContext();
   const rows = slotWorktrees(listWorktrees(context.projectRoot), context.repo).sort((left, right) => left.slot - right.slot).map((worktree) => ({
     slot: worktree.slot,
@@ -10427,7 +10548,7 @@ var findSlot = (context, slot) => {
 };
 var trackedChanges = (dir2) => git(["status", "--porcelain=v1", "--untracked-files=no"], dir2).stdout.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3));
 var slotRm = (args) => {
-  const { values, positionals } = parseArgs7({
+  const { values, positionals } = parseArgs8({
     args,
     options: { force: { type: "boolean" } },
     allowPositionals: true,
@@ -10461,7 +10582,7 @@ var pause2 = (ms) => {
 };
 var lastLine = (text4) => text4.trim().split(/\r?\n/).at(-1) ?? "";
 var slotReady = (args) => {
-  const { values, positionals } = parseArgs7({ args, options: { timeout: { type: "string" } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs8({ args, options: { timeout: { type: "string" } }, allowPositionals: true, strict: true });
   const slot = parseSlotNumber(positionals[0]);
   const timeout = Number(values.timeout ?? READY_TIMEOUT_SECONDS);
   if (positionals.length !== 1 || slot === void 0 || !(timeout > 0)) return fail3("usage: slot ready <N> [--timeout <seconds>]", 2);
@@ -10488,7 +10609,7 @@ ${result.stderr ?? ""}`);
   return fail3(`slot ${slot} not ready after ${timeout} s: ${ready} ${output === "" ? "printed nothing" : `last printed: ${output}`}`, 1);
 };
 var slotRelease = (args) => {
-  const { positionals } = parseArgs7({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs8({ args, options: {}, allowPositionals: true, strict: true });
   const slot = parseSlotNumber(positionals[0]);
   if (positionals.length !== 1 || slot === void 0) return fail3("usage: slot release <N>", 2);
   const worktree = findSlot(loadContext(), slot);
@@ -10498,7 +10619,7 @@ var slotRelease = (args) => {
   return 0;
 };
 var slotShow = (args) => {
-  const { values, positionals } = parseArgs7({
+  const { values, positionals } = parseArgs8({
     args,
     options: { force: { type: "boolean" }, owner: { type: "string" } },
     allowPositionals: true,
@@ -10557,7 +10678,7 @@ var runSlot = (args) => {
 };
 
 // src/ui/ui.ts
-import { parseArgs as parseArgs12 } from "node:util";
+import { parseArgs as parseArgs13 } from "node:util";
 
 // src/ui/command.ts
 var EXIT_FINDINGS2 = 1;
@@ -10580,7 +10701,7 @@ var requireReferences = (root) => {
 
 // src/ui/mockup/mockup.ts
 import { readFileSync as readFileSync45 } from "node:fs";
-import { parseArgs as parseArgs8 } from "node:util";
+import { parseArgs as parseArgs9 } from "node:util";
 
 // src/ui/base.ts
 var resolveUiBase = (root, given, command) => {
@@ -11361,7 +11482,7 @@ Compares the node tree attached to reference <n> (jig ui reference attach <n> --
 Exit 1 while a MISSING, NOT IN MOCKUP, DUPLICATE, typography or WRONG NODE line stands.`;
 var EXIT_FAILURE = 2;
 var mockup = (args, ctx) => {
-  const { values, positionals } = parseArgs8({
+  const { values, positionals } = parseArgs9({
     args,
     allowPositionals: true,
     strict: true,
@@ -11443,7 +11564,7 @@ ${MOCKUP_USAGE}`);
 // src/ui/prove/prove.ts
 import { existsSync as existsSync29, mkdirSync as mkdirSync21, readFileSync as readFileSync46, rmSync as rmSync13, statSync as statSync18, writeFileSync as writeFileSync17 } from "node:fs";
 import { dirname as dirname21, join as join49, relative as relative10 } from "node:path";
-import { parseArgs as parseArgs9 } from "node:util";
+import { parseArgs as parseArgs10 } from "node:util";
 
 // src/ui/prove/formats.ts
 var SHOT_FILE = "shot.png";
@@ -11845,7 +11966,7 @@ var comboId = (combo) => slug(`${combo.target}-${combo.width}-${combo.theme}${co
 var comboLabel = (combo) => `${combo.target} ${combo.width}${combo.height === void 0 ? "" : `x${combo.height}`} ${combo.input ?? ""} theme ${combo.theme}${combo.locale === void 0 ? "" : ` locale ${combo.locale}`}`.replace(/\s+/g, " ");
 var splitList = (values) => (values ?? []).flatMap((value) => value.split(",")).map((item) => item.trim()).filter(Boolean);
 var parseOptions = (args) => {
-  const { values, positionals } = parseArgs9({
+  const { values, positionals } = parseArgs10({
     args,
     allowPositionals: true,
     strict: true,
@@ -12174,7 +12295,7 @@ evidence: ${join49(dir2, EVIDENCE_PAGE)}
 // src/ui/reference.ts
 import { existsSync as existsSync30, readFileSync as readFileSync47 } from "node:fs";
 import { join as join50, resolve as resolve21 } from "node:path";
-import { parseArgs as parseArgs10 } from "node:util";
+import { parseArgs as parseArgs11 } from "node:util";
 var REFERENCE_USAGE = `usage: jig ui reference
        jig ui reference add "<source>" [--covers "<screen or state>"] [--no-fetch]
        jig ui reference none "<reason>"
@@ -12237,7 +12358,7 @@ ${parsed.errors.join("\n")}`);
 var fetchConfigured = (root) => loadConfig(root).ui?.reference?.fetch !== void 0;
 var replaceEntry = (references, entry) => ({ ...references, entries: references.entries.map((own) => own.n === entry.n ? entry : own) });
 var add = (args, root, ctx) => {
-  const { values, positionals } = parseArgs10({ args, allowPositionals: true, strict: true, options: { covers: { type: "string" }, fetch: { type: "boolean" }, "no-fetch": { type: "boolean" } } });
+  const { values, positionals } = parseArgs11({ args, allowPositionals: true, strict: true, options: { covers: { type: "string" }, fetch: { type: "boolean" }, "no-fetch": { type: "boolean" } } });
   const source = positionals.join(" ").trim();
   if (source === "") throw new UsageError3(REFERENCE_USAGE);
   const current = readReferences(root) ?? emptyReferences();
@@ -12263,7 +12384,7 @@ Fix the cause and run jig ui reference attach ${n} --fetch
   return recordPassed(root, attachRule(n), `jig ui reference add ${n}: fetched`, ctx.io) ? 0 : EXIT_FINDINGS2;
 };
 var none = (args, root, ctx) => {
-  const { positionals } = parseArgs10({ args, allowPositionals: true, strict: true, options: {} });
+  const { positionals } = parseArgs11({ args, allowPositionals: true, strict: true, options: {} });
   const reason = positionals.join(" ").trim();
   if (reason === "") throw new UsageError3(REFERENCE_USAGE);
   const current = readReferences(root);
@@ -12272,7 +12393,7 @@ var none = (args, root, ctx) => {
   return recordPassed(root, "ui-reference", `jig ui reference none: ${reason}`, ctx.io) ? 0 : EXIT_FINDINGS2;
 };
 var attach = (args, root, ctx) => {
-  const { values, positionals } = parseArgs10({
+  const { values, positionals } = parseArgs11({
     args,
     allowPositionals: true,
     strict: true,
@@ -12316,11 +12437,11 @@ var reference = (args, ctx) => {
 };
 
 // src/ui/scope.ts
-import { parseArgs as parseArgs11 } from "node:util";
+import { parseArgs as parseArgs12 } from "node:util";
 var SCOPE_USAGE = `usage: ${SCOPE_HINT}`;
 var isScope = (value) => UI_SCOPES.some((scope2) => scope2 === value);
 var scope = (args, ctx) => {
-  const { positionals } = parseArgs11({ args, allowPositionals: true, strict: true, options: {} });
+  const { positionals } = parseArgs12({ args, allowPositionals: true, strict: true, options: {} });
   const [value, ...rest] = positionals;
   const why = rest.join(" ").trim();
   if (!isScope(value) || why === "") throw new UsageError3(SCOPE_USAGE);
@@ -12331,7 +12452,7 @@ var scope = (args, ctx) => {
 var MATRIX_USAGE = "usage: jig ui matrix [--locales one|all] [--json]";
 var isLocaleCheck = (value) => value === void 0 || value === "one" || value === "all";
 var matrix = (args, ctx) => {
-  const { values, positionals } = parseArgs12({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, locales: { type: "string" } } });
+  const { values, positionals } = parseArgs13({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, locales: { type: "string" } } });
   if (positionals.length > 0 || !isLocaleCheck(values.locales)) throw new UsageError3(MATRIX_USAGE);
   const result = buildMatrix(requireUi(projectRootOf(ctx.cwd)), values.locales);
   ctx.io.out(values.json === true ? `${JSON.stringify(result, null, 2)}
@@ -12341,7 +12462,7 @@ var matrix = (args, ctx) => {
 };
 var REUSE_USAGE = "usage: jig ui reuse [--base <ref>] [--json]";
 var reuse2 = (args, ctx) => {
-  const { values, positionals } = parseArgs12({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, base: { type: "string" } } });
+  const { values, positionals } = parseArgs13({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, base: { type: "string" } } });
   if (positionals.length > 0) throw new UsageError3(REUSE_USAGE);
   const root = projectRootOf(ctx.cwd);
   requireReferences(root);
@@ -12401,7 +12522,7 @@ var runUi = (args) => uiAsync(args, { cwd: process.cwd(), io: { out: (text4) => 
 import { existsSync as existsSync31 } from "node:fs";
 import { basename as basename12, resolve as resolve23 } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { parseArgs as parseArgs13 } from "node:util";
+import { parseArgs as parseArgs14 } from "node:util";
 
 // src/worktree/sweep.ts
 import { spawnSync as spawnSync10 } from "node:child_process";
@@ -12506,7 +12627,7 @@ var checkoutTarget = (positionals, usage2) => {
   return { dir: dir2, main, config };
 };
 var worktreeSeed = (args) => {
-  const { positionals } = parseArgs13({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs14({ args, options: {}, allowPositionals: true, strict: true });
   const target = checkoutTarget(positionals, "worktree seed <dir>");
   if (typeof target === "number") return target;
   if (samePath(target.main, target.dir)) return fail4(`${toSlash(target.dir)} is the main checkout, seed fills another worktree from it`, 1);
@@ -12518,7 +12639,7 @@ var worktreeSeed = (args) => {
 };
 var DEPS_USAGE = "worktree deps <dir> [--save [--force] | --refresh] | worktree deps --prune [--dry-run]";
 var worktreeDeps = (args) => {
-  const { values, positionals } = parseArgs13({
+  const { values, positionals } = parseArgs14({
     args,
     options: { save: { type: "boolean" }, force: { type: "boolean" }, refresh: { type: "boolean" }, prune: { type: "boolean" }, "dry-run": { type: "boolean" } },
     allowPositionals: true,
@@ -12542,7 +12663,7 @@ var worktreeDeps = (args) => {
   return outcome.kind === "failed" ? 1 : 0;
 };
 var worktreeRemove = (args) => {
-  const { positionals } = parseArgs13({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs14({ args, options: {}, allowPositionals: true, strict: true });
   const [target] = positionals;
   if (positionals.length !== 1 || target === void 0) return fail4("usage: worktree remove <dir>", 2);
   const dir2 = resolve23(target);
@@ -12588,7 +12709,7 @@ var removeRows = (rows, mainRoot) => {
   return code;
 };
 var worktreeSweep = async (args, confirm = terminalConfirm()) => {
-  const { values } = parseArgs13({
+  const { values } = parseArgs14({
     args,
     options: { json: { type: "boolean" }, ask: { type: "boolean" }, yes: { type: "string", multiple: true } },
     strict: true
@@ -12658,6 +12779,7 @@ var commands = /* @__PURE__ */ new Map([
   ["review", runReview],
   ["review-plan", runReviewPlan],
   ["review-cycle", runReviewCycle],
+  ["mr", (args) => runMr(args)],
   ["pre-mr", runPreMr],
   ["skip-verify", runSkipVerify],
   ["ui", runUi],

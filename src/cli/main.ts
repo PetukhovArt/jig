@@ -8,6 +8,7 @@ import { runHook } from '../hook/dispatch'
 import { runInit } from '../init/init'
 import { runLoop } from '../loop/loop'
 import { runPreMr, runSkipVerify } from '../pre-mr/pre-mr'
+import { runMr } from '../mr/status'
 import { runReview } from '../review/review'
 import { runReviewPlan } from '../review/review-plan'
 import { runReviewCycle } from '../review-cycle/review-cycle'
@@ -44,6 +45,7 @@ const commands = new Map<string, Command>([
   ['review', runReview],
   ['review-plan', runReviewPlan],
   ['review-cycle', runReviewCycle],
+  ['mr', (args) => runMr(args)],
   ['pre-mr', runPreMr],
   ['skip-verify', runSkipVerify],
   ['ui', runUi],

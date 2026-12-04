@@ -26,6 +26,19 @@ export interface ReviewRequest {
   webUrl: string
 }
 
+export type CiState = 'failing' | 'pending' | 'passing' | 'none'
+
+export interface OwnRequest {
+  iid: number
+  title: string
+  webUrl: string
+  sourceBranch: string
+  targetBranch: string
+  draft: boolean
+  conflict: boolean
+  ci: CiState
+}
+
 export interface Head {
   sha: string
   target: string
@@ -38,6 +51,8 @@ export interface Forge {
   me(): string
   /** Open merge requests where the current user is a reviewer. */
   reviewQueue(): ReviewRequest[]
+  /** Open merge requests the current user authored, with conflict and CI state. */
+  ownRequests(): OwnRequest[]
   /** Anyone approved. */
   approved(iid: number): boolean
   /** The head commit and the target branch name. */
@@ -107,6 +122,25 @@ export const gitlabDiscussion = (raw: Json): Discussion => ({
   notes: Array.isArray(raw['notes']) ? objects(raw['notes']).map(gitlabNote) : [],
 })
 
+const GITLAB_CI: Readonly<Record<string, CiState>> = {
+  failed: 'failing',
+  canceled: 'failing',
+  success: 'passing',
+  skipped: 'passing',
+  manual: 'pending',
+  created: 'pending',
+  pending: 'pending',
+  running: 'pending',
+  preparing: 'pending',
+  scheduled: 'pending',
+  waiting_for_resource: 'pending',
+}
+
+const gitlabCi = (raw: Json): CiState => {
+  const pipeline = raw['head_pipeline'] ?? raw['pipeline']
+  return isObject(pipeline) ? (GITLAB_CI[text(pipeline['status'])] ?? 'pending') : 'none'
+}
+
 export const gitlabForge = (exec: Exec, cwd: string): Forge => {
   const cli = new Cli(exec, 'glab', cwd)
   const mr = (iid: number): string => `projects/:fullpath/merge_requests/${iid}`
@@ -128,6 +162,23 @@ export const gitlabForge = (exec: Exec, cwd: string): Forge => {
         draft: raw['draft'] === true || raw['work_in_progress'] === true,
         webUrl: text(raw['web_url']),
       }))
+    },
+    ownRequests() {
+      const path = `projects/:fullpath/merge_requests?state=opened&author_id=${this.me()}&per_page=100`
+      return objects(cli.json(['api', path, '--paginate'], `api ${path}`)).map((listed) => {
+        const iid = Number(listed['iid'])
+        const raw = cli.one(['api', mr(iid)], `api ${mr(iid)}`)
+        return {
+          iid,
+          title: text(raw['title']),
+          webUrl: text(raw['web_url']),
+          sourceBranch: text(raw['source_branch']),
+          targetBranch: text(raw['target_branch']),
+          draft: raw['draft'] === true || raw['work_in_progress'] === true,
+          conflict: raw['has_conflicts'] === true,
+          ci: gitlabCi(raw),
+        }
+      })
     },
     approved(iid) {
       const approvals = cli.one(['api', `${mr(iid)}/approvals`], `api ${mr(iid)}/approvals`)
@@ -209,6 +260,16 @@ export const githubThreads = (response: Json): Discussion[] =>
     return { id: text(thread['id']), notes: nodes(thread['comments']).map((comment) => githubComment(comment, true, resolved)) }
   })
 
+const FAILING_CHECK = new Set(['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE'])
+
+const githubCi = (rollup: unknown): CiState => {
+  const checks = Array.isArray(rollup) ? objects(rollup) : []
+  if (checks.length === 0) return 'none'
+  const results = checks.map((check) => text(check['conclusion'] ?? check['state']).toUpperCase())
+  if (results.some((result) => FAILING_CHECK.has(result))) return 'failing'
+  return results.every((result) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(result)) ? 'passing' : 'pending'
+}
+
 /** GitHub through `gh`: reads only. Withdrawing a thread is not supported yet. */
 export const githubForge = (exec: Exec, cwd: string): Forge => {
   const cli = new Cli(exec, 'gh', cwd)
@@ -234,6 +295,19 @@ export const githubForge = (exec: Exec, cwd: string): Forge => {
         }
       }
       return [...seen.values()]
+    },
+    ownRequests() {
+      const args = ['pr', 'list', '--author', '@me', '--state', 'open', '--limit', '200', '--json', 'number,title,url,headRefName,baseRefName,isDraft,mergeable,statusCheckRollup']
+      return objects(cli.json(args, 'pr list --author @me')).map((raw) => ({
+        iid: Number(raw['number']),
+        title: text(raw['title']),
+        webUrl: text(raw['url']),
+        sourceBranch: text(raw['headRefName']),
+        targetBranch: text(raw['baseRefName']),
+        draft: raw['isDraft'] === true,
+        conflict: raw['mergeable'] === 'CONFLICTING',
+        ci: githubCi(raw['statusCheckRollup']),
+      }))
     },
     approved(iid) {
       const reviews = view(iid, 'latestReviews')['latestReviews']
