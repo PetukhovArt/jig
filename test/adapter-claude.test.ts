@@ -138,19 +138,19 @@ describe('pre-edit and subagent-start through the adapter', () => {
     expect(await handleHook('pre-edit', writeInput('{ "tsc": true, "eslint": true, "rules": { "jig/tests": "error" } }\n'), env())).toBe('')
   })
 
-  it('journals a subagent start with role paths cut to role names', async () => {
+  it('journals a subagent start with agent file paths cut to agent names', async () => {
     const input = JSON.stringify({
       session_id: 's-sub',
       cwd: project,
       hook_event_name: 'SubagentStart',
       agent_id: 'ag-1',
       agent_type: 'general-purpose',
-      prompt: 'Read /p/skills/jig/references/roles/implementer.md, then fix src/a.ts',
+      prompt: 'Read /p/agents/finder.md, then hunt in src/a.ts',
     })
 
     expect(await handleHook('subagent-start', input, env())).toBe('')
     const record = readJournal(project).find((entry) => entry.kind === 'subagent-start')
-    expect(record).toMatchObject({ agent: 'ag-1', rule: 'general-purpose', message: 'Read role implementer, then fix src/a.ts' })
+    expect(record).toMatchObject({ agent: 'ag-1', rule: 'general-purpose', message: 'Read agent jig:finder, then hunt in src/a.ts' })
   })
 })
 

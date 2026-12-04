@@ -6202,9 +6202,9 @@ var postShell = (event, ctx) => {
   writeState(ctx.projectRoot, state);
   return contextOf([...rules, ...worktreeNote]);
 };
-var ROLE_PATH = /\S*[\\/]roles[\\/]([\w-]+)\.md\b/g;
+var AGENT_PATH = /\S*[\\/]agents[\\/]([\w-]+)\.md\b/g;
 var subagentStart = (event, ctx) => {
-  const prompt2 = event.prompt?.replace(ROLE_PATH, "role $1");
+  const prompt2 = event.prompt?.replace(AGENT_PATH, "agent jig:$1");
   journal(ctx, { kind: "subagent-start", tool: "jig", rule: event.agentType, ...prompt2 === void 0 ? {} : { message: prompt2 } });
   const state = openSession(ctx);
   resetTold(state, ctx.agent);

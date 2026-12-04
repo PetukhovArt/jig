@@ -327,10 +327,10 @@ const postShell = (event: EventOf<'post-shell'>, ctx: HookContext): Outcome => {
   return contextOf([...rules, ...worktreeNote])
 }
 
-const ROLE_PATH = /\S*[\\/]roles[\\/]([\w-]+)\.md\b/g
+const AGENT_PATH = /\S*[\\/]agents[\\/]([\w-]+)\.md\b/g
 
 const subagentStart = (event: EventOf<'subagent-start'>, ctx: HookContext): Outcome => {
-  const prompt = event.prompt?.replace(ROLE_PATH, 'role $1')
+  const prompt = event.prompt?.replace(AGENT_PATH, 'agent jig:$1')
   journal(ctx, { kind: 'subagent-start', tool: 'jig', rule: event.agentType, ...(prompt === undefined ? {} : { message: prompt }) })
   const state = openSession(ctx)
   resetTold(state, ctx.agent)
