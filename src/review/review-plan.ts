@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { Validator, childPath } from '../core/config'
-import { loadConfig } from '../core/config'
 import { git, gitStatus, gitToplevel } from '../core/git'
 import { readJournal } from '../core/journal'
 import { scopeOf as uiScopeOf } from '../pre-mr/ui-requirements'
@@ -537,6 +536,7 @@ export interface ReportOptions {
   rereview?: boolean
   statePath?: string | undefined
   pluginRoot?: string
+  ui?: 'yes' | 'no' | undefined
   paths?: readonly string[]
   partitions?: readonly GroupSpec[] | undefined
 }
@@ -586,16 +586,15 @@ const formulaOf = (plan: Plan, lines: number, policy: boolean): string => {
   return `ceil(${lines}/${LINES_PER_FINDER}) = ${Math.ceil(lines / LINES_PER_FINDER)}, max ${MAX_FINDERS} → N = ${plan.n}, at least 1; two finders each`
 }
 
-// The task is UI when the project has a ui section and the model has not recorded `jig ui scope none` on this branch.
-const isUiTask = (root: string, mergeBase: string): boolean => {
-  if (loadConfig(root).ui === undefined) return false
+const isUiTask = (root: string, mergeBase: string, declared: 'yes' | 'no' | undefined): boolean => {
   const commits = git(['rev-list', `${mergeBase}..HEAD`], root)
   const onBranch = new Set([mergeBase, ...(commits.ok ? commits.stdout.split('\n').map((line) => line.trim()).filter(Boolean) : [])])
   const latest = readJournal(root)
     .filter((entry) => entry.kind === 'proof' && entry.rule === 'ui-scope' && entry.head !== undefined && onBranch.has(entry.head))
     .sort((left, right) => right.ts.localeCompare(left.ts))
     .find((entry) => uiScopeOf(entry) !== undefined)
-  return latest === undefined || uiScopeOf(latest)?.value === 'ui'
+  if (latest !== undefined) return uiScopeOf(latest)?.value === 'ui'
+  return declared !== 'no'
 }
 
 export const buildReport = (root: string, options: ReportOptions): ReviewPlanReport => {
@@ -609,7 +608,7 @@ export const buildReport = (root: string, options: ReportOptions): ReviewPlanRep
   const testPaths = project?.config.testPaths ?? []
   const shape: Shape = {
     tests: stats.some((stat) => stat.added > 0 && isTestStat(stat.path, root, testPaths)),
-    ui: isUiTask(root, base.mergeBase),
+    ui: isUiTask(root, base.mergeBase, options.ui),
     newSourceFiles: isEmpty ? 0 : addedNewSourceFiles(root, diffBase, diffPaths),
     spec: options.spec,
   }
@@ -703,7 +702,7 @@ export const buildReport = (root: string, options: ReportOptions): ReviewPlanRep
 
 const isMode = (value: string): value is Mode => (MODES as readonly string[]).includes(value)
 const USAGE =
-  'usage: jig review-plan [<base>] [--selector full|quick|auto|<tokens>] [--layout auto|lean|solo] [--spec] [--mode review|pre-mr] [--mr] [--no-state] [--rereview] [--state <path>] [--partition <name>=<path>,<dir>/...]... [--agent <id>] [--json] [-- <pathspec>...]'
+  'usage: jig review-plan [<base>] [--selector full|quick|auto|<tokens>] [--layout auto|lean|solo] [--spec] [--ui yes|no] [--mode review|pre-mr] [--mr] [--no-state] [--rereview] [--state <path>] [--partition <name>=<path>,<dir>/...]... [--agent <id>] [--json] [-- <pathspec>...]'
 
 export const parseGroupSpec = (text: string): GroupSpec => {
   const separator = text.indexOf('=')
@@ -755,9 +754,11 @@ export const runReviewPlan: Command = (args) => {
       state: { type: 'string' },
       partition: { type: 'string', multiple: true },
       json: { type: 'boolean' },
+      ui: { type: 'string' },
     },
   })
   if (positionals.length > 1) throw new Error(USAGE)
+  if (values.ui !== undefined && values.ui !== 'yes' && values.ui !== 'no') throw new Error(`--ui takes yes or no; ${USAGE}`)
   const mode = values.mode ?? 'review'
   if (!isMode(mode)) throw new Error(`unknown mode ${mode}; ${USAGE}`)
   const root = gitToplevel(process.cwd())
@@ -777,6 +778,7 @@ export const runReviewPlan: Command = (args) => {
     statePath: values.state,
     paths,
     partitions: values.partition?.map(parseGroupSpec),
+    ui: values.ui,
   })
   process.stdout.write(`${values.json ? JSON.stringify(report) : formatReport(report)}\n`)
   return 0

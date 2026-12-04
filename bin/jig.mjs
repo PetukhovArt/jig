@@ -7271,7 +7271,7 @@ var selectedAngles = (tokens, settings) => {
 var inapplicable = (angle, shape) => {
   if (angle === 15 && !shape.spec) return "no spec found";
   if (angle === 16 && !shape.tests) return "no tests in the diff";
-  if (angle === 18 && !shape.ui) return "the task is not UI (ui-scope none, or no ui section)";
+  if (angle === 18 && !shape.ui) return "the task is not UI (ui-scope none, or --ui no)";
   return void 0;
 };
 var roleGrade = (key, grades) => grades[key] ?? { tier: "deep", effort: "medium" };
@@ -7754,12 +7754,12 @@ var formulaOf = (plan, lines2, policy) => {
   if (plan.grouping === "groups") return `${plan.partitions.length} from --partition${policy ? ", grouped by the project policy" : ""}; two finders each`;
   return `ceil(${lines2}/${LINES_PER_FINDER}) = ${Math.ceil(lines2 / LINES_PER_FINDER)}, max ${MAX_FINDERS} \u2192 N = ${plan.n}, at least 1; two finders each`;
 };
-var isUiTask = (root, mergeBase) => {
-  if (loadConfig(root).ui === void 0) return false;
+var isUiTask = (root, mergeBase, declared) => {
   const commits = git(["rev-list", `${mergeBase}..HEAD`], root);
   const onBranch = /* @__PURE__ */ new Set([mergeBase, ...commits.ok ? commits.stdout.split("\n").map((line) => line.trim()).filter(Boolean) : []]);
   const latest2 = readJournal(root).filter((entry) => entry.kind === "proof" && entry.rule === "ui-scope" && entry.head !== void 0 && onBranch.has(entry.head)).sort((left, right) => right.ts.localeCompare(left.ts)).find((entry) => scopeOf(entry) !== void 0);
-  return latest2 === void 0 || scopeOf(latest2)?.value === "ui";
+  if (latest2 !== void 0) return scopeOf(latest2)?.value === "ui";
+  return declared !== "no";
 };
 var buildReport = (root, options) => {
   const base = resolveBase(root, options.base, "review-plan", options.paths ?? []);
@@ -7772,7 +7772,7 @@ var buildReport = (root, options) => {
   const testPaths = project?.config.testPaths ?? [];
   const shape = {
     tests: stats.some((stat) => stat.added > 0 && isTestStat(stat.path, root, testPaths)),
-    ui: isUiTask(root, base.mergeBase),
+    ui: isUiTask(root, base.mergeBase, options.ui),
     newSourceFiles: isEmpty ? 0 : addedNewSourceFiles(root, diffBase, diffPaths),
     spec: options.spec
   };
@@ -7861,7 +7861,7 @@ var buildReport = (root, options) => {
   };
 };
 var isMode = (value) => MODES.includes(value);
-var USAGE4 = "usage: jig review-plan [<base>] [--selector full|quick|auto|<tokens>] [--layout auto|lean|solo] [--spec] [--mode review|pre-mr] [--mr] [--no-state] [--rereview] [--state <path>] [--partition <name>=<path>,<dir>/...]... [--agent <id>] [--json] [-- <pathspec>...]";
+var USAGE4 = "usage: jig review-plan [<base>] [--selector full|quick|auto|<tokens>] [--layout auto|lean|solo] [--spec] [--ui yes|no] [--mode review|pre-mr] [--mr] [--no-state] [--rereview] [--state <path>] [--partition <name>=<path>,<dir>/...]... [--agent <id>] [--json] [-- <pathspec>...]";
 var parseGroupSpec = (text4) => {
   const separator = text4.indexOf("=");
   const name = separator === -1 ? "" : text4.slice(0, separator).trim();
@@ -7903,10 +7903,12 @@ var runReviewPlan = (args) => {
       rereview: { type: "boolean" },
       state: { type: "string" },
       partition: { type: "string", multiple: true },
-      json: { type: "boolean" }
+      json: { type: "boolean" },
+      ui: { type: "string" }
     }
   });
   if (positionals.length > 1) throw new Error(USAGE4);
+  if (values.ui !== void 0 && values.ui !== "yes" && values.ui !== "no") throw new Error(`--ui takes yes or no; ${USAGE4}`);
   const mode = values.mode ?? "review";
   if (!isMode(mode)) throw new Error(`unknown mode ${mode}; ${USAGE4}`);
   const root = gitToplevel(process.cwd());
@@ -7925,7 +7927,8 @@ var runReviewPlan = (args) => {
     rereview: values.rereview === true,
     statePath: values.state,
     paths,
-    partitions: values.partition?.map(parseGroupSpec)
+    partitions: values.partition?.map(parseGroupSpec),
+    ui: values.ui
   });
   process.stdout.write(`${values.json ? JSON.stringify(report) : formatReport(report)}
 `);

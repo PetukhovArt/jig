@@ -264,14 +264,15 @@ describe('buildReport on a repository', () => {
     run('commit', '-qm', 'feature')
     write(root, 'src/a.ts', '// why a is one\nexport const a = 1\n')
 
-    const report = buildReport(root, { base: 'main', spec: false, agent: 'claude' })
+    const report = buildReport(root, { base: 'main', spec: false, agent: 'claude', ui: 'no' })
 
     expect(report.plan.lines).toBe(201)
     expect(report.plan.n).toBe(2)
     expect(report.shape).toEqual({ tests: true, ui: false, newSourceFiles: 1, spec: false })
+    expect(buildReport(root, { base: 'main', spec: false, agent: 'claude' }).shape.ui).toBe(true)
     expect(report.judge).toContainEqual({ finderModel: 'opus', judgeModel: 'sonnet', same: false })
 
-    const scoped = buildReport(root, { base: 'main', spec: false, agent: 'claude', paths: ['src/a.ts'] })
+    const scoped = buildReport(root, { base: 'main', spec: false, agent: 'claude', paths: ['src/a.ts'], ui: 'no' })
 
     expect(scoped.plan.lines).toBe(1)
     expect(scoped.shape).toEqual({ tests: false, ui: false, newSourceFiles: 0, spec: false })
@@ -301,7 +302,7 @@ describe('buildReport on a repository', () => {
     run('add', '-A')
     run('commit', '-qm', 'feature')
 
-    const files = buildReport(root, { base: 'HEAD~1', spec: false, agent: 'claude', layout: 'lean' }).diffFiles
+    const files = buildReport(root, { base: 'HEAD~1', spec: false, agent: 'claude', layout: 'lean', ui: 'no' }).diffFiles
 
     const text = files?.parts.map((part) => readFileSync(part, 'utf8')).join('') ?? ''
     expect(text.startsWith('=== a.ts\n@@ -1 +1 @@\n-export const a = 1\n+export const a = 2\n=== big.ts (new)\n@@ -0,0 +1,1600 @@\n')).toBe(true)
@@ -396,7 +397,7 @@ describe('buildReport on a repository', () => {
     run('add', '-A')
     run('commit', '-qm', 'feature')
 
-    const report = buildReport(root, { base: 'HEAD~1', spec: false, agent: 'claude', layout: 'lean' })
+    const report = buildReport(root, { base: 'HEAD~1', spec: false, agent: 'claude', layout: 'lean', ui: 'no' })
     const printed = formatReport(report).split('\n')
 
     expect(report.plan.partitions.map((partition) => partition.files)).toEqual([['src/a/x.ts', 'src/b/y.ts'], ['src/c/one.ts', 'src/c/two.ts'], ['src/d/three.ts'], ['src/e/four.ts']])
@@ -429,7 +430,7 @@ describe('buildReport on a repository', () => {
     run('add', '-A')
     run('commit', '-qm', 'feature')
 
-    const report = buildReport(root, { base: 'HEAD~1', spec: false, agent: 'claude', layout: 'lean' })
+    const report = buildReport(root, { base: 'HEAD~1', spec: false, agent: 'claude', layout: 'lean', ui: 'no' })
 
     const rulesOf = (file: string): string[] => report.reads[`${report.plan.partitions.find((partition) => partition.files.includes(file))?.name ?? ''}-conventions`]?.rules ?? []
     expect(report.plan.finders.filter((finder) => finder.kind === 'behavior').every((finder) => report.reads[finder.name]?.rules.length === 0)).toBe(true)

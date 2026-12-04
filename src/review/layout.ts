@@ -208,7 +208,7 @@ const selectedAngles = (tokens: readonly string[], settings: PlanInput['angles']
 const inapplicable = (angle: Angle, shape: Shape): string | undefined => {
   if (angle === 15 && !shape.spec) return 'no spec found'
   if (angle === 16 && !shape.tests) return 'no tests in the diff'
-  if (angle === 18 && !shape.ui) return 'the task is not UI (ui-scope none, or no ui section)'
+  if (angle === 18 && !shape.ui) return 'the task is not UI (ui-scope none, or --ui no)'
   return undefined
 }
 
