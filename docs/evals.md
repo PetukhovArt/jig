@@ -41,6 +41,26 @@ A `case.yaml` can add steps after the agent stops, before grading:
 
 `eval:prepare` installs the mini-project toolchain once into `evals/_toolchain/`. `--scaffold` runs each case's `scaffold.sh` (bash) on your machine; `run-local.mjs` passes it `JIG_EVALS_DIR`, so a scaffold can link a shared `node_modules` with `evals/link-modules.mjs` (a real directory of package junctions: caches such as `.vite` stay in the run). Drop `--case` for the full set; the cases ask for one run each.
 
+## Proofs
+
+Every part of jig (a flow, a skill, an agent, a gate) must show that, on the model and effort declared for it, a task goes better with it than without it. `evals/parts.json` lists each part: its `files`, the `evalDir` and `cases` that exercise it, `negative` cases it does not cover, `model`, and the `efforts` to try. `compare: "plugin"` compares against no plugin at all; otherwise the part is compared against jig with the part's files removed (leave-one-out).
+
+```text
+node evals/proof.mjs run <part> [--efforts medium,high] [--runs 2] [--model sonnet] [--max-usd 20]
+node evals/proof.mjs check [--enforce] [--json]
+```
+
+`run` runs each case at each effort on both branches, `--runs` times each, one at a time, and writes `evals/proofs/<part>.json` with the hash of the part's files. Rules:
+
+- A case is a **gain** when the worst run with the part scores at least the best run without it and the mean is higher. When both branches pass every run, it is a gain only if the part costs at most 90% as much; otherwise **ceiling**: the case is too easy to show what the part adds.
+- Runs that overlap are **not proven**: the spread is larger than the difference. Add runs or make the graders more deterministic.
+- A negative case is **clean** when the part scores no lower and costs at most 20% more.
+- An effort is proven when every case gains and every negative is clean. The chosen effort is the cheapest proven one, unless a higher one beats it in every run.
+
+`check` reports each part as proven, missing, stale (its files, model or effort changed since the proof) or not proven. `npm run check` runs it in report mode; `--enforce` fails on anything but proven.
+
+`scripts/context-budget.mjs` (also in `npm run check`) measures, at four characters per token, what jig adds to every session (model-invocable skill and agent descriptions, the `SessionStart` and `UserPromptSubmit` hook text on a sample project), what `/jig` adds when it routes, and the heaviest routed flow with its atoms. It fails above `evals/context-budget.json`; `--write` sets the budget to the measured values, `--verbose` prints every line.
+
 ## Benchmarks
 
 Against your own project:

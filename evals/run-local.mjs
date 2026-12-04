@@ -14,9 +14,9 @@ const EVALS_DIR = dirname(fileURLToPath(import.meta.url))
 
 const usage = (message) => {
   if (message) process.stderr.write(`${message}\n`)
-  process.stderr.write(`usage: node evals/run-local.mjs --plugin <dir> [--eval-dir evals/agent] [--case <name>] [--runs N]
+  process.stderr.write(`usage: node evals/run-local.mjs --plugin <dir> [--eval-dir evals/agent] [--runs N]
   [--arms with,without] [-j N] [--model <m>] [--effort <level>] [--judge-model opus] [--judge-effort high]
-  [--out <dir>] [--keep-temp] [--stop-at-utilization 0.98] [--max-usd <n>] [--no-ui]
+  [--case <name>[,<name>...]] [--out <dir>] [--keep-temp] [--stop-at-utilization 0.98] [--max-usd <n>] [--no-ui]
 `)
   process.exit(2)
 }
@@ -125,7 +125,7 @@ const loadCases = (suiteDir, filter) => {
   const names = readdirSync(suiteDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(suiteDir, entry.name, 'prompt.md')))
     .map((entry) => entry.name)
-    .filter((name) => filter === undefined || name === filter)
+    .filter((name) => filter === undefined || filter.split(',').map((part) => part.trim()).includes(name))
     .sort()
   return names.map((name) => {
     const dir = join(suiteDir, name)
