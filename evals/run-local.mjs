@@ -555,7 +555,8 @@ const runHiddenTests = async (testCase, runDir, tempDir) => {
       mkdirSync(dirname(join(runDir, file)), { recursive: true })
       copyFileSync(join(dir, file), join(runDir, file))
     }
-    const result = await run(bin, fullArgs, { cwd: runDir, env: { ...isolatedEnv(), TMPDIR: tempDir, TEMP: tempDir, TMP: tempDir }, timeoutMs: 600_000 })
+    const [exe, ...prefix] = resolveCommand(bin)
+    const result = await run(exe, [...prefix, ...fullArgs], { cwd: runDir, env: { ...isolatedEnv(), TMPDIR: tempDir, TEMP: tempDir, TMP: tempDir }, timeoutMs: 600_000 })
     const report = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : undefined
     return { command: [bin, ...fullArgs.slice(0, -2)].join(' '), exitCode: result.code, ...hiddenTestEvidence(report, result) }
   } finally {
