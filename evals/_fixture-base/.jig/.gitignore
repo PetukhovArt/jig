@@ -2,3 +2,4 @@ journal/
 runs/
 cache/
 config.local.jsonc
+ui/

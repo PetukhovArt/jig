@@ -54,4 +54,4 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. Mistakes agents keep repeating: skill `correct`, started by the user.
 
 ## Reply
-Follow the flow's `Reply:`. Name each skill that changed a decision and the decision.
+Follow the flow's `Reply:`. Name each skill that changed a decision and the decision. Every "verified" or "passes" quotes the command and the lines it printed that prove it.
