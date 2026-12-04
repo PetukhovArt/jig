@@ -28,6 +28,8 @@ Run every command from inside the repository: both CLIs take the host and projec
 | Post or update a general note | POST or PUT `projects/:fullpath/merge_requests/<iid>/notes[/<note-id>]` with `--input <payload.json>` | `gh api --method POST repos/{owner}/{repo}/issues/<n>/comments --input <payload.json>`; update: `--method PATCH repos/{owner}/{repo}/issues/comments/<id>` |
 | Update a note | `glab api --method PUT projects/:fullpath/merge_requests/<iid>/notes/<note-id> -H "Content-Type: application/json" --input <payload.json>` | `gh api --method PATCH repos/{owner}/{repo}/pulls/comments/<id> --input <payload.json>` |
 | Delete a note | `glab api --method DELETE projects/:fullpath/merge_requests/<iid>/notes/<note-id>` | `gh api --method DELETE repos/{owner}/{repo}/issues/comments/<id>` |
+| Read an issue | `glab issue view <iid> --comments` | `gh issue view <n> --comments` |
+| Create an issue | `glab issue create --title '<title>' --description "$(cat "$BODY")" [--label <l>] --yes` | `gh issue create --title '<title>' --body-file "$BODY" [--label <l>]` |
 | Change the target branch | `glab mr update <iid> --target-branch <t>` | `gh pr edit <n> --base <t>` |
 | Merge (only on the user's command) | `glab mr merge <iid> --yes` | `gh pr merge <n> --squash` |
 | Read back after a merge | `glab mr view <iid> --output json` (`state`, `target_branch`) | `gh pr view <n> --json state,mergedAt,baseRefName` |

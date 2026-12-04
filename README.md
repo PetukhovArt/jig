@@ -123,17 +123,18 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 /loop 2h /jig-review-cycle
 ```
 
-The model can start four of them on its own, because a flow or a schedule needs them. The others run only when you type them ([why](docs/flows.md#who-starts-a-skill)).
+The model can start some of them on its own, because a flow, an agent or a schedule needs them. The others run only when you type them ([why](docs/flows.md#who-starts-a-skill)).
 
 <!-- skills:start -->
 
-<details><summary><b>All 11 skills</b></summary>
+<details><summary><b>All 15 skills</b></summary>
 
 | skill | started by | what it does |
 | --- | --- | --- |
+| [`/domain-model`](skills/domain-model/SKILL.md) | you or the model | Naming a type, field or term; an if/else growing on one shape; an ADR-level decision. |
+| [`/grill`](skills/grill/SKILL.md) | you | Interview the user about a plan, a decision or an idea, one question at a time, until every branch of its decision tree is settled. |
 | [`/jig`](skills/jig/SKILL.md) | you | Run a task through a jig flow: pick the flow, track its steps, prove the result. |
 | [`/jig-explain`](skills/jig-explain/SKILL.md) | you | Explain the current topic visually: pseudocode, call trees, file trees, diagrams. |
-| [`/jig-grill`](skills/jig-grill/SKILL.md) | you | Interview the user about a plan, a decision or an idea, walking its decision tree one question at a time until nothing is silently assumed. |
 | [`/jig-init`](skills/jig-init/SKILL.md) | you | Set jig up for this project, or settle it after the project changed: discover tools by the jig catalog, ask the user only what code cannot know, write an explicit .jig/config.jsonc, set up the tools the user chose with their own commands, propose the personal UI driver commands, then run jig doctor. |
 | [`/jig-review`](skills/jig-review/SKILL.md) | you or the model | Review a diff with finders and a separate judge. Mode review: someone else's merge request, threads, re-review. Mode pre-mr: your own diff before the merge request. |
 | [`/jig-review-cycle`](skills/jig-review-cycle/SKILL.md) | you or the model | Review every merge request awaiting your review in one pass, post the threads, record the verdict. |
@@ -141,6 +142,9 @@ The model can start four of them on its own, because a flow or a schedule needs 
 | [`/jig-task-status`](skills/jig-task-status/SKILL.md) | you | Keep a reviewable decision trail of a long or unattended run: one TSV row per decision, step or question, and an HTML page built from it on demand. |
 | [`/jig-video`](skills/jig-video/SKILL.md) | you or the model | Record a narrated demo video of a change by driving the app. Only when the user asks for a video, demo or screencast. |
 | [`/jig-visual-mr`](skills/jig-visual-mr/SKILL.md) | you or the model | Write and publish the current branch's merge request description from the jig template (goal, reviewer notes, diagrams, evidence). |
+| [`/to-gherkin`](skills/to-gherkin/SKILL.md) | you or the model | Writing acceptance: Gherkin scenarios or an HP/ALT/EXC list. |
+| [`/to-spec`](skills/to-spec/SKILL.md) | you | Turn the current conversation and the code into a spec (a PRD), without interviewing the user. |
+| [`/to-tickets`](skills/to-tickets/SKILL.md) | you | Split a decided plan or spec into tickets on the project's tracker, one vertical slice each, in dependency order. |
 | [`/worker`](skills/worker/SKILL.md) | you or the model | Ground rules and report format of every jig agent; loaded by the jig agents, not the main session. |
 
 </details>
@@ -176,7 +180,7 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- atoms:start -->
 
-<details><summary><b>All 29 atoms</b></summary>
+<details><summary><b>All 28 atoms</b></summary>
 
 | atom | group | apply |
 | --- | --- | --- |
@@ -189,7 +193,6 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 | [writing-for-agents](atoms/writing-for-agents.md) | process | when you write or edit text an agent runs on: a skill, a flow, an atom, a role, AGENTS.md or CLAUDE.md |
 | [design-it-twice](atoms/design-it-twice.md) | design | when facing a novel module interface, data shape or architectural decision with no precedent in the codebase, or when a new requirement lands in an existing design |
 | [do-less](atoms/do-less.md) | design | when sizing a change, adding an option or abstraction, or sequencing an addition |
-| [domain-model](atoms/domain-model.md) | design | when writing stateful logic, designing types, naming a new field or term, or when code branches a lot on the same shape |
 | [module-depth](atoms/module-depth.md) | design | before you write code that crosses a function boundary: a new or changed signature, exported type or module surface |
 | [one-way](atoms/one-way.md) | design | when introducing a new API, abstraction or way of doing a task while old ones exist: migrate every caller and delete the old way in the same wave |
 | [patterns](atoms/patterns.md) | design | when designing a module interface with two or more variants, or when untangling complex code: a switch on type, an instanceof chain, duplicated conditional creation, an import cycle |

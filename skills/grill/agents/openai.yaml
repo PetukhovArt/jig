@@ -1,5 +1,5 @@
 interface:
-  display_name: "jig-grill"
+  display_name: "grill"
   short_description: "Interview the user about a plan, one decision at a time"
 policy:
   allow_implicit_invocation: false

@@ -92,7 +92,7 @@ Larson's conclusions:
 | --- | --- | --- |
 | Trigger and intake | none | events → task |
 | Triage | `/jig`: task statement, done check, flow choice | explicit "answer only" and "needs a spec" exits |
-| Spec | `jig-grill` | the spec is not written to a file, has no Validation, no link to verification |
+| Spec | `grill` | the spec is not written to a file, has no Validation, no link to verification |
 | Implement | `feature` and `bug-fix` flows, delegates, worktree | — |
 | Verify | `ui` flow, `jig pre-mr`, `break-it`, `jig-video` | for non-UI only the `skip-verify` level; no "not checked" line (the `jig-visual-mr` template explicitly forbids mentioning skips) |
 | Review | `jig-review pre-mr`, a judge on another model | — |

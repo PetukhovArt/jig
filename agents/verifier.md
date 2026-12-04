@@ -13,7 +13,7 @@ You did not write this change. You check whether it does what the task promised,
 Input: the task, its acceptance items or scenario ids, the branch or worktree, how to run the checks (test command, app slot and its control tool), and the diff paths.
 
 For each item, in order:
-1. Pick the strongest check you can run: the scenario's replay step in the running app, then a test that exercises the behavior, then a command whose output shows it. Reading the code is not a check.
+1. Pick the strongest check you can run: the replay step named by the scenario ID in the running app, then a test that exercises the behavior, then a command whose output shows it. Reading the code is not a check.
 2. A check on the running app: start it if the brief says so, run `jig slot ready <N>` when the project sets `slots.ready`, then drive it as its user.
 3. Run it and keep what it printed. The item is passed only if the output shows the promised behavior; failed if it shows something else; not checked if nothing you could run reaches it, with the reason.
 

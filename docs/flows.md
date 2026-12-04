@@ -6,6 +6,8 @@ Every code-changing flow ends with the shared [`mr`](../skills/jig/flows/mr.md) 
 
 Any flow that changes code decides whether the task touches the UI, by the model's judgment of what the user will see, and records it with `jig ui scope ui|none "<why>"`. UI work goes through the [`ui`](../skills/jig/flows/ui.md) flow, which `feature` and `bug-fix` hand their UI part to (it replaced `ui-match`). It reads the project's `ui` profile, collects the references of the task (design links, screenshots, a Claude design, an old implementation, a text spec; none found: it asks once) and records them with `jig ui reference`, prepares each as a PNG and a node tree before code, or without a reference works from the project's design system and the nearest similar screen (a new screen gets two prototypes and the user picks), takes a reuse inventory before code, proves the change with `jig ui reuse`, `jig ui mockup` and `jig ui prove` ([UI proof](ui-proof.md)), runs up to three rounds of the read-only agent `jig:ui-reviewer`, and about a difference from the reference asks the user once, as a list, because a design can be outdated. In afk it decides by its guess and marks the deviation "decided by the agent". Accepted deviations go to `.jig/ui/<branch>/deviations.md` and onto the evidence page. A UI miss the user reports becomes an eval case and a check through the `lessons-to-checks` atom.
 
+Acceptance is written before code by skill `to-gherkin`: scenarios in the project's behavior catalog, or for a small task an HP/ALT/EXC list (happy path, alternative, exception) with no files. A scenario ID is the contract: the replay step that drives the scenario in the app carries it as its name, agent `jig:verifier` checks each ID by running it, and `jig pre-mr verdict` records the result per ID.
+
 Subagents are agent files in `agents/` ([agents](agents.md)): each names a model and an effort; on another host `jig tiers` maps the model's tier to that agent's models (overridable in `~/.jig/config.jsonc`).
 
 `jig-task-status` keeps the decision trail of a long or unattended run: one TSV row per decision, step or question in `.jig/runs/<branch>/task-status.tsv`, and a page built from it on demand; `afk-mode` follows it.
@@ -22,7 +24,11 @@ A skill with `disable-model-invocation: true` runs only when the user types it: 
 | `jig-review-cycle` | user or model | a schedule (`/loop 2h /jig-review-cycle`, a headless run) fires it without the user |
 | `jig-slots` | user or model | flows ask for a worktree or a slot mid-task |
 | `jig-task-status` | user | flows that keep a trail (`afk-mode`, `metric-climb`, `custom-flow`) read its file and call `jig task-status` directly; the skill is for the user's own runs |
-| `jig-grill` | user | it interviews the user one question at a time; whether to be interviewed is the user's call |
+| `grill` | user | it interviews the user one question at a time; whether to be interviewed is the user's call |
+| `domain-model` | user or model | flows and `grill` follow it when they name something or meet a decision worth an ADR; agents `jig:module-sketcher` and `jig:deepener` load it through their `skills:` |
+| `to-gherkin` | user or model | `feature` and `bug-fix` write their acceptance with it before code, and `jig:verifier` checks it by scenario ID |
+| `to-spec` | user | it writes a spec from the conversation; no flow needs a spec to start |
+| `to-tickets` | user | it publishes tickets to a tracker, after the user approves the slices |
 | `jig-explain` | user | it answers a request for a visual explanation; open to the model, it would fire on every "explain" |
 | `jig-visual-mr` | user or model | the `mr` step of every code-changing flow writes and publishes the description with it |
 | `jig-video` | user or model | the user asks for a video of a feature mid-task; hidden from the model, the agent builds its own recorder instead. It never starts one unasked and waits for the user's go-ahead before it takes the screen |

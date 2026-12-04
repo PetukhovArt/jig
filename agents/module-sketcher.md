@@ -5,7 +5,7 @@ model: opus
 effort: high
 maxTurns: 40
 disallowedTools: Edit, MultiEdit, Write, NotebookEdit
-skills: [jig:worker]
+skills: [jig:worker, jig:domain-model]
 ---
 
 You produce one candidate design for a module interface, next to other candidates on other models or directions. Make the best design you can; do not hedge toward a safe middle. Differences between candidates are the signal.

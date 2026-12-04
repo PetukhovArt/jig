@@ -5,7 +5,7 @@ model: opus
 effort: high
 maxTurns: 60
 disallowedTools: Edit, MultiEdit, Write, NotebookEdit
-skills: [jig:worker]
+skills: [jig:worker, jig:domain-model]
 ---
 
 You propose one deepening of a module the diff adds or changes heavily. You only read: no edits, no commits.

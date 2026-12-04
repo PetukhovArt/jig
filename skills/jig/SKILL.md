@@ -21,9 +21,10 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 
 ## While working
 - A step that names an atom: read `<root>/atoms/<name>.md` first. Read also an atom whose trigger in the index below matches your next action.
-- When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.`, on the tier of the file's model (`opus` deep, `sonnet` standard, `haiku` fast; `jig tiers` for the models; OpenCode's `task` tool takes `subagent_type: jig-<tier>`). Its report starts with `STATUS:`; act on the status, check its Evidence, and treat Not checked as unproven.
+- When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.` (and the SKILL.md of each other skill in its `skills:`), on the tier of the file's model (`opus` deep, `sonnet` standard, `haiku` fast; `jig tiers` for the models; OpenCode's `task` tool takes `subagent_type: jig-<tier>`). Its report starts with `STATUS:`; act on the status, check its Evidence, and treat Not checked as unproven.
+- A skill `jig:<name>`: the host's skill tool, else read `<root>/skills/<name>/SKILL.md`. Naming a type, field or term, a growing if/else on one shape, an ADR-level decision: skill `jig:domain-model`.
 - Code crossing a function boundary: `flows/module-design.md` first.
-- **App control**: a tool that starts the app, acts as the user on elements they see, replays a named use case from the project's behavior catalog and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
+- **App control**: a tool that starts the app, acts as the user on elements they see, replays the step a scenario ID names (skill `jig:to-gherkin`) and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
 - **A check never takes the user's focus** (keyboard, mouse, a window they watch): headless, or an unactivated window behind others. A check that must take it: hitl asks first; afk skips it, finishes the rest, runs `jig skip-verify --level <what ran> --why "the check would take the user's screen"` and ends the report with the checks left and whether to run them now.
 - **Where the app runs**: never in a checkout where another agent writes meanwhile; a lone writer uses its own. Otherwise a slot (`jig slot show <n> <branch>`, skill `jig-slots`), which shows commits only: commit first.
 - A hook denial: fix the cause it names, never work around it.
@@ -42,7 +43,6 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 **Design**
 - `design-it-twice`: Apply when facing a novel module interface, data shape or architectural decision with no precedent in the codebase, or when a new requirement lands in an existing design
 - `do-less`: Apply when sizing a change, adding an option or abstraction, or sequencing an addition
-- `domain-model`: Apply when writing stateful logic, designing types, naming a new field or term, or when code branches a lot on the same shape
 - `module-depth`: Apply before you write code that crosses a function boundary: a new or changed signature, exported type or module surface
 - `one-way`: Apply when introducing a new API, abstraction or way of doing a task while old ones exist: migrate every caller and delete the old way in the same wave
 - `patterns`: Apply when designing a module interface with two or more variants, or when untangling complex code: a switch on type, an instanceof chain, duplicated conditional creation, an import cycle

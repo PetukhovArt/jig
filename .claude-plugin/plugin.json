@@ -25,7 +25,11 @@
     "./skills/jig-review",
     "./skills/jig-review-cycle",
     "./skills/jig-init",
-    "./skills/jig-grill",
+    "./skills/grill",
+    "./skills/domain-model",
+    "./skills/to-gherkin",
+    "./skills/to-spec",
+    "./skills/to-tickets",
     "./skills/worker"
   ],
   "hooks": "./hooks/hooks.json",

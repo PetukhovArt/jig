@@ -1,0 +1,5 @@
+interface:
+  display_name: "to-spec"
+  short_description: "Turn the conversation into a spec"
+policy:
+  allow_implicit_invocation: false
