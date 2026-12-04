@@ -3089,6 +3089,14 @@ var parseFrontmatter = (text4) => {
 };
 
 // src/atoms/markdown.ts
+var FLOWS_DIR = "skills/jig/flows";
+var flowNames = (pluginRoot) => {
+  const dir2 = join11(pluginRoot, FLOWS_DIR);
+  return listMarkdown(dir2).flatMap((file) => {
+    const name = file.slice(0, -".md".length);
+    return [name, ...listMarkdown(join11(dir2, name)).map((variant) => `${name}/${variant.slice(0, -".md".length)}`)];
+  });
+};
 var listMarkdown = (dir2) => {
   try {
     return readdirSync3(dir2).filter((name) => name.endsWith(".md")).sort();
@@ -3120,7 +3128,6 @@ var parseMarkdownFile = (text4) => {
 };
 
 // src/atoms/doc-refs.ts
-var FLOWS_DIR = "skills/jig/flows";
 var SHARED_FLOW = "mr";
 var SLASH = /(?<=^|[\s`(|"'>])\/(jig(?:[:-][a-z0-9-]+)*)(?![\w/.-])/gm;
 var LINK = /\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g;
@@ -3128,7 +3135,7 @@ var BACKTICKED_PATH = /`((?:skills|references|scripts|agents)\/[^`\s]+)/g;
 var SKILL_RELATIVE = /^(?:references|scripts|agents)\//;
 var PLACEHOLDER = /[<>*{}[\]]/;
 var URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-var FLOW_ROW = /^\| \[[^\]]+\]\((?:\.\/)?skills\/jig\/flows\/([\w-]+)\.md\)/gm;
+var FLOW_ROW = /^\| \[[^\]]+\]\((?:\.\/)?skills\/jig\/flows\/((?:[\w-]+\/)?[\w-]+)\.md\)/gm;
 var listNested = (pluginRoot, dir2) => {
   try {
     return readdirSync4(join12(pluginRoot, dir2), { recursive: true, encoding: "utf8" }).filter((path2) => path2.endsWith(".md")).map((path2) => `${dir2}/${toSlash(path2)}`);
@@ -3164,7 +3171,7 @@ var checkFlowTable = ({ file, text: text4 }, pluginRoot) => {
   if (first === void 0) return [];
   const listed = new Set(rows.map((row) => row[1] ?? ""));
   const line = lineAt(text4, first.index);
-  return listMarkdown(join12(pluginRoot, FLOWS_DIR)).map((name) => name.slice(0, -".md".length)).filter((name) => name !== SHARED_FLOW && !listed.has(name)).map((name) => `${file}:${line}: flow ${name} is missing from the flow table`);
+  return flowNames(pluginRoot).filter((name) => name !== SHARED_FLOW && !listed.has(name)).map((name) => `${file}:${line}: flow ${name} is missing from the flow table`);
 };
 var validateDocRefs = (pluginRoot) => {
   const skills = new Set(listSkillFolders(pluginRoot));
@@ -3195,7 +3202,7 @@ var SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var MAX_SKILL_NAME_LENGTH = 64;
 var ROLE_MENTION = /\b[Rr]oles? `[^`]+`(?:(?:, |,? and |,? or )`[^`]+`)*/g;
 var BACKTICKED = /`([^`]+)`/g;
-var FLOW_MENTION = /\bflows\/([A-Za-z0-9_-]+)\.md/g;
+var FLOW_MENTION = /\bflows\/((?:[a-z0-9-]+\/)?[A-Za-z0-9_-]+)\.md/g;
 var lineAt2 = (text4, index) => text4.slice(0, index).split("\n").length;
 var findMentions = (file, text4) => {
   const roles = [...text4.matchAll(ROLE_MENTION)].flatMap(
@@ -3267,7 +3274,7 @@ var checkSkill = (pluginRoot, folder) => {
   return problems.map((problem) => `skills/${folder}/SKILL.md: ${problem}`);
 };
 var validateSkillDocs = (pluginRoot) => {
-  const flows = new Set(listMarkdown(join13(pluginRoot, FLOWS_DIR2)).map((name) => basename2(name, ".md")));
+  const flows = new Set(flowNames(pluginRoot));
   const mentions2 = listSkillMarkdown(pluginRoot).map((file) => findMentions(file, readText2(join13(pluginRoot, file)).replace(/\r\n/g, "\n")));
   const flowErrors = [...flows].flatMap((name) => {
     const path2 = `${FLOWS_DIR2}/${name}.md`;

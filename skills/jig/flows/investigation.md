@@ -1,12 +1,17 @@
 ---
 name: investigation
-description: "understand code or a decision without changing it."
+description: "understand code or a decision without changing it; also measure how a change to a skill, flow or agent changes agent behavior."
 ---
 # investigation
 
 **You own the answer. Read, route, write.**
 
 Skills: prove, worker.
+
+Variants: when the task fits one, read it and follow its steps instead of these.
+<!-- variants:start -->
+- `flows/investigation/eval.md` (eval): measure how a change to a skill, flow or agent changes agent behavior before you keep it.
+<!-- variants:end -->
 
 1. State the question in one line and what would count as an answer.
 2. How: one read-only exploring subagent (Claude Code: `Explore`) with a short brief (question, scope, the skills to load) that asks for every claim with `file:line`, what was searched and not found, and what stays open; more only for clearly separate areas; a one-file question you read yourself.

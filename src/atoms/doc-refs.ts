@@ -1,9 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { toSlash } from '../core/paths'
-import { listMarkdown, listSkillFolders, readText } from './markdown'
+import { flowNames, listSkillFolders, readText } from './markdown'
 
-const FLOWS_DIR = 'skills/jig/flows'
 const SHARED_FLOW = 'mr'
 const SLASH = /(?<=^|[\s`(|"'>])\/(jig(?:[:-][a-z0-9-]+)*)(?![\w/.-])/gm
 const LINK = /\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g
@@ -11,7 +10,7 @@ const BACKTICKED_PATH = /`((?:skills|references|scripts|agents)\/[^`\s]+)/g
 const SKILL_RELATIVE = /^(?:references|scripts|agents)\//
 const PLACEHOLDER = /[<>*{}[\]]/
 const URL_SCHEME = /^[a-z][a-z0-9+.-]*:/i
-const FLOW_ROW = /^\| \[[^\]]+\]\((?:\.\/)?skills\/jig\/flows\/([\w-]+)\.md\)/gm
+const FLOW_ROW = /^\| \[[^\]]+\]\((?:\.\/)?skills\/jig\/flows\/((?:[\w-]+\/)?[\w-]+)\.md\)/gm
 
 interface Doc {
   file: string
@@ -68,8 +67,7 @@ const checkFlowTable = ({ file, text }: Doc, pluginRoot: string): string[] => {
   if (first === undefined) return []
   const listed = new Set(rows.map((row) => row[1] ?? ''))
   const line = lineAt(text, first.index)
-  return listMarkdown(join(pluginRoot, FLOWS_DIR))
-    .map((name) => name.slice(0, -'.md'.length))
+  return flowNames(pluginRoot)
     .filter((name) => name !== SHARED_FLOW && !listed.has(name))
     .map((name) => `${file}:${line}: flow ${name} is missing from the flow table`)
 }

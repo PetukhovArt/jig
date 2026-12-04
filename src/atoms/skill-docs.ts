@@ -2,7 +2,7 @@ import { readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { FrontmatterValue } from '../core/frontmatter'
 import { toSlash } from '../core/paths'
-import { listMarkdown, listSkillFolders, parseMarkdownFile, readText } from './markdown'
+import { flowNames, listMarkdown, listSkillFolders, parseMarkdownFile, readText } from './markdown'
 
 const FLOWS_DIR = 'skills/jig/flows'
 const AGENTS_DIR = 'agents'
@@ -15,7 +15,7 @@ const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const MAX_SKILL_NAME_LENGTH = 64
 const ROLE_MENTION = /\b[Rr]oles? `[^`]+`(?:(?:, |,? and |,? or )`[^`]+`)*/g
 const BACKTICKED = /`([^`]+)`/g
-const FLOW_MENTION = /\bflows\/([A-Za-z0-9_-]+)\.md/g
+const FLOW_MENTION = /\bflows\/((?:[a-z0-9-]+\/)?[A-Za-z0-9_-]+)\.md/g
 
 interface Mention {
   name: string
@@ -107,7 +107,7 @@ const checkSkill = (pluginRoot: string, folder: string): string[] => {
 }
 
 export const validateSkillDocs = (pluginRoot: string): string[] => {
-  const flows = new Set(listMarkdown(join(pluginRoot, FLOWS_DIR)).map((name) => basename(name, '.md')))
+  const flows = new Set(flowNames(pluginRoot))
   const mentions = listSkillMarkdown(pluginRoot).map((file) => findMentions(file, readText(join(pluginRoot, file)).replace(/\r\n/g, '\n')))
   const flowErrors = [...flows].flatMap((name) => {
     const path = `${FLOWS_DIR}/${name}.md`

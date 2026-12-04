@@ -1,12 +1,17 @@
 ---
 name: ui
-description: "build or change the UI part of a task against a reference (a design, an image, an existing implementation, a spec) or the project's own design system, then prove it on every target, width and theme."
+description: "build or change the UI part of a task against a reference or the project's design system and prove it on every target, width and theme; also a bug bash on a feature."
 ---
 # ui
 
 **You own what the user sees. The reference or the project's own system is the spec; a deviation is fixed or asked, never explained away. The whole component you touch matches its reference, not only the part the task names: a mismatch that predates your change is still yours to fix. An element the reference does not show is not added: fix the existing one.**
 
 Skills: prove, worker, design, ux.
+
+Variants: when the task fits one, read it and follow its steps instead of these.
+<!-- variants:start -->
+- `flows/ui/break-it.md` (break-it): attack a feature in the running app and report reproduced bugs (bug bash), one breaker subagent per screen or claim.
+<!-- variants:end -->
 
 Any flow that changes code decides whether the task touches the UI: your judgment of what the user will see, not file extensions. The answer does not depend on whether the app can run here: a changed color, font, label, layout or field the user sees is `ui` even when the proof will be tests only. Record it always: `jig ui scope ui "<why>"` or `jig ui scope none "<why>"`. `ui`: the UI part of the task follows this flow.
 
@@ -17,7 +22,7 @@ Any flow that changes code decides whether the task touches the UI: your judgmen
    - An existing implementation (a migration, a port): screenshots of the old app at the matrix sizes, and the diff must be zero (`--exact`).
    - A text spec: acceptance criteria, each with a visible end state (what the user sees, at which size and in which state), shown to the user before code.
    - Never edit the reference, its captures or the capture script to make a comparison pass; a reference that looks wrong goes in your reply.
-4. No reference: the implicit reference is the project's design system (its tokens, its shared components from `ui.components.dirs`) and the nearest similar screen, which you name before code. Tokens: jig reads only its own table in the W3C Design Tokens (DTCG) JSON format, with the name, the value per theme and the names code uses to refer to it; build it yourself or let `ui.tokens.command` print it. A new screen: two prototypes behind a switcher (flows/prototype.md), the user picks; afk: you pick, and the reply lists the other and why. No reference, a redesign or a new screen: capture the council baseline now, before any code (Council, below).
+4. No reference: the implicit reference is the project's design system (its tokens, its shared components from `ui.components.dirs`) and the nearest similar screen, which you name before code. Tokens: jig reads only its own table in the W3C Design Tokens (DTCG) JSON format, with the name, the value per theme and the names code uses to refer to it; build it yourself or let `ui.tokens.command` print it. A new screen: two prototypes behind a switcher (flows/feature/prototype.md), the user picks; afk: you pick, and the reply lists the other and why. No reference, a redesign or a new screen: capture the council baseline now, before any code (Council, below).
 5. Reuse inventory before code: which shared components the change uses, which element the design needs that none covers. A new shared component only with the user's consent (afk: build the screen from the existing ones and list the need). A raw element that `ui.components.map` names is a defect, not a shortcut. A second control for what an existing control already sets (a new section, field or flag next to the old one) is a defect too, even where the reference does not draw that panel: change the existing control to do the job, and renaming the old one does not make them different.
 6. Build with skill `jig:ux`: one component at a time, shared primitives first; parallel owners each get their own worktree and never write the same file (skill `jig:design` (Shared state)). Run the app where SKILL.md says (Where the app runs).
 7. Prove, after your last edit:

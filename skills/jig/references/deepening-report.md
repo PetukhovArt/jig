@@ -1,6 +1,6 @@
 # Deepening report
 
-The report of `flows/deepening.md`, step 4: one self-contained HTML file in the OS temp directory. Tailwind and Mermaid come from CDNs; the only other scripts are the copy buttons. Use Mermaid for graph-shaped diagrams and hand-built divs or inline SVG for the rest (a thick box for the deep module, a dashed line for a seam, a red arrow for leakage), so the diagrams do not all look alike.
+The report of `flows/feature/deepening.md`, step 4: one self-contained HTML file in the OS temp directory. Tailwind and Mermaid come from CDNs; the only other scripts are the copy buttons. Use Mermaid for graph-shaped diagrams and hand-built divs or inline SVG for the rest (a thick box for the deep module, a dashed line for a seam, a red arrow for leakage), so the diagrams do not all look alike.
 
 Header: repo name, scope, date, a one-line legend. No introduction.
 

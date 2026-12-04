@@ -14,7 +14,7 @@ Interview the user until you share one understanding of the topic. Map it as a *
 ## Facts, forks and choices
 
 - **Fact**: one right answer in the code, the docs or a command output. Find it yourself; never ask it.
-- **Observable fork** ("which approach works", "is it fast enough"): settle it with the smallest experiment that comes out differently per option, or hand it to a background agent that runs `<root>/skills/jig/flows/prototype.md`, and keep grilling on branches that do not wait on it.
+- **Observable fork** ("which approach works", "is it fast enough"): settle it with the smallest experiment that comes out differently per option, or hand it to a background agent that runs `<root>/skills/jig/flows/feature/prototype.md`, and keep grilling on branches that do not wait on it.
 - **Choice**: a product or taste call nothing settles but the user. Ask it, then wait. Answering your own choice breaks the interview.
 
 Ask only a choice that is not obvious. A choice where you would recommend one option at about 75% or more is yours: take it and list it under Settled with "decided by the agent".

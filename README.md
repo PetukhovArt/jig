@@ -21,7 +21,7 @@ Agents are good at writing code and bad at noticing when they broke something. A
 - **Several agents at once.** Each task can get its own worktree. Finished branches can be shown in a slot with its own dev server and ports. Each session's gate only looks at its own files, and heavy checks take turns instead of all running at once.
 - **Overnight runs you can check in the morning.** `afk-mode` keeps a log of every decision, and a separate agent compares that log with `git log` before you read the summary.
 - **It improves from its own journal.** Every refusal, block and crash is written down. `/jig:correct` reads the repeats, your corrections in past sessions and the review threads, and turns each repeated mistake into a type, lint or test proven on the real mistake; nothing changes until you approve it. A schedule may start it (`/loop 7d /jig:correct`): then it only proposes.
-- **Changes to it get measured.** Evals run the same tasks with and without the plugin, and a change to a rule goes through the [`eval`](skills/jig/flows/eval.md) flow before it stays.
+- **Changes to it get measured.** Evals run the same tasks with and without the plugin, and a change to a rule goes through the [`eval`](skills/jig/flows/investigation/eval.md) flow before it stays.
 - **Cheap models where they're enough.** Each subagent role has a tier: fast models prune comments and post threads, stronger ones judge findings and designs.
 - **Light.** One CLI on Node 20+, no runtime dependencies. In your project it only creates `.jig/`.
 
@@ -84,28 +84,28 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 
 <!-- flows:start -->
 
-<details><summary><b>All 18 flows</b></summary>
+<details><summary><b>All 6 flows and their 12 variants</b></summary>
 
 | flow | for |
 | --- | --- |
-| [afk-mode](skills/jig/flows/afk-mode.md) | work unattended toward a checkable done condition, or turn a queue of tasks into a stack of merge requests the human lands. |
-| [break-it](skills/jig/flows/break-it.md) | attack a feature in the running app and report reproduced bugs (bug bash), one breaker subagent per screen or claim. |
-| [bug-fix](skills/jig/flows/bug-fix.md) | reproduce, find the root cause, fix, prove. |
-| [custom-flow](skills/jig/flows/custom-flow.md) | no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail. |
-| [deepening](skills/jig/flows/deepening.md) | find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks. |
-| [diagnose](skills/jig/flows/diagnose.md) | find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix. |
-| [eval](skills/jig/flows/eval.md) | measure how a change to a skill, flow or agent changes agent behavior before you keep it. |
-| [feature](skills/jig/flows/feature.md) | build new behavior with the right data shape and prove it on the running product. |
-| [investigation](skills/jig/flows/investigation.md) | understand code or a decision without changing it. |
-| [metric-climb](skills/jig/flows/metric-climb.md) | improve one metric over many measured attempts until a stop predicate holds; a one-off slowness fix is perf. |
-| [module-design](skills/jig/flows/module-design.md) | ground, sketch two shapes in parallel, pick by depth, implement against the sketch. |
+| [afk-mode](skills/jig/flows/afk-mode.md) | work unattended toward a checkable done condition, or a queue as a stack of merge requests; also a metric climbed over many attempts, and pausing or resuming a session. |
+| [afk-mode/metric-climb](skills/jig/flows/afk-mode/metric-climb.md) | improve one metric over many measured attempts until a stop predicate holds; a one-off slowness fix is perf. |
+| [afk-mode/session-pause](skills/jig/flows/afk-mode/session-pause.md) | stop cleanly with a resume point. |
+| [afk-mode/session-resume](skills/jig/flows/afk-mode/session-resume.md) | resume work a previous session left. |
+| [bug-fix](skills/jig/flows/bug-fix.md) | reproduce, find the root cause, fix, prove; also a cause found without a fix, and slowness. |
+| [bug-fix/diagnose](skills/jig/flows/bug-fix/diagnose.md) | find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix. |
+| [bug-fix/perf](skills/jig/flows/bug-fix/perf.md) | measure, explain the limiter, fix, measure again. |
+| [feature](skills/jig/flows/feature.md) | build new behavior with the right data shape, or change structure (refactoring, deepening, a new interface, a design fork, large cross-cutting work), and prove it on the running product. |
+| [feature/custom-flow](skills/jig/flows/feature/custom-flow.md) | no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail. |
+| [feature/deepening](skills/jig/flows/feature/deepening.md) | find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks. |
+| [feature/module-design](skills/jig/flows/feature/module-design.md) | ground, sketch two shapes in parallel, pick by depth, implement against the sketch. |
+| [feature/prototype](skills/jig/flows/feature/prototype.md) | settle a design decision with a throwaway instrument. |
+| [feature/refactoring](skills/jig/flows/feature/refactoring.md) | change structure, keep behavior, prove equivalence. |
+| [investigation](skills/jig/flows/investigation.md) | understand code or a decision without changing it; also measure how a change to a skill, flow or agent changes agent behavior. |
+| [investigation/eval](skills/jig/flows/investigation/eval.md) | measure how a change to a skill, flow or agent changes agent behavior before you keep it. |
 | [mr-watching](skills/jig/flows/mr-watching.md) | drive your open merge requests through conflicts, threads and CI, and land a verified stack when the user says so. |
-| [perf](skills/jig/flows/perf.md) | measure, explain the limiter, fix, measure again. |
-| [prototype](skills/jig/flows/prototype.md) | settle a design decision with a throwaway instrument. |
-| [refactoring](skills/jig/flows/refactoring.md) | change structure, keep behavior, prove equivalence. |
-| [session-pause](skills/jig/flows/session-pause.md) | stop cleanly with a resume point. |
-| [session-resume](skills/jig/flows/session-resume.md) | resume work a previous session left. |
-| [ui](skills/jig/flows/ui.md) | build or change the UI part of a task against a reference (a design, an image, an existing implementation, a spec) or the project's own design system, then prove it on every target, width and theme. |
+| [ui](skills/jig/flows/ui.md) | build or change the UI part of a task against a reference or the project's design system and prove it on every target, width and theme; also a bug bash on a feature. |
+| [ui/break-it](skills/jig/flows/ui/break-it.md) | attack a feature in the running app and report reproduced bugs (bug bash), one breaker subagent per screen or claim. |
 
 </details>
 

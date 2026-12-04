@@ -73,13 +73,20 @@ const hookOutputs = () => {
 const routes = (entryTokens) => {
   const flowsDir = join(root, 'skills', 'jig', 'flows')
   if (!existsSync(flowsDir)) return []
+  const skillsOf = (text) => (/^Skills:\s*(.+?)\.?$/m.exec(text)?.[1] ?? '').split(',').map((item) => item.trim().split(' ')[0]).filter(Boolean)
+  const route = (flow, texts) => {
+    const skills = [...new Set(texts.flatMap(skillsOf))]
+    const skillTokens = skills.map((name) => join(root, 'skills', name, 'SKILL.md')).filter(existsSync).reduce((sum, path) => sum + tokens(readFileSync(path, 'utf8')), 0)
+    return { flow, tokens: entryTokens + texts.reduce((sum, text) => sum + tokens(text), 0) + skillTokens }
+  }
   return readdirSync(flowsDir)
     .filter((file) => file.endsWith('.md'))
-    .map((file) => {
+    .flatMap((file) => {
+      const name = file.replace(/\.md$/, '')
       const text = readFileSync(join(flowsDir, file), 'utf8')
-      const skills = (/^Skills:\s*(.+?)\.?$/m.exec(text)?.[1] ?? '').split(',').map((item) => item.trim().split(' ')[0]).filter(Boolean)
-      const skillTokens = skills.map((name) => join(root, 'skills', name, 'SKILL.md')).filter(existsSync).reduce((sum, path) => sum + tokens(readFileSync(path, 'utf8')), 0)
-      return { flow: file.replace(/\.md$/, ''), tokens: entryTokens + tokens(text) + skillTokens }
+      const variantDir = join(flowsDir, name)
+      const variants = existsSync(variantDir) ? readdirSync(variantDir).filter((entry) => entry.endsWith('.md')) : []
+      return [route(name, [text]), ...variants.map((entry) => route(`${name}/${entry.replace(/\.md$/, '')}`, [text, readFileSync(join(variantDir, entry), 'utf8')]))]
     })
     .sort((left, right) => right.tokens - left.tokens)
 }

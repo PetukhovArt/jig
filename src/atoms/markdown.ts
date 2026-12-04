@@ -2,6 +2,16 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FrontmatterError, parseFrontmatter, type Frontmatter } from '../core/frontmatter'
 
+const FLOWS_DIR = 'skills/jig/flows'
+
+export const flowNames = (pluginRoot: string): string[] => {
+  const dir = join(pluginRoot, FLOWS_DIR)
+  return listMarkdown(dir).flatMap((file) => {
+    const name = file.slice(0, -'.md'.length)
+    return [name, ...listMarkdown(join(dir, name)).map((variant) => `${name}/${variant.slice(0, -'.md'.length)}`)]
+  })
+}
+
 export const listMarkdown = (dir: string): string[] => {
   try {
     return readdirSync(dir)

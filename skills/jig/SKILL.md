@@ -17,13 +17,13 @@ argument-hint: "<task, with how you will know it is done>"
 - **Context window.** Bulk reading goes to a subagent with pointers; you own its output.
 
 ## Before the first step
-Restate the goal, the done check (can pass or fail; none given: propose one), the proof you will show and the constraints. Pick the flow (`custom-flow` when none fits or the work is large and cross-cutting). Copy its numbered steps verbatim into a todo list; a step you skip stays as `skip: <reason>`.
+Restate the goal, the done check (can pass or fail; none given: propose one), the proof you will show and the constraints. Pick the flow, and its variant when one fits (variant `feature/custom-flow` when none fits or the work is large and cross-cutting). Copy the numbered steps of what you picked verbatim into a todo list; a step you skip stays as `skip: <reason>`.
 
 ## While working
 - A skill a step or a `Skills:` line names: invoke it first (`jig:<name>` through the host's skill tool, else read `<root>/skills/<name>/SKILL.md`). Invoke also a discipline whose trigger in the index below matches your next action.
 - When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.` (and the SKILL.md of each other skill in its `skills:`), on the tier of the file's model (`opus` deep, `sonnet` standard, `haiku` fast; `jig tiers` for the models; OpenCode's `task` tool takes `subagent_type: jig-<tier>`). Its report starts with `STATUS:`; act on the status, check its Evidence, and treat Not checked as unproven.
 - Naming a type, field or term, a growing if/else on one shape, an ADR-level decision: skill `jig:domain-model`.
-- Code crossing a function boundary: `flows/module-design.md` first.
+- Code crossing a function boundary: `flows/feature/module-design.md` first.
 - **App control**: a tool that starts the app, acts as the user on elements they see, replays the step a scenario ID names (skill `jig:to-gherkin`) and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
 - **A check never takes the user's focus** (keyboard, mouse, a window they watch): headless, or an unactivated window behind others. A check that must take it: hitl asks first; afk skips it, finishes the rest, runs `jig skip-verify --level <what ran> --why "the check would take the user's screen"` and ends the report with the checks left and whether to run them now.
 - **Where the app runs**: never in a checkout where another agent writes meanwhile; a lone writer uses its own. Otherwise a slot (`jig slot show <n> <branch>`, skill `jig-slots`), which shows commits only: commit first.
@@ -44,24 +44,12 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 
 ## Flows
 <!-- flows:start -->
-- `afk-mode`: work unattended toward a checkable done condition, or turn a queue of tasks into a stack of merge requests the human lands.
-- `break-it`: attack a feature in the running app and report reproduced bugs (bug bash), one breaker subagent per screen or claim.
-- `bug-fix`: reproduce, find the root cause, fix, prove.
-- `custom-flow`: no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail.
-- `deepening`: find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks.
-- `diagnose`: find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix.
-- `eval`: measure how a change to a skill, flow or agent changes agent behavior before you keep it.
-- `feature`: build new behavior with the right data shape and prove it on the running product.
-- `investigation`: understand code or a decision without changing it.
-- `metric-climb`: improve one metric over many measured attempts until a stop predicate holds; a one-off slowness fix is perf.
-- `module-design`: ground, sketch two shapes in parallel, pick by depth, implement against the sketch.
+- `afk-mode`: work unattended toward a checkable done condition, or a queue as a stack of merge requests; also a metric climbed over many attempts, and pausing or resuming a session.
+- `bug-fix`: reproduce, find the root cause, fix, prove; also a cause found without a fix, and slowness.
+- `feature`: build new behavior with the right data shape, or change structure (refactoring, deepening, a new interface, a design fork, large cross-cutting work), and prove it on the running product.
+- `investigation`: understand code or a decision without changing it; also measure how a change to a skill, flow or agent changes agent behavior.
 - `mr-watching`: drive your open merge requests through conflicts, threads and CI, and land a verified stack when the user says so.
-- `perf`: measure, explain the limiter, fix, measure again.
-- `prototype`: settle a design decision with a throwaway instrument.
-- `refactoring`: change structure, keep behavior, prove equivalence.
-- `session-pause`: stop cleanly with a resume point.
-- `session-resume`: resume work a previous session left.
-- `ui`: build or change the UI part of a task against a reference (a design, an image, an existing implementation, a spec) or the project's own design system, then prove it on every target, width and theme.
+- `ui`: build or change the UI part of a task against a reference or the project's design system and prove it on every target, width and theme; also a bug bash on a feature.
 <!-- flows:end -->
 Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. Mistakes agents keep repeating: skill `correct`, started by the user.
 

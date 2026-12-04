@@ -1,12 +1,19 @@
 ---
 name: afk-mode
-description: "work unattended toward a checkable done condition, or turn a queue of tasks into a stack of merge requests the human lands."
+description: "work unattended toward a checkable done condition, or a queue as a stack of merge requests; also a metric climbed over many attempts, and pausing or resuming a session."
 ---
 # afk-mode
 
 **You own the exit condition. Define done, then drive to it without stopping. You never own the landing.**
 
 Skills: worker, prove, design.
+
+Variants: when the task fits one, read it and follow its steps instead of these.
+<!-- variants:start -->
+- `flows/afk-mode/metric-climb.md` (metric-climb): improve one metric over many measured attempts until a stop predicate holds; a one-off slowness fix is perf.
+- `flows/afk-mode/session-pause.md` (session-pause): stop cleanly with a resume point.
+- `flows/afk-mode/session-resume.md` (session-resume): resume work a previous session left.
+<!-- variants:end -->
 
 The afk stance of skill `jig:worker` (Autonomy) holds for the whole run; progress follows `<root>/skills/jig-task-status/SKILL.md`. One task (default) or a queue delivered as a stack of merge requests.
 

@@ -15,6 +15,8 @@ const readmePath = join(root, 'README.md')
 const README_BLOCKS = ['flows', 'skills', 'disciplines', 'roles']
 const FLOWS_START = '<!-- flows:start -->'
 const FLOWS_END = '<!-- flows:end -->'
+const VARIANTS_START = '<!-- variants:start -->'
+const VARIANTS_END = '<!-- variants:end -->'
 const DISCIPLINES_START = '<!-- disciplines:start -->'
 const DISCIPLINES_END = '<!-- disciplines:end -->'
 const SHARED_FLOW = 'mr'
@@ -124,13 +126,24 @@ const cell = (text) => text.replaceAll('|', '\\|')
 
 const details = (summary, lines) => ['', `<details><summary><b>${summary}</b></summary>`, '', ...lines, '', '</details>', '']
 
+const variantsOf = (parent) => readEntries(join(flowsDir, parent), `flows/${parent}`)
+
+const parentFlows = () => readEntries(flowsDir, 'flows').filter(({ name }) => existsSync(join(flowsDir, name)))
+
+const flowWithVariants = (parent) => {
+  const path = join(flowsDir, `${parent}.md`)
+  const lines = variantsOf(parent).map(({ file, name, description }) => `- \`flows/${parent}/${file}\` (${name}): ${description}`)
+  return [path, replaceBlock(normalizeEol(readFileSync(path, 'utf8')), VARIANTS_START, VARIANTS_END, lines, `skills/jig/flows/${parent}.md`)]
+}
+
 const readmeFlows = () => {
   const flows = readEntries(flowsDir, 'flows').filter(({ name }) => name !== SHARED_FLOW)
-  return details(`All ${flows.length} flows`, [
-    '| flow | for |',
-    '| --- | --- |',
-    ...flows.map(({ file, name, description }) => `| [${name}](skills/jig/flows/${file}) | ${cell(description)} |`),
+  const rows = flows.flatMap(({ file, name, description }) => [
+    `| [${name}](skills/jig/flows/${file}) | ${cell(description)} |`,
+    ...(existsSync(join(flowsDir, name)) ? variantsOf(name).map((variant) => `| [${name}/${variant.name}](skills/jig/flows/${name}/${variant.file}) | ${cell(variant.description)} |`) : []),
   ])
+  const variants = rows.length - flows.length
+  return details(`All ${flows.length} flows and their ${variants} variants`, ['| flow | for |', '| --- | --- |', ...rows])
 }
 
 const readmeSkills = () => {
@@ -201,6 +214,7 @@ const main = async () => {
     [roleIndexPath, roleIndex()],
     [skillPath, skillWithIndexes()],
     [readmePath, readmeWithIndexes()],
+    ...parentFlows().map(({ name }) => flowWithVariants(name)),
   ]
 
   if (isCheck) {
