@@ -2,7 +2,6 @@
 
 - agent `jig:breaker` (`agents/breaker.md`, sonnet/high): Use in break-it, one per screen or claim, to attack it in the running app and return only the bugs that reproduced twice. Attacks and triages; never fixes, posts or judges visual design.
 - agent `jig:fixer` (`agents/fixer.md`, sonnet/high): Use in mr-watching, one per merge request in its worktree, to triage each reviewer thread into fix, decline, defer or ask. Handles review threads only, not a general code fixer.
-- `comment-pruner` (`skills/jig/references/roles/comment-pruner.md`, fast/low): Use in jig-prune-comments, one per batch of files, to delete comments the comments atom does not allow. Edits only inside one function; hands everything else back.
 - `composer` (`skills/jig/references/roles/composer.md`, standard/medium): Use in jig-review, one per architectural Important finding, to write its expanded thread text from the judge's evidence. Writes text only; the verdict is given.
 - `deepener` (`skills/jig/references/roles/deepener.md`, deep/high): Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding.
 - `explorer` (`skills/jig/references/roles/explorer.md`, standard/medium): Use in investigation (How step) to map the code behind a question with file:line. Read only, gathers without concluding.

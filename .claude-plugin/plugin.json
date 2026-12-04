@@ -26,7 +26,6 @@
     "./skills/jig-review-cycle",
     "./skills/jig-init",
     "./skills/jig-grill",
-    "./skills/jig-prune-comments",
     "./skills/worker"
   ],
   "hooks": "./hooks/hooks.json",

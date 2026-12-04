@@ -127,7 +127,7 @@ The model can start four of them on its own, because a flow or a schedule needs 
 
 <!-- skills:start -->
 
-<details><summary><b>All 12 skills</b></summary>
+<details><summary><b>All 11 skills</b></summary>
 
 | skill | started by | what it does |
 | --- | --- | --- |
@@ -135,7 +135,6 @@ The model can start four of them on its own, because a flow or a schedule needs 
 | [`/jig-explain`](skills/jig-explain/SKILL.md) | you | Explain the current topic visually: pseudocode, call trees, file trees, diagrams. |
 | [`/jig-grill`](skills/jig-grill/SKILL.md) | you | Interview the user about a plan, a decision or an idea, walking its decision tree one question at a time until nothing is silently assumed. |
 | [`/jig-init`](skills/jig-init/SKILL.md) | you | Set jig up for this project, or settle it after the project changed: discover tools by the jig catalog, ask the user only what code cannot know, write an explicit .jig/config.jsonc, set up the tools the user chose with their own commands, propose the personal UI driver commands, then run jig doctor. |
-| [`/jig-prune-comments`](skills/jig-prune-comments/SKILL.md) | you | Remove code comments the comments atom does not allow, across a merge request, a folder or the whole repository, with a swarm of cheap agents. |
 | [`/jig-review`](skills/jig-review/SKILL.md) | you or the model | Review a diff with finders, a separate judge and proven findings. Mode review: someone else's merge request, threads, --post, re-review. Mode pre-mr: your own diff before the merge request, a verdict in four buckets. |
 | [`/jig-review-cycle`](skills/jig-review-cycle/SKILL.md) | you or the model | Review every merge request awaiting your review in one pass: filter, review each in its own worktree with jig-review, post the threads, record the verdict through the team's process adapter. |
 | [`/jig-slots`](skills/jig-slots/SKILL.md) | you or the model | Give a task its own git worktree, and show finished branches in a slot: a worktree with a warm dev server on offset ports. |
@@ -217,13 +216,12 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- roles:start -->
 
-<details><summary><b>All 2 agents and 15 roles</b></summary>
+<details><summary><b>All 2 agents and 14 roles</b></summary>
 
 | agent or role | model or tier / effort | when |
 | --- | --- | --- |
 | [jig:breaker](agents/breaker.md) | sonnet/high | Use in break-it, one per screen or claim, to attack it in the running app and return only the bugs that reproduced twice. Attacks and triages; never fixes, posts or judges visual design. |
 | [jig:fixer](agents/fixer.md) | sonnet/high | Use in mr-watching, one per merge request in its worktree, to triage each reviewer thread into fix, decline, defer or ask. Handles review threads only, not a general code fixer. |
-| [comment-pruner](skills/jig/references/roles/comment-pruner.md) | fast/low | Use in jig-prune-comments, one per batch of files, to delete comments the comments atom does not allow. Edits only inside one function; hands everything else back. |
 | [composer](skills/jig/references/roles/composer.md) | standard/medium | Use in jig-review, one per architectural Important finding, to write its expanded thread text from the judge's evidence. Writes text only; the verdict is given. |
 | [deepener](skills/jig/references/roles/deepener.md) | deep/high | Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding. |
 | [explorer](skills/jig/references/roles/explorer.md) | standard/medium | Use in investigation (How step) to map the code behind a question with file:line. Read only, gathers without concluding. |

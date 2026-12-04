@@ -23,7 +23,6 @@ A skill with `disable-model-invocation: true` runs only when the user types it: 
 | `jig-slots` | user or model | flows ask for a worktree or a slot mid-task |
 | `jig-task-status` | user | flows that keep a trail (`afk-mode`, `metric-climb`, `custom-flow`) read its file and call `jig task-status` directly; the skill is for the user's own runs |
 | `jig-grill` | user | it interviews the user one question at a time; whether to be interviewed is the user's call |
-| `jig-prune-comments` | user | it edits every file in its scope with a swarm of agents: the scope and the cost are the user's |
 | `jig-explain` | user | it answers a request for a visual explanation; open to the model, it would fire on every "explain" |
 | `jig-visual-mr` | user or model | the `mr` step of every code-changing flow writes and publishes the description with it |
 | `jig-video` | user or model | the user asks for a video of a feature mid-task; hidden from the model, the agent builds its own recorder instead. It never starts one unasked and waits for the user's go-ahead before it takes the screen |
