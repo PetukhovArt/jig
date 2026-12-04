@@ -15,7 +15,7 @@ The project root is `JIG_PROJECT_DIR` when set, else the variable the agent sets
 
 ## jig's own agents
 
-A role a flow spawns again and again is an agent file `agents/<name>.md` in Claude Code format: `name`, a one-sentence `description`, `model` (an alias: `opus`, `sonnet`, `haiku`, `fable` or `inherit`), `effort`, `maxTurns`, `disallowedTools`, and `skills: [jig:worker]`, which loads the shared ground rules of `skills/worker/SKILL.md`. Claude Code spawns it as `jig:<name>`; a host without plugin agents spawns a subagent told to read the agent file and the worker skill. Roles still in `skills/jig/references/roles/` move here one by one.
+A role a flow spawns again and again is an agent file `agents/<name>.md` in Claude Code format: `name`, a one-sentence `description`, `model` (an alias: `opus`, `sonnet`, `haiku`, `fable` or `inherit`), `effort`, `maxTurns`, `disallowedTools`, and `skills: [jig:worker]`, which loads the shared ground rules of `skills/worker/SKILL.md`. Claude Code spawns it as `jig:<name>`; a host without plugin agents spawns a subagent told to read the agent file and the worker skill. Every subagent jig spawns is such an agent.
 
 The last message of a jig agent is its report: the first line `STATUS: done|issues|blocked|question`, then `Done`, `Evidence`, `Not checked` and, for a question, `Questions`. The `SubagentStop` hook (matcher `^jig:`) sends a report that lacks the head or a section back once with `decision: block`, and journals a `report-block`; a report sent through the `SubagentHandback` tool is read from that call in the agent's transcript.
 

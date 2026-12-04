@@ -1,6 +1,6 @@
 ---
 name: worker
-description: "The ground rules of every jig agent: scope, when to ask, how to check, the report format. Loaded by the jig agents; not for the main session."
+description: "Ground rules and report format of every jig agent; loaded by the jig agents, not the main session."
 user-invocable: false
 ---
 

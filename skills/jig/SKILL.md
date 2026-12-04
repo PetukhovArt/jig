@@ -7,7 +7,7 @@ argument-hint: "<task, with how you will know it is done>"
 
 # jig
 
-`<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file. CLI: `node "<root>/bin/jig.mjs"`, written `jig` in flows. Atoms: `<root>/atoms/`, flows: `<root>/skills/jig/flows/`, roles: `<root>/skills/jig/references/roles/` (tier and effort in `references/roles.md`).
+`<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file. CLI: `node "<root>/bin/jig.mjs"`, written `jig` in flows. Atoms: `<root>/atoms/`, flows: `<root>/skills/jig/flows/`, agents: `<root>/agents/` (index in `references/roles.md`).
 
 ## Non-negotiables
 - **Evidence.** Label each claim measured, inferred (`file:line`) or guess (what would confirm it). Run what you can observe; never hand the human a check you could run.
@@ -21,8 +21,7 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 
 ## While working
 - A step that names an atom: read `<root>/atoms/<name>.md` first. Read also an atom whose trigger in the index below matches your next action.
-- When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.`. Its report starts with `STATUS:`; act on the status, check its Evidence, and treat Not checked as unproven.
-- When a step names a role, spawn a subagent whose prompt begins `Read <root>/skills/jig/references/roles/<name>.md and follow it.`, then your brief: goal, scope, file pointers, and the paths of the atoms it must read. Do not read the role file yourself. Its tier and effort are in `references/roles.md`; run `jig tiers` once per session for the models of each tier; no mapping for this agent: pick the model that fits the tier description in `references/tiers.md`. OpenCode's `task` tool takes no model: pass `subagent_type: jig-<tier>`. Review what it returns; do not pass its text through.
+- When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.`, on the tier of the file's model (`opus` deep, `sonnet` standard, `haiku` fast; `jig tiers` for the models; OpenCode's `task` tool takes `subagent_type: jig-<tier>`). Its report starts with `STATUS:`; act on the status, check its Evidence, and treat Not checked as unproven.
 - Code crossing a function boundary: `flows/module-design.md` first.
 - **App control**: a tool that starts the app, acts as the user on elements they see, replays a named use case from the project's behavior catalog and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
 - **A check never takes the user's focus** (keyboard, mouse, a window they watch): headless, or an unactivated window behind others. A check that must take it: hitl asks first; afk skips it, finishes the rest, runs `jig skip-verify --level <what ran> --why "the check would take the user's screen"` and ends the report with the checks left and whether to run them now.

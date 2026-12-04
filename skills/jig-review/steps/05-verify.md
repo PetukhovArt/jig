@@ -36,13 +36,13 @@ Per candidate record what a judge returns: verdict, severity, `severity_class`, 
 
 No `CONFIRMED` `Important` after your own gates: no subagent; the output says `judge: you only (no Important candidate)`.
 
-One or more: spawn **one** judge subagent for all of them, role `verifier`, fresh, in the foreground, on the model and grade `jig review-plan` printed (`candidates from <model A> → judge <model B>`; a tier with one model: the summary says `judge: same model as the finder`). Brief, in this order:
+One or more: spawn **one** judge subagent for all of them, agent `jig:judge`, fresh, in the foreground, on the model and grade `jig review-plan` printed (`candidates from <model A> → judge <model B>`; a tier with one model: the summary says `judge: same model as the finder`). Brief, in this order:
 
 1. the diff index `jig review-plan` printed under `diff files:` (the judge reads its candidates' files by their line ranges in the parts);
 2. the Important candidates with your evidence;
 3. the project's severity sections verbatim ([source](02-rules.md#severity-source)); no project section: the path `<skill>/gates/severity.md` instead;
 4. the angle ceilings from the config when set, facts and decisions ([prepare](01-prepare.md#facts-and-decisions)), on a re-review the **fix-hunk map** ([re-review](09-rereview.md));
-5. paths only: the gate files of these candidates' classes (`<skill>/gates/bugs.md` for bug angles, `<skill>/gates/shape.md` for the rest, `<skill>/gates/severity.md` always) and the role template `<root>/skills/jig/references/roles/verifier.md`. Never paste the gate text.
+5. paths only: the gate files of these candidates' classes (`<skill>/gates/bugs.md` for bug angles, `<skill>/gates/shape.md` for the rest, `<skill>/gates/severity.md` always). Never paste the gate text.
 
 Never `sleep` and never poll its output.
 

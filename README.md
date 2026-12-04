@@ -135,13 +135,13 @@ The model can start four of them on its own, because a flow or a schedule needs 
 | [`/jig-explain`](skills/jig-explain/SKILL.md) | you | Explain the current topic visually: pseudocode, call trees, file trees, diagrams. |
 | [`/jig-grill`](skills/jig-grill/SKILL.md) | you | Interview the user about a plan, a decision or an idea, walking its decision tree one question at a time until nothing is silently assumed. |
 | [`/jig-init`](skills/jig-init/SKILL.md) | you | Set jig up for this project, or settle it after the project changed: discover tools by the jig catalog, ask the user only what code cannot know, write an explicit .jig/config.jsonc, set up the tools the user chose with their own commands, propose the personal UI driver commands, then run jig doctor. |
-| [`/jig-review`](skills/jig-review/SKILL.md) | you or the model | Review a diff with finders, a separate judge and proven findings. Mode review: someone else's merge request, threads, --post, re-review. Mode pre-mr: your own diff before the merge request, a verdict in four buckets. |
-| [`/jig-review-cycle`](skills/jig-review-cycle/SKILL.md) | you or the model | Review every merge request awaiting your review in one pass: filter, review each in its own worktree with jig-review, post the threads, record the verdict through the team's process adapter. |
-| [`/jig-slots`](skills/jig-slots/SKILL.md) | you or the model | Give a task its own git worktree, and show finished branches in a slot: a worktree with a warm dev server on offset ports. |
+| [`/jig-review`](skills/jig-review/SKILL.md) | you or the model | Review a diff with finders and a separate judge. Mode review: someone else's merge request, threads, re-review. Mode pre-mr: your own diff before the merge request. |
+| [`/jig-review-cycle`](skills/jig-review-cycle/SKILL.md) | you or the model | Review every merge request awaiting your review in one pass, post the threads, record the verdict. |
+| [`/jig-slots`](skills/jig-slots/SKILL.md) | you or the model | Give a task its own git worktree, or show a finished branch in a slot with a warm dev server. |
 | [`/jig-task-status`](skills/jig-task-status/SKILL.md) | you | Keep a reviewable decision trail of a long or unattended run: one TSV row per decision, step or question, and an HTML page built from it on demand. |
-| [`/jig-video`](skills/jig-video/SKILL.md) | you or the model | Record a narrated demo video of a change's use cases by driving the running app. |
+| [`/jig-video`](skills/jig-video/SKILL.md) | you or the model | Record a narrated demo video of a change by driving the app. Only when the user asks for a video, demo or screencast. |
 | [`/jig-visual-mr`](skills/jig-visual-mr/SKILL.md) | you or the model | Write and publish the current branch's merge request description from the jig template (goal, reviewer notes, diagrams, evidence). |
-| [`/worker`](skills/worker/SKILL.md) | you or the model | The ground rules of every jig agent: scope, when to ask, how to check, the report format. Loaded by the jig agents; not for the main session. |
+| [`/worker`](skills/worker/SKILL.md) | you or the model | Ground rules and report format of every jig agent; loaded by the jig agents, not the main session. |
 
 </details>
 
@@ -216,26 +216,26 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- roles:start -->
 
-<details><summary><b>All 5 agents and 11 roles</b></summary>
+<details><summary><b>All 16 agents</b></summary>
 
-| agent or role | model or tier / effort | when |
+| agent | model / effort | when |
 | --- | --- | --- |
-| [jig:breaker](agents/breaker.md) | sonnet/high | jig break-it only: attacks one screen in the running app, returns reproduced bugs. |
-| [jig:fixer](agents/fixer.md) | sonnet/high | jig mr-watching only: triages the review threads of one merge request. |
-| [jig:journal-auditor](agents/journal-auditor.md) | sonnet/medium | jig afk-mode only: audits an unattended run against git and the diff. |
-| [jig:ui-reviewer](agents/ui-reviewer.md) | opus/high | jig ui flow only: reviews UI against its reference, read only. |
-| [jig:verifier](agents/verifier.md) | sonnet/high | jig mr step only: checks each acceptance item by running it, records the verdict. |
-| [composer](skills/jig/references/roles/composer.md) | standard/medium | Use in jig-review, one per architectural Important finding, to write its expanded thread text from the judge's evidence. Writes text only; the verdict is given. |
-| [deepener](skills/jig/references/roles/deepener.md) | deep/high | Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding. |
-| [finder](skills/jig/references/roles/finder.md) | deep/high | Use in jig-review, per partition as jig review-plan prints (behavior, and conventions when the project adds such angles), to hunt candidates for its angles in its part of a diff. |
-| [module-sketcher](skills/jig/references/roles/module-sketcher.md) | deep/high | Use in the coliseum fan-out (module-design), several in parallel, to sketch one candidate module interface in its own location. Commits to one shape; referee compares. |
-| [outcome-checker](skills/jig/references/roles/outcome-checker.md) | deep/medium | Use in jig-review on a re-review with no developer replies, to give every earlier open finding exactly one status against the current tree. Read only. |
-| [poster](skills/jig/references/roles/poster.md) | fast/low | Use in jig-review-cycle, on the orchestrator's command, to post one merge request's findings from its state file, resolve threads and post replies. Executes only; decides nothing. |
-| [referee](skills/jig/references/roles/referee.md) | deep/high | Use in the coliseum cross-judge (module-design) to score candidate designs against the rubric and red flags and name a base. Read only; verifier judges review findings. |
-| [review-cycle-pass](skills/jig/references/roles/review-cycle-pass.md) | standard/high | Use in jig-review-cycle, one per invocation, to run a whole pass away from the invoking session and return only its summary. Orchestrates; never reviews or posts by hand. |
-| [review-runner](skills/jig/references/roles/review-runner.md) | deep/medium | Use in jig-review-cycle, one per actionable merge request in its worktree, or from jig-review when the plan has finders, to run jig-review end to end and return its proof of run. Never posts. |
-| [test-reviewer](skills/jig/references/roles/test-reviewer.md) | standard/medium | Use in jig-review, one per partition whose diff adds or changes tests (kind tests), to find wrong and redundant tests for angle 16. Reports only; never deletes or edits a test. |
-| [verifier](skills/jig/references/roles/verifier.md) | deep/medium | Use in jig-review, one per cluster of candidates, to judge them on a different model than the finder: a verdict, severity and class per candidate, each on a quoted line. |
+| [jig:breaker](agents/breaker.md) | sonnet/high | jig break-it only: attacks a running screen. |
+| [jig:composer](agents/composer.md) | sonnet/medium | jig-review only: writes one expanded comment. |
+| [jig:deepener](agents/deepener.md) | opus/high | jig-review and deepening only: proposes a deepening. |
+| [jig:finder](agents/finder.md) | opus/high | jig-review only: finds candidates in one partition. |
+| [jig:fixer](agents/fixer.md) | sonnet/high | jig mr-watching only: triages review threads. |
+| [jig:journal-auditor](agents/journal-auditor.md) | sonnet/medium | jig afk-mode only: audits an unattended run. |
+| [jig:judge](agents/judge.md) | opus/medium | jig-review only: judges candidates. |
+| [jig:module-sketcher](agents/module-sketcher.md) | opus/high | jig module-design only: sketches one interface. |
+| [jig:outcome-checker](agents/outcome-checker.md) | opus/medium | jig-review only: rechecks earlier findings. |
+| [jig:poster](agents/poster.md) | haiku/low | jig-review-cycle only: posts as told. |
+| [jig:referee](agents/referee.md) | opus/high | jig coliseum only: cross-judges candidates. |
+| [jig:review-cycle-pass](agents/review-cycle-pass.md) | sonnet/high | jig-review-cycle only: runs one pass. |
+| [jig:review-runner](agents/review-runner.md) | opus/medium | jig-review only: runs one review end to end. |
+| [jig:test-reviewer](agents/test-reviewer.md) | sonnet/medium | jig-review only: finds wrong or redundant tests. |
+| [jig:ui-reviewer](agents/ui-reviewer.md) | opus/high | jig ui flow only: reviews UI against its reference. |
+| [jig:verifier](agents/verifier.md) | sonnet/high | jig mr step only: runs the acceptance checks, records a verdict. |
 
 </details>
 

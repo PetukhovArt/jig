@@ -7,7 +7,6 @@ const root = dirname(dirname(fileURLToPath(import.meta.url)))
 const bundlePath = join(root, 'bin', 'jig.mjs')
 const atomsDir = join(root, 'atoms')
 const skillDir = join(root, 'skills', 'jig')
-const rolesDir = join(skillDir, 'references', 'roles')
 const roleIndexPath = join(skillDir, 'references', 'roles.md')
 const agentsDir = join(root, 'agents')
 const flowsDir = join(skillDir, 'flows')
@@ -112,15 +111,8 @@ const atomIndexLines = () => {
 }
 
 const roleIndex = () => {
-  const lines = readEntries(rolesDir, 'roles').map(({ file, name, description, metadata }) => {
-    const { tier, effort } = metadata ?? {}
-    if (!tier || !effort) {
-      throw new Error(`roles/${file}: frontmatter lacks metadata.tier or metadata.effort`)
-    }
-    return `- \`${name}\` (\`skills/jig/references/roles/${file}\`, ${tier}/${effort}): ${description}`
-  })
   const agents = readEntries(agentsDir, 'agents').map(({ file, name, description, model, effort }) => `- agent \`jig:${name}\` (\`agents/${file}\`, ${model}/${effort}): ${description}`)
-  return ['# Role index', '', ...agents, ...lines].join('\n').trimEnd() + '\n'
+  return ['# Agent index', '', ...agents].join('\n').trimEnd() + '\n'
 }
 
 const replaceBlock = (text, startMarker, endMarker, lines, label = 'skills/jig/SKILL.md') => {
@@ -177,14 +169,11 @@ const readmeAtoms = () => {
 }
 
 const readmeRoles = () => {
-  const roles = readEntries(rolesDir, 'roles')
   const agents = readEntries(agentsDir, 'agents')
-  return details(`All ${agents.length} agents and ${roles.length} roles`, [
-    '| agent or role | model or tier / effort | when |',
+  return details(`All ${agents.length} agents`, [
+    '| agent | model / effort | when |',
     '| --- | --- | --- |',
     ...agents.map(({ file, name, description, model, effort }) => `| [jig:${name}](agents/${file}) | ${model}/${effort} | ${cell(description)} |`),
-    ...roles.map(({ file, name, description, metadata }) =>
-      `| [${name}](skills/jig/references/roles/${file}) | ${metadata?.tier}/${metadata?.effort} | ${cell(description)} |`),
   ])
 }
 

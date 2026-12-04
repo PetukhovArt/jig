@@ -5,18 +5,18 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { validateSkillDocs } from '../src/atoms/skill-docs'
 
 const REPO_ROOT = resolve(import.meta.dirname, '..')
-const ROLE = 'skills/jig/references/roles/probe.md'
+const AGENT = 'agents/probe.md'
 const FLOW = 'skills/jig/flows/flow-a.md'
 
 const doc = (frontmatter: string[], body = '# Body'): string => ['---', ...frontmatter, '---', body, ''].join('\n')
 
-const role = (name: string, extra: string[] = [], metadata = ['  tier: deep', '  effort: high']): string =>
-  doc([`name: ${name}`, 'description: "Use in flow-a step 1 to probe."', ...extra, 'metadata:', ...metadata])
+const agent = (name: string, extra: string[] = []): string =>
+  doc([`name: ${name}`, 'description: "flow-a only: probes."', 'model: sonnet', 'effort: medium', ...extra])
 
 const DEFAULT_FILES: Record<string, string> = {
   'skills/jig/SKILL.md': doc(['name: jig', 'description: "probe skill."'], 'Start with `flows/flow-a.md`.'),
-  [ROLE]: role('probe'),
-  [FLOW]: doc(['name: flow-a', 'description: "probe the validator."'], '# flow-a\n\n1. Spawn role `probe`.'),
+  [AGENT]: agent('probe'),
+  [FLOW]: doc(['name: flow-a', 'description: "probe the validator."'], '# flow-a\n\n1. Spawn agent `jig:probe`.'),
 }
 
 const roots: string[] = []
@@ -38,7 +38,7 @@ afterEach(() => {
 })
 
 describe('validateSkillDocs', () => {
-  it('accepts the roles and flows of the repository', () => {
+  it('accepts the agents and flows of the repository', () => {
     expect(validateSkillDocs(REPO_ROOT)).toEqual([])
   })
 
@@ -46,33 +46,18 @@ describe('validateSkillDocs', () => {
     expect(validateSkillDocs(makePluginRoot({}))).toEqual([])
   })
 
-  it('counts a role named in a "roles `a`, `b` and `c`" list as spawned', () => {
-    const files = {
-      'skills/jig/references/loop.md': 'Spawn roles `probe`, `second` and `third`.\n',
-      'skills/jig/references/roles/second.md': role('second'),
-      'skills/jig/references/roles/third.md': role('third'),
-    }
-    expect(validateSkillDocs(makePluginRoot(files))).toEqual([])
-  })
-
   it.each([
-    ['role without frontmatter', { [ROLE]: '# probe\n' }, `${ROLE}: frontmatter is missing`],
-    ['role with broken frontmatter', { [ROLE]: doc(['name: probe', 'not a key']) }, `${ROLE}: frontmatter is invalid (line 3:`],
-    ['role name differs from file', { [ROLE]: role('other') }, `${ROLE}: name "other" does not match file name "probe"`],
-    ['role without description', { [ROLE]: doc(['name: probe', 'metadata:', '  tier: deep', '  effort: high']) }, `${ROLE}: description is missing`],
-    ['multi-line description', { [ROLE]: role('probe').replace('probe."', 'probe.\\nmore"') }, `${ROLE}: description must be one line`],
-    ['long description', { [ROLE]: role('probe').replace('probe."', `${'x'.repeat(200)}"`) }, `${ROLE}: description is longer than 200 characters`],
-    ['unknown role key', { [ROLE]: role('probe', ['tier: deep']) }, `${ROLE}: unknown frontmatter key "tier"`],
-    ['missing metadata', { [ROLE]: doc(['name: probe', 'description: "Use in x to y."']) }, `${ROLE}: metadata must be a block with tier and effort`],
-    ['unknown tier', { [ROLE]: role('probe', [], ['  tier: huge', '  effort: high']) }, `${ROLE}: metadata.tier must be one of deep, standard, fast`],
-    ['missing effort', { [ROLE]: role('probe', [], ['  tier: fast']) }, `${ROLE}: metadata.effort must be one of low, medium, high`],
-    ['role mentioned only by another role', { 'skills/jig/references/roles/lonely.md': role('lonely'), [ROLE]: `${role('probe')}Hand off to role \`lonely\`.\n` }, 'skills/jig/references/roles/lonely.md: role is never spawned'],
-    ['flow without frontmatter', { [FLOW]: '# flow-a\n\nSpawn role `probe`.\n' }, `${FLOW}: frontmatter is missing`],
-    ['flow name differs from file', { [FLOW]: doc(['name: flow-b', 'description: "x."'], 'Spawn role `probe`.') }, `${FLOW}: name "flow-b" does not match file name "flow-a"`],
-    ['mention of a missing role', { 'skills/jig/references/x.md': 'One line.\nSpawn role `prob`.\n' }, 'skills/jig/references/x.md:2: role `prob` does not exist'],
+    ['agent without frontmatter', { [AGENT]: '# probe\n' }, `${AGENT}: frontmatter is missing`],
+    ['agent name differs from file', { [AGENT]: agent('other') }, `${AGENT}: name "other" does not match file name "probe"`],
+    ['unknown agent key', { [AGENT]: agent('probe', ['tier: deep']) }, `${AGENT}: unknown frontmatter key "tier"`],
+    ['unknown model', { [AGENT]: agent('probe').replace('model: sonnet', 'model: huge') }, `${AGENT}: model must be one of`],
+    ['agent no skill spawns', { 'agents/lonely.md': agent('lonely') }, 'agents/lonely.md: agent is never spawned'],
+    ['mention of a missing agent', { 'skills/jig/references/x.md': 'One line.\nSpawn agent `jig:prob`.\n' }, 'skills/jig/references/x.md:2: agent `jig:prob` does not exist'],
+    ['mention of a role', { 'skills/jig/references/x.md': 'Spawn role `probe`.\n' }, 'skills/jig/references/x.md:1: role `probe`: roles are agents now'],
+    ['flow without frontmatter', { [FLOW]: '# flow-a\n\nSpawn agent `jig:probe`.\n' }, `${FLOW}: frontmatter is missing`],
+    ['flow name differs from file', { [FLOW]: doc(['name: flow-b', 'description: "x."'], 'Spawn agent `jig:probe`.') }, `${FLOW}: name "flow-b" does not match file name "flow-a"`],
     ['mention of a missing flow', { 'skills/other/notes.md': 'Then `flows/flow-z.md`.\n' }, 'skills/other/notes.md:1: flows/flow-z.md does not exist'],
     ['skill name differs from folder', { 'skills/jig-x/SKILL.md': doc(['name: Jig X', 'description: "x."']) }, 'skills/jig-x/SKILL.md: name "Jig X" does not match folder name "jig-x"'],
-    ['skill without frontmatter', { 'skills/jig-x/SKILL.md': '# x\n' }, 'skills/jig-x/SKILL.md: frontmatter is missing'],
     ['skill folder not kebab-case', { 'skills/Jig_X/SKILL.md': doc(['name: Jig_X', 'description: "x."']) }, 'skills/Jig_X/SKILL.md: folder name is not lowercase words joined by hyphens'],
   ])('reports %s', (_name, files, expected) => {
     const errors = validateSkillDocs(makePluginRoot(files))

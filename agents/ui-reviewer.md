@@ -1,6 +1,6 @@
 ---
 name: ui-reviewer
-description: "jig ui flow only: reviews UI against its reference, read only."
+description: "jig ui flow only: reviews UI against its reference."
 model: opus
 effort: high
 maxTurns: 60

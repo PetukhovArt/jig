@@ -1,6 +1,6 @@
 ---
 name: fixer
-description: "jig mr-watching only: triages the review threads of one merge request."
+description: "jig mr-watching only: triages review threads."
 model: sonnet
 effort: high
 maxTurns: 80

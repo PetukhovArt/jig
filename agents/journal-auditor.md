@@ -1,6 +1,6 @@
 ---
 name: journal-auditor
-description: "jig afk-mode only: audits an unattended run against git and the diff."
+description: "jig afk-mode only: audits an unattended run."
 model: sonnet
 effort: medium
 maxTurns: 40

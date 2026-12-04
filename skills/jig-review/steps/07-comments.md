@@ -6,7 +6,7 @@ Mode `review` with state on only: texts exist to be posted as threads. Mode `pre
 
 Comes **after** the gate and the ranking. Only a finding that will really be printed gets `mrComment`. Nothing is written for a candidate verify refuted or a gate cut.
 
-You write short comments yourself from the judge's evidence, without a subagent and without rereading. An expanded one needs the code to name the owner: one subagent per such finding, role `composer`, in parallel (it writes text over finished evidence; the verdict is already given). Its brief: the finding, its evidence, the file, the review document block.
+You write short comments yourself from the judge's evidence, without a subagent and without rereading. An expanded one needs the code to name the owner: one subagent per such finding, agent `jig:composer`, in parallel (it writes text over finished evidence; the verdict is already given). Its brief: the finding, its evidence, the file, the review document block.
 
 - **Nit / Pre-existing** → short, always. Nothing promotes them.
 - **Important, an ordinary bug** (null, race, off-by-one, missing `await`) → short.

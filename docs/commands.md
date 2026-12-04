@@ -5,7 +5,7 @@ Run as `node "<plugin root>/bin/jig.mjs" <command>`.
 | Command | What it does |
 | --- | --- |
 | `check edit <file>` / `check stop` | findings for one file / the end-of-turn gate against HEAD; `check stop` exits 3 with an `incomplete:` line when a check did not finish |
-| `build [--atoms-only] [--check]` | validates atoms, role templates and flows; without `--atoms-only`, writes the tool plan to `.jig/cache/plan.json` |
+| `build [--atoms-only] [--check]` | validates atoms, agents and flows; without `--atoms-only`, writes the tool plan to `.jig/cache/plan.json` |
 | `atom <name>` | prints an atom |
 | `context [--paths] <path>...` | the `AGENTS.md`, `CLAUDE.md` and `CLAUDE.local.md` files from the repository root down to each path, with their `@path` imports, and the nearest glossary: what the hooks give an agent that touches the path ([hooks](hooks.md)); `--paths` prints the file paths only |
 | `hooks codex [--install \| --uninstall]` | prints jig's Codex CLI hook entries, or writes them into (removes them from) `$CODEX_HOME/hooks.json` ([agents](agents.md)) |

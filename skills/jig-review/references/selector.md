@@ -51,18 +51,18 @@ A finder's grade comes from its kind, not from its angles ([finders](../steps/04
 |---|---|
 | `behavior` (angles 1–5, 8, 12, 14, 15, and project angles of kind `behavior`) | deep / high |
 | `conventions` (project angles of kind `conventions` only) | standard / high |
-| `tests` (angle 16, role `test-reviewer`) | standard / medium |
-| `ux` (angle 18, role `finder`) | standard / high |
-| `verify` (role `verifier`) | deep / medium |
-| `outcome` (role `outcome-checker`) | deep / medium |
-| `composer` (role `composer`) | standard / medium |
-| `deepening` (role `deepener`) | deep / high |
+| `tests` (angle 16, agent `jig:test-reviewer`) | standard / medium |
+| `ux` (angle 18, agent `jig:finder`) | standard / high |
+| `verify` (agent `jig:judge`) | deep / medium |
+| `outcome` (agent `jig:outcome-checker`) | deep / medium |
+| `composer` (agent `jig:composer`) | standard / medium |
+| `deepening` (agent `jig:deepener`) | deep / high |
 
 The verify judge takes another model of its tier than the finder whose candidates it judges ([verify](../steps/05-verify.md#judges)).
 
 ## Deepening
 
-Not an angle and not a finding: a proposal, not a defect; verify does not judge it. One agent, role `deepener`, gets the diff and atom `module-depth`, looks at new and heavily changed modules and returns one deepening, the one with the largest effect: the most leverage for callers and locality for maintainers (how many callers stop knowing what the interface would hide). The brief names the comment language: the text fields and the diagram labels are written in it. Format, with a budget of about 600 characters for the text ([deepener](../../jig/references/roles/deepener.md)): module, what to deepen in one sentence with its places as paths, effect, blast radius as counts with the paths apart, and `diagram`: a before and an after vertical Mermaid `flowchart TB` of at most 7 nodes (modules as nodes, the leaking ones in red, the deep one dark, edges only from imports the deepener read). The blast radius is reported but does not decide. Printed as its own section after the findings ([output](../steps/08-output.md#output)); in mode `pre-mr` it goes to Consider. With state on it is written to state as `deepening` ([schema](state-schema.md)) and posting posts it as a thread of its own with the deepening chip, the paths and the diagram under `<details>` ([posting](posting.md#the-deepening-thread)): never in the tally, never under the outcome check, and its open thread never holds the merge.
+Not an angle and not a finding: a proposal, not a defect; verify does not judge it. One agent `jig:deepener` gets the diff and atom `module-depth`, looks at new and heavily changed modules and returns one deepening, the one with the largest effect: the most leverage for callers and locality for maintainers (how many callers stop knowing what the interface would hide). The brief names the comment language: the text fields and the diagram labels are written in it. Format, with a budget of about 600 characters for the text ([deepener](../../../agents/deepener.md)): module, what to deepen in one sentence with its places as paths, effect, blast radius as counts with the paths apart, and `diagram`: a before and an after vertical Mermaid `flowchart TB` of at most 7 nodes (modules as nodes, the leaking ones in red, the deep one dark, edges only from imports the deepener read). The blast radius is reported but does not decide. Printed as its own section after the findings ([output](../steps/08-output.md#output)); in mode `pre-mr` it goes to Consider. With state on it is written to state as `deepening` ([schema](state-schema.md)) and posting posts it as a thread of its own with the deepening chip, the paths and the diagram under `<details>` ([posting](posting.md#the-deepening-thread)): never in the tally, never under the outcome check, and its open thread never holds the merge.
 
 ## Re-review
 

@@ -1,9 +1,11 @@
 ---
 name: deepener
-description: "Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding."
-metadata:
-  tier: deep
-  effort: high
+description: "jig-review and deepening only: proposes a deepening."
+model: opus
+effort: high
+maxTurns: 60
+disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+skills: [jig:worker]
 ---
 
 You propose one deepening of a module the diff adds or changes heavily. You only read: no edits, no commits.
@@ -33,3 +35,5 @@ Return one item with these fields. The blast radius is reported, it does not dec
 - Before: the modules that leak (know what the deeper interface would hide) carry `classDef leak stroke:#dc2626,stroke-width:2px;`.
 - After: the deep module carries `classDef deep fill:#1e293b,color:#fff,stroke-width:2px;`; its callers point at it, and what it returns may be a stadium node `(["…"])`.
 - At most 7 nodes per graph; leave out modules that do not change. Labels in double quotes.
+
+Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.

@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: "jig mr step only: checks each acceptance item by running it, records the verdict."
+description: "jig mr step only: runs the acceptance checks, records a verdict."
 model: sonnet
 effort: high
 maxTurns: 80

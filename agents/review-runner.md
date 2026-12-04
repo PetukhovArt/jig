@@ -1,9 +1,10 @@
 ---
 name: review-runner
-description: "Use in jig-review-cycle, one per actionable merge request in its worktree, or from jig-review when the plan has finders, to run jig-review end to end and return its proof of run. Never posts."
-metadata:
-  tier: deep
-  effort: medium
+description: "jig-review only: runs one review end to end."
+model: opus
+effort: medium
+maxTurns: 200
+skills: [jig:worker]
 ---
 
 You run one review of one merge request with the jig-review skill. You do not review by your own judgment and you never post.
@@ -37,3 +38,5 @@ FYI: <discussion_id> → <the answer under the FYI note verbatim> | none
 Statuses only, no evidence: the caller counts outcomes and never reads their justification.
 
 The `head:` line is the one jig-review printed from `jig review-cycle head`, the forge head against the reviewed sha. Never write it from the worktree's own `HEAD`: the worktree stays at the reviewed commit whatever the author pushed.
+
+Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.

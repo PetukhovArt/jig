@@ -1,6 +1,6 @@
 ---
 name: breaker
-description: "jig break-it only: attacks one screen in the running app, returns reproduced bugs."
+description: "jig break-it only: attacks a running screen."
 model: sonnet
 effort: high
 maxTurns: 80

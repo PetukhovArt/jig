@@ -3365,16 +3365,12 @@ var validateDocRefs = (pluginRoot) => {
 // src/atoms/skill-docs.ts
 import { readdirSync as readdirSync7 } from "node:fs";
 import { basename as basename3, join as join14 } from "node:path";
-var ROLES_DIR = "skills/jig/references/roles";
 var FLOWS_DIR2 = "skills/jig/flows";
 var AGENTS_DIR = "agents";
 var AGENT_KEYS = /* @__PURE__ */ new Set(["name", "description", "model", "effort", "maxTurns", "tools", "disallowedTools", "skills"]);
 var AGENT_MODELS = ["opus", "sonnet", "haiku", "fable", "inherit"];
 var AGENT_EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 var AGENT_MENTION = /\bagents? `jig:([a-z0-9-]+)`/g;
-var ROLE_KEYS = /* @__PURE__ */ new Set(["name", "description", "metadata"]);
-var TIERS = ["deep", "standard", "fast"];
-var EFFORTS = ["low", "medium", "high"];
 var MAX_DESCRIPTION_LENGTH = 200;
 var SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 var MAX_SKILL_NAME_LENGTH = 64;
@@ -3409,24 +3405,10 @@ var checkName = (name, expected, source = "file name") => {
   if (name === expected) return [];
   return typeof name === "string" && name !== "" ? [`name "${name}" does not match ${source} "${expected}"`] : ["name is missing"];
 };
-var checkMetadata = (metadata) => {
-  if (metadata === void 0 || typeof metadata === "string" || Array.isArray(metadata)) {
-    return ["metadata must be a block with tier and effort"];
-  }
-  const choices = [
-    ["tier", TIERS],
-    ["effort", EFFORTS]
-  ];
-  return choices.filter(([key, allowed]) => !allowed.includes(metadata[key] ?? "")).map(([key, allowed]) => `metadata.${key} must be one of ${allowed.join(", ")}`);
-};
-var checkDoc = (pluginRoot, path2, isRole) => {
+var checkFlow = (pluginRoot, path2) => {
   const parsed = parseMarkdownFile(readText2(join14(pluginRoot, path2)));
   if (typeof parsed === "string") return [parsed];
-  const { data } = parsed;
-  const problems = [...checkName(data["name"], basename3(path2, ".md")), ...checkDescription(data["description"])];
-  if (!isRole) return problems;
-  const unknownKeys = Object.keys(data).filter((key) => !ROLE_KEYS.has(key));
-  return [...unknownKeys.map((key) => `unknown frontmatter key "${key}"`), ...problems, ...checkMetadata(data["metadata"])];
+  return [...checkName(parsed.data["name"], basename3(path2, ".md")), ...checkDescription(parsed.data["description"])];
 };
 var checkAgent = (pluginRoot, name) => {
   const parsed = parseMarkdownFile(readText2(join14(pluginRoot, AGENTS_DIR, `${name}.md`)));
@@ -3453,26 +3435,14 @@ var checkSkill = (pluginRoot, folder) => {
   return problems.map((problem) => `skills/${folder}/SKILL.md: ${problem}`);
 };
 var validateSkillDocs = (pluginRoot) => {
-  const roles = listMarkdown(join14(pluginRoot, ROLES_DIR)).map((name) => basename3(name, ".md"));
   const flows = new Set(listMarkdown(join14(pluginRoot, FLOWS_DIR2)).map((name) => basename3(name, ".md")));
   const mentions2 = listSkillMarkdown(pluginRoot).map((file) => findMentions(file, readText2(join14(pluginRoot, file)).replace(/\r\n/g, "\n")));
-  const roleMentions = mentions2.flatMap((found) => found.roles);
-  const referenced = new Set(roleMentions.filter((mention) => !mention.file.startsWith(`${ROLES_DIR}/`)).map((mention) => mention.name));
-  const roleErrors = roles.flatMap((name) => {
-    const path2 = `${ROLES_DIR}/${name}.md`;
-    const problems = checkDoc(pluginRoot, path2, true);
-    if (!referenced.has(name)) {
-      problems.push(`role is never spawned: name it as role \`${name}\` in a flow or reference outside ${ROLES_DIR}/, or delete it`);
-    }
-    return problems.map((problem) => `${path2}: ${problem}`);
-  });
   const flowErrors = [...flows].flatMap((name) => {
     const path2 = `${FLOWS_DIR2}/${name}.md`;
-    return checkDoc(pluginRoot, path2, false).map((problem) => `${path2}: ${problem}`);
+    return checkFlow(pluginRoot, path2).map((problem) => `${path2}: ${problem}`);
   });
-  const roleNames = new Set(roles);
   const mentionErrors = [
-    ...roleMentions.filter((mention) => !roleNames.has(mention.name)).map((mention) => `${mention.file}:${mention.line}: role \`${mention.name}\` does not exist in ${ROLES_DIR}/`),
+    ...mentions2.flatMap((found) => found.roles).map((mention) => `${mention.file}:${mention.line}: role \`${mention.name}\`: roles are agents now, name it agent \`jig:${mention.name}\` with a file in ${AGENTS_DIR}/`),
     ...mentions2.flatMap((found) => found.flows).filter((mention) => !flows.has(mention.name)).map((mention) => `${mention.file}:${mention.line}: flows/${mention.name}.md does not exist in ${FLOWS_DIR2}/`)
   ];
   const agents = listMarkdown(join14(pluginRoot, AGENTS_DIR)).map((name) => basename3(name, ".md"));
@@ -3488,7 +3458,7 @@ var validateSkillDocs = (pluginRoot) => {
     ...agentMentions.filter((mention) => !agentNames.has(mention.name)).map((mention) => `${mention.file}:${mention.line}: agent \`jig:${mention.name}\` does not exist in ${AGENTS_DIR}/`)
   ];
   const skillErrors = listSkillFolders(pluginRoot).flatMap((folder) => checkSkill(pluginRoot, folder));
-  return [...skillErrors, ...roleErrors, ...agentErrors, ...flowErrors, ...mentionErrors];
+  return [...skillErrors, ...agentErrors, ...flowErrors, ...mentionErrors];
 };
 
 // src/atoms/atoms.ts
@@ -3835,7 +3805,7 @@ import { existsSync as existsSync7, readFileSync as readFileSync18 } from "node:
 import { homedir as homedir2 } from "node:os";
 import { join as join18 } from "node:path";
 import { parseArgs } from "node:util";
-var TIERS2 = ["deep", "standard", "fast"];
+var TIERS = ["deep", "standard", "fast"];
 var UNKNOWN_AGENT = "unknown";
 var USER_CONFIG_ENV = "JIG_USER_CONFIG";
 var AGENT_OVERRIDE_ENV = "JIG_AGENT";
@@ -3866,10 +3836,10 @@ var readModels = (validator, value, path2) => {
   return validator.errors.length === before ? models : void 0;
 };
 var readTierMap = (validator, value, path2) => {
-  const object = validator.object(value, path2, TIERS2);
+  const object = validator.object(value, path2, TIERS);
   if (object === void 0) return void 0;
   const map = {};
-  for (const tier of TIERS2) {
+  for (const tier of TIERS) {
     if (!Object.hasOwn(object, tier)) continue;
     const models = readModels(validator, object[tier], childPath(path2, tier));
     if (models !== void 0) {
@@ -3953,7 +3923,7 @@ var resolveTiers = (agent, userConfig) => {
   return Object.keys(merged2).length > 0 ? merged2 : void 0;
 };
 var isUserMapped = (agent, userConfig) => Object.hasOwn(userConfig.tiers, agent);
-var tierEntries = (tiers) => TIERS2.flatMap((tier) => {
+var tierEntries = (tiers) => TIERS.flatMap((tier) => {
   const models = tiers[tier];
   return models === void 0 ? [] : [[tier, models]];
 });
@@ -7318,7 +7288,7 @@ var readReviewedState = (path2) => {
 };
 
 // src/review/layout.ts
-var EFFORTS2 = ["low", "medium", "high"];
+var EFFORTS = ["low", "medium", "high"];
 var CEILINGS = ["Important", "Nit"];
 var LINES_PER_FINDER = 150;
 var MAX_FINDERS = 5;
@@ -7522,7 +7492,7 @@ var judgeModels = (finderModels, verifyModels) => [...new Set(finderModels)].fla
   if (other !== void 0) return [{ finderModel, judgeModel: other, same: false }];
   return first === void 0 ? [] : [{ finderModel, judgeModel: first, same: true }];
 });
-var isTier = (value) => TIERS2.includes(value);
+var isTier = (value) => TIERS.includes(value);
 var angleNumber = (key) => {
   const value = Number(key);
   return Number.isInteger(value) && isAngle(value) ? value : void 0;
@@ -7646,7 +7616,7 @@ var readGrades = (validator, value) => {
     const grade = validator.object(entry, path2, ["tier", "effort"]);
     if (grade === void 0) continue;
     const tier = validator.string(grade["tier"], childPath(path2, "tier"));
-    const effort = validator.oneOf(grade["effort"], childPath(path2, "effort"), EFFORTS2);
+    const effort = validator.oneOf(grade["effort"], childPath(path2, "effort"), EFFORTS);
     if (tier !== void 0 && !isTier(tier)) validator.report(childPath(path2, "tier"), "expected one of deep, standard, fast");
     if (tier !== void 0 && isTier(tier) && effort !== void 0) grades[key] = { tier, effort };
   }

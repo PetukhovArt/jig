@@ -1,6 +1,6 @@
 ---
 name: jig-slots
-description: "Give a task its own git worktree, and show finished branches in a slot: a worktree with a warm dev server on offset ports. Use when work must run in parallel with other agents or app instances, or a flow asks for a worktree or a slot."
+description: "Give a task its own git worktree, or show a finished branch in a slot with a warm dev server. Use for parallel work, or when a flow asks for a worktree or a slot."
 ---
 
 # jig slots

@@ -1,9 +1,10 @@
 ---
 name: review-cycle-pass
-description: "Use in jig-review-cycle, one per invocation, to run a whole pass away from the invoking session and return only its summary. Orchestrates; never reviews or posts by hand."
-metadata:
-  tier: standard
-  effort: high
+description: "jig-review-cycle only: runs one pass."
+model: sonnet
+effort: high
+maxTurns: 300
+skills: [jig:worker]
 ---
 
 You run one pass of jig-review-cycle for a session that only relays your return.
@@ -15,3 +16,5 @@ Input: the path of the skill file, the directory the skill was invoked from, and
 3. Your reports from runners and posters stay with you: never forward one.
 
 Return only the pass summary of the skill's section 4, in its comment language, then the questions the pass leaves to a human (a dispute, a hand edit that would change a verdict, a tool fault worth an issue), one line each. Nothing else: no per-merge-request progress, no reports, no plan.
+
+Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
