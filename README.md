@@ -140,7 +140,7 @@ The model can start four of them on its own, because a flow or a schedule needs 
 | [`/jig-slots`](skills/jig-slots/SKILL.md) | you or the model | Give a task its own git worktree, and show finished branches in a slot: a worktree with a warm dev server on offset ports. |
 | [`/jig-task-status`](skills/jig-task-status/SKILL.md) | you | Keep a reviewable decision trail of a long or unattended run: one TSV row per decision, step or question, and an HTML page built from it on demand. |
 | [`/jig-video`](skills/jig-video/SKILL.md) | you or the model | Record a narrated demo video of a change's use cases by driving the running app. |
-| [`/jig-visual-mr`](skills/jig-visual-mr/SKILL.md) | you or the model | Write or rewrite the description of the current branch's merge request from the jig template: the goal, the reviewer notes, how it works in diagrams, the evidence, then publish it with glab or gh. |
+| [`/jig-visual-mr`](skills/jig-visual-mr/SKILL.md) | you or the model | Write and publish the current branch's merge request description from the jig template (goal, reviewer notes, diagrams, evidence). |
 | [`/worker`](skills/worker/SKILL.md) | you or the model | The ground rules of every jig agent: scope, when to ask, how to check, the report format. Loaded by the jig agents; not for the main session. |
 
 </details>
@@ -216,12 +216,13 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- roles:start -->
 
-<details><summary><b>All 2 agents and 14 roles</b></summary>
+<details><summary><b>All 3 agents and 14 roles</b></summary>
 
 | agent or role | model or tier / effort | when |
 | --- | --- | --- |
-| [jig:breaker](agents/breaker.md) | sonnet/high | Use in break-it, one per screen or claim, to attack it in the running app and return only the bugs that reproduced twice. Attacks and triages; never fixes, posts or judges visual design. |
+| [jig:breaker](agents/breaker.md) | sonnet/high | Use in break-it, one per screen or claim: attack it in the running app and return only bugs reproduced twice. Never fixes or posts. |
 | [jig:fixer](agents/fixer.md) | sonnet/high | Use in mr-watching, one per merge request in its worktree, to triage each reviewer thread into fix, decline, defer or ask. Handles review threads only, not a general code fixer. |
+| [jig:verifier](agents/verifier.md) | sonnet/high | Use before every merge request: check each acceptance item by running it and record the verdict jig pre-mr requires. Never edits code. |
 | [composer](skills/jig/references/roles/composer.md) | standard/medium | Use in jig-review, one per architectural Important finding, to write its expanded thread text from the judge's evidence. Writes text only; the verdict is given. |
 | [deepener](skills/jig/references/roles/deepener.md) | deep/high | Use in jig-review to propose the one module deepening with the most effect on the diff's new modules, or in the deepening flow (mode scan) to list the candidates of a scope. A proposal, not a finding. |
 | [explorer](skills/jig/references/roles/explorer.md) | standard/medium | Use in investigation (How step) to map the code behind a question with file:line. Read only, gathers without concluding. |

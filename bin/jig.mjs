@@ -8039,7 +8039,9 @@ var CLI_SESSION = "cli";
 var MAX_BUFFER2 = 64 * 1024 * 1024;
 var isBreakIt = (entry) => entry.kind === "break-it" || entry.kind === "bug-bash";
 var WAIVED_BY_SKIP = /* @__PURE__ */ new Set(["ui-matrix"]);
-var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [-- <pathspec>...] | jig pre-mr break-it "<result>"';
+var VERDICTS = ["PASS", "PASS+NOTES", "FAIL"];
+var VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join("|")} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`;
+var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"';
 var SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join("|")} --why "<reason>"`;
 var UsageError = class extends Error {
 };
@@ -8097,7 +8099,7 @@ var recordsOf = (root) => {
     const key = resolve16(path2).replace(/\\/g, "/").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    records.push(...readJournal(path2).filter((entry) => entry.kind === "proof" || isBreakIt(entry) || entry.kind === "skip-verify"));
+    records.push(...readJournal(path2).filter((entry) => entry.kind === "proof" || isBreakIt(entry) || entry.kind === "skip-verify" || entry.kind === "verdict"));
   }
   return records.sort((left, right) => right.ts.localeCompare(left.ts));
 };
@@ -8112,26 +8114,57 @@ var branchCommits = (root, mergeBase, head) => {
   return commits;
 };
 var ruleOf = (entry) => entry.rule ?? "";
-var evaluate = ({ root, mergeBase, head, tree, files, records, config }) => {
-  if (config.ui === void 0) return { type: "no-ui-section" };
+var branchView = ({ root, mergeBase, head, tree, files }) => {
   const commits = branchCommits(root, mergeBase, head);
   commits.add(mergeBase);
-  const onBranch = (entry) => entry.head !== void 0 && commits.has(entry.head);
-  const proofsOf = (rule) => records.filter((entry) => entry.kind === "proof" && ruleOf(entry) === rule);
-  const scopeRecord = proofsOf("ui-scope").find((entry) => onBranch(entry) && scopeOf(entry) !== void 0);
-  if (scopeRecord === void 0) return { type: "missing", gaps: [{ rule: "ui-scope", hint: SCOPE_HINT }], skippable: false };
-  const scope2 = scopeOf(scopeRecord);
-  if (scope2?.value === "none") return { type: "no-ui", reason: scope2.reason };
   const diffs = /* @__PURE__ */ new Map();
   const editedSince = (entry) => {
     const from = entry.tree ?? "";
     if (!diffs.has(from)) diffs.set(from, from === "" ? void 0 : changedPaths2(root, from, tree));
     return diffs.get(from);
   };
-  const isFresh = (entry) => {
-    const edited = editedSince(entry);
-    return edited !== void 0 && files.every((path2) => !edited.has(path2));
+  return {
+    onBranch: (entry) => entry.head !== void 0 && commits.has(entry.head),
+    editedSince,
+    isFresh: (entry) => {
+      const edited = editedSince(entry);
+      return edited !== void 0 && files.every((path2) => !edited.has(path2));
+    }
   };
+};
+var evaluateVerdict = (evaluation) => {
+  const { onBranch, isFresh } = branchView(evaluation);
+  const verdicts = evaluation.records.filter((entry) => entry.kind === "verdict");
+  const verdict2 = verdicts.find(isFresh);
+  if (verdict2 === void 0) return verdicts[0] === void 0 ? { type: "missing" } : { type: "missing", latest: verdicts[0] };
+  if (verdict2.rule === "FAIL") return { type: "failed", verdict: verdict2 };
+  const skips = evaluation.records.filter((entry) => entry.kind === "skip-verify" && onBranch(entry));
+  return { type: "given", verdict: verdict2, status: verdict2.rule === "PASS" && skips.length === 0 ? "PASS" : "PASS+NOTES", skips };
+};
+var VERDICT_HINT = "spawn agent `jig:verifier` with the acceptance list or scenario ids; it checks each by running it and records `jig pre-mr verdict`";
+var formatAgentVerdict = (verdict2) => {
+  switch (verdict2.type) {
+    case "missing":
+      return [
+        verdict2.latest === void 0 ? `- verdict: not recorded. Run: ${VERDICT_HINT}` : `- verdict: the last one at ${verdict2.latest.ts} predates edits. Run: ${VERDICT_HINT}`
+      ];
+    case "failed":
+      return [`- verdict: FAIL at ${verdict2.verdict.ts} (${verdict2.verdict.message ?? ""}). Fix what failed, then verify again.`];
+    case "given":
+      return [
+        `Verdict: ${verdict2.status} (${verdict2.verdict.message ?? ""})`,
+        ...verdict2.skips.map((skip) => `Not proven: checks waived at level ${skip.rule ?? "none"} (${skip.message ?? "no reason given"})`)
+      ];
+  }
+};
+var evaluate = ({ root, mergeBase, head, tree, files, records, config }) => {
+  if (config.ui === void 0) return { type: "no-ui-section" };
+  const { onBranch, editedSince, isFresh } = branchView({ root, mergeBase, head, tree, files });
+  const proofsOf = (rule) => records.filter((entry) => entry.kind === "proof" && ruleOf(entry) === rule);
+  const scopeRecord = proofsOf("ui-scope").find((entry) => onBranch(entry) && scopeOf(entry) !== void 0);
+  if (scopeRecord === void 0) return { type: "missing", gaps: [{ rule: "ui-scope", hint: SCOPE_HINT }], skippable: false };
+  const scope2 = scopeOf(scopeRecord);
+  if (scope2?.value === "none") return { type: "no-ui", reason: scope2.reason };
   const gaps = [];
   const proofs = [scopeRecord];
   for (const { rule, hint, declaration } of uiRequirements(root, config)) {
@@ -8163,11 +8196,11 @@ var breakItLine = (verdict2) => verdict2.breakIt === void 0 ? `Break-it: recomme
 var formatVerdict = (verdict2, baseLine) => {
   switch (verdict2.type) {
     case "no-ui-section":
-      return [baseLine, "UI: no ui section in .jig/config.jsonc, not checked", "Break-it: UI not touched", "Verification level: full"];
+      return [baseLine, "UI: no ui section in .jig/config.jsonc, not checked", "Break-it: UI not touched"];
     case "no-ui":
-      return [baseLine, `UI scope: none (${verdict2.reason})`, "Break-it: UI not touched", "Verification level: full"];
+      return [baseLine, `UI scope: none (${verdict2.reason})`, "Break-it: UI not touched"];
     case "proven":
-      return [baseLine, ...[...new Set(verdict2.proofs)].map((proof) => `proof: \`${proof.message ?? ""}\` at ${proof.ts}`), breakItLine(verdict2), "Verification level: full"];
+      return [baseLine, ...[...new Set(verdict2.proofs)].map((proof) => `proof: \`${proof.message ?? ""}\` at ${proof.ts}`), breakItLine(verdict2)];
     case "skipped":
       return [baseLine, `not proven: ${verdict2.gaps.map((gap) => gap.rule).join(", ")}`, breakItLine(verdict2), levelLine(verdict2.skip)];
     case "missing":
@@ -8190,10 +8223,13 @@ var check = (args, ctx) => {
   const files = [.../* @__PURE__ */ new Set([...base.stats.map((stat) => stat.path), ...untrackedPaths(root, paths)])];
   requireScopedChanges(paths, files.length, base.ref);
   const { head, tree } = snapshot2(root);
-  const verdict2 = evaluate({ root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) });
+  const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) };
+  const verdict2 = evaluate(evaluation);
+  const agentVerdict = evaluateVerdict(evaluation);
   const baseLine = `base: ${base.ref} (merge base ${base.mergeBase.slice(0, 8)}, from ${base.source})`;
-  const lines2 = formatVerdict(verdict2, baseLine);
-  if (verdict2.type === "missing") {
+  const verdictLines = formatAgentVerdict(agentVerdict);
+  const lines2 = [...formatVerdict(verdict2, baseLine), ...agentVerdict.type === "given" ? verdictLines : ["pre-mr: the branch lacks an independent verdict:", ...verdictLines]];
+  if (verdict2.type === "missing" || agentVerdict.type !== "given") {
     ctx.io.err(`${lines2.join("\n")}
 `);
     return EXIT_MISSING;
@@ -8224,6 +8260,19 @@ var breakIt = (args, ctx) => {
 `);
   return 0;
 };
+var isVerdict = (value) => VERDICTS.some((status) => status === value);
+var recordVerdict = (args, ctx) => {
+  const [status, ...rest] = args;
+  if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE);
+  const evidence = textArgument(rest, VERDICT_USAGE);
+  const root = requireRoot(ctx.cwd);
+  ensureJigDir(root);
+  const entry = record(root, { kind: "verdict", rule: status, message: evidence, ...snapshot2(root) });
+  mirror(root, `verdict:${status}`, { evidence });
+  ctx.io.out(`jig: recorded verdict ${status} at ${entry.ts}; an edit to the branch's files makes it stale
+`);
+  return 0;
+};
 var withUsage = (run3, io) => {
   try {
     return run3();
@@ -8237,6 +8286,7 @@ var withUsage = (run3, io) => {
 var preMr = (args, ctx) => withUsage(() => {
   const [sub, ...rest] = args;
   if (sub === "break-it") return breakIt(rest, ctx);
+  if (sub === "verdict") return recordVerdict(rest, ctx);
   return check(args, ctx);
 }, ctx.io);
 var skipVerify = (args, ctx) => withUsage(() => {

@@ -1,6 +1,6 @@
 ---
 name: jig-visual-mr
-description: "Write or rewrite the description of the current branch's merge request from the jig template: the goal, the reviewer notes, how it works in diagrams, the evidence, then publish it with glab or gh. Use when asked to describe or format a merge request, and from the mr step of every code-changing flow. Not for draft merge requests."
+description: "Write and publish the current branch's merge request description from the jig template (goal, reviewer notes, diagrams, evidence). Use when asked to describe a merge request, and from the mr step. Not for drafts."
 argument-hint: "[<merge request url or number>]"
 ---
 

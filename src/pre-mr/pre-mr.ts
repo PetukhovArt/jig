@@ -49,7 +49,9 @@ const isBreakIt = (entry: JournalRecord): boolean => entry.kind === 'break-it' |
 
 const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix'])
 
-const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [-- <pathspec>...] | jig pre-mr break-it "<result>"'
+export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
+const VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
+const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"'
 const SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join('|')} --why "<reason>"`
 
 class UsageError extends Error {}
@@ -125,7 +127,7 @@ const recordsOf = (root: string): JournalRecord[] => {
     const key = resolve(path).replace(/\\/g, '/').toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
-    records.push(...readJournal(path).filter((entry) => entry.kind === 'proof' || isBreakIt(entry) || entry.kind === 'skip-verify'))
+    records.push(...readJournal(path).filter((entry) => entry.kind === 'proof' || isBreakIt(entry) || entry.kind === 'skip-verify' || entry.kind === 'verdict'))
   }
   return records.sort((left, right) => right.ts.localeCompare(left.ts))
 }
@@ -154,26 +156,68 @@ export interface Evaluation {
 
 const ruleOf = (entry: JournalRecord): string => entry.rule ?? ''
 
-export const evaluate = ({ root, mergeBase, head, tree, files, records, config }: Evaluation): Verdict => {
-  if (config.ui === undefined) return { type: 'no-ui-section' }
+const branchView = ({ root, mergeBase, head, tree, files }: Omit<Evaluation, 'records' | 'config'>) => {
   const commits = branchCommits(root, mergeBase, head)
   commits.add(mergeBase)
-  const onBranch = (entry: JournalRecord): boolean => entry.head !== undefined && commits.has(entry.head)
-  const proofsOf = (rule: string): JournalRecord[] => records.filter((entry) => entry.kind === 'proof' && ruleOf(entry) === rule)
-  const scopeRecord = proofsOf('ui-scope').find((entry) => onBranch(entry) && scopeOf(entry) !== undefined)
-  if (scopeRecord === undefined) return { type: 'missing', gaps: [{ rule: 'ui-scope', hint: SCOPE_HINT }], skippable: false }
-  const scope = scopeOf(scopeRecord)
-  if (scope?.value === 'none') return { type: 'no-ui', reason: scope.reason }
   const diffs = new Map<string, Set<string> | undefined>()
   const editedSince = (entry: JournalRecord): Set<string> | undefined => {
     const from = entry.tree ?? ''
     if (!diffs.has(from)) diffs.set(from, from === '' ? undefined : changedPaths(root, from, tree))
     return diffs.get(from)
   }
-  const isFresh = (entry: JournalRecord): boolean => {
-    const edited = editedSince(entry)
-    return edited !== undefined && files.every((path) => !edited.has(path))
+  return {
+    onBranch: (entry: JournalRecord): boolean => entry.head !== undefined && commits.has(entry.head),
+    editedSince,
+    isFresh: (entry: JournalRecord): boolean => {
+      const edited = editedSince(entry)
+      return edited !== undefined && files.every((path) => !edited.has(path))
+    },
   }
+}
+
+export type AgentVerdict =
+  | { type: 'missing'; latest?: JournalRecord }
+  | { type: 'failed'; verdict: JournalRecord }
+  | { type: 'given'; verdict: JournalRecord; status: (typeof VERDICTS)[number]; skips: JournalRecord[] }
+
+export const evaluateVerdict = (evaluation: Evaluation): AgentVerdict => {
+  const { onBranch, isFresh } = branchView(evaluation)
+  const verdicts = evaluation.records.filter((entry) => entry.kind === 'verdict')
+  const verdict = verdicts.find(isFresh)
+  if (verdict === undefined) return verdicts[0] === undefined ? { type: 'missing' } : { type: 'missing', latest: verdicts[0] }
+  if (verdict.rule === 'FAIL') return { type: 'failed', verdict }
+  const skips = evaluation.records.filter((entry) => entry.kind === 'skip-verify' && onBranch(entry))
+  return { type: 'given', verdict, status: verdict.rule === 'PASS' && skips.length === 0 ? 'PASS' : 'PASS+NOTES', skips }
+}
+
+const VERDICT_HINT = 'spawn agent `jig:verifier` with the acceptance list or scenario ids; it checks each by running it and records `jig pre-mr verdict`'
+
+export const formatAgentVerdict = (verdict: AgentVerdict): string[] => {
+  switch (verdict.type) {
+    case 'missing':
+      return [
+        verdict.latest === undefined
+          ? `- verdict: not recorded. Run: ${VERDICT_HINT}`
+          : `- verdict: the last one at ${verdict.latest.ts} predates edits. Run: ${VERDICT_HINT}`,
+      ]
+    case 'failed':
+      return [`- verdict: FAIL at ${verdict.verdict.ts} (${verdict.verdict.message ?? ''}). Fix what failed, then verify again.`]
+    case 'given':
+      return [
+        `Verdict: ${verdict.status} (${verdict.verdict.message ?? ''})`,
+        ...verdict.skips.map((skip) => `Not proven: checks waived at level ${skip.rule ?? 'none'} (${skip.message ?? 'no reason given'})`),
+      ]
+  }
+}
+
+export const evaluate = ({ root, mergeBase, head, tree, files, records, config }: Evaluation): Verdict => {
+  if (config.ui === undefined) return { type: 'no-ui-section' }
+  const { onBranch, editedSince, isFresh } = branchView({ root, mergeBase, head, tree, files })
+  const proofsOf = (rule: string): JournalRecord[] => records.filter((entry) => entry.kind === 'proof' && ruleOf(entry) === rule)
+  const scopeRecord = proofsOf('ui-scope').find((entry) => onBranch(entry) && scopeOf(entry) !== undefined)
+  if (scopeRecord === undefined) return { type: 'missing', gaps: [{ rule: 'ui-scope', hint: SCOPE_HINT }], skippable: false }
+  const scope = scopeOf(scopeRecord)
+  if (scope?.value === 'none') return { type: 'no-ui', reason: scope.reason }
   const gaps: Gap[] = []
   const proofs: JournalRecord[] = [scopeRecord]
   for (const { rule, hint, declaration } of uiRequirements(root, config)) {
@@ -212,11 +256,11 @@ const breakItLine = (verdict: { breakIt?: JournalRecord; breakItMinutes: number 
 export const formatVerdict = (verdict: Verdict, baseLine: string): string[] => {
   switch (verdict.type) {
     case 'no-ui-section':
-      return [baseLine, 'UI: no ui section in .jig/config.jsonc, not checked', 'Break-it: UI not touched', 'Verification level: full']
+      return [baseLine, 'UI: no ui section in .jig/config.jsonc, not checked', 'Break-it: UI not touched']
     case 'no-ui':
-      return [baseLine, `UI scope: none (${verdict.reason})`, 'Break-it: UI not touched', 'Verification level: full']
+      return [baseLine, `UI scope: none (${verdict.reason})`, 'Break-it: UI not touched']
     case 'proven':
-      return [baseLine, ...[...new Set(verdict.proofs)].map((proof) => `proof: \`${proof.message ?? ''}\` at ${proof.ts}`), breakItLine(verdict), 'Verification level: full']
+      return [baseLine, ...[...new Set(verdict.proofs)].map((proof) => `proof: \`${proof.message ?? ''}\` at ${proof.ts}`), breakItLine(verdict)]
     case 'skipped':
       return [baseLine, `not proven: ${verdict.gaps.map((gap) => gap.rule).join(', ')}`, breakItLine(verdict), levelLine(verdict.skip)]
     case 'missing':
@@ -242,10 +286,13 @@ const check = (args: string[], ctx: PreMrContext): number => {
   const files = [...new Set([...base.stats.map((stat) => stat.path), ...untrackedPaths(root, paths)])]
   requireScopedChanges(paths, files.length, base.ref)
   const { head, tree } = snapshot(root)
-  const verdict = evaluate({ root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) })
+  const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) }
+  const verdict = evaluate(evaluation)
+  const agentVerdict = evaluateVerdict(evaluation)
   const baseLine = `base: ${base.ref} (merge base ${base.mergeBase.slice(0, 8)}, from ${base.source})`
-  const lines = formatVerdict(verdict, baseLine)
-  if (verdict.type === 'missing') {
+  const verdictLines = formatAgentVerdict(agentVerdict)
+  const lines = [...formatVerdict(verdict, baseLine), ...(agentVerdict.type === 'given' ? verdictLines : ['pre-mr: the branch lacks an independent verdict:', ...verdictLines])]
+  if (verdict.type === 'missing' || agentVerdict.type !== 'given') {
     ctx.io.err(`${lines.join('\n')}\n`)
     return EXIT_MISSING
   }
@@ -277,6 +324,20 @@ const breakIt = (args: string[], ctx: PreMrContext): number => {
   return 0
 }
 
+const isVerdict = (value: string | undefined): value is (typeof VERDICTS)[number] => VERDICTS.some((status) => status === value)
+
+const recordVerdict = (args: string[], ctx: PreMrContext): number => {
+  const [status, ...rest] = args
+  if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE)
+  const evidence = textArgument(rest, VERDICT_USAGE)
+  const root = requireRoot(ctx.cwd)
+  ensureJigDir(root)
+  const entry = record(root, { kind: 'verdict', rule: status, message: evidence, ...snapshot(root) })
+  mirror(root, `verdict:${status}`, { evidence })
+  ctx.io.out(`jig: recorded verdict ${status} at ${entry.ts}; an edit to the branch's files makes it stale\n`)
+  return 0
+}
+
 const withUsage = (run: () => number, io: Io): number => {
   try {
     return run()
@@ -291,6 +352,7 @@ export const preMr = (args: string[], ctx: PreMrContext): number =>
   withUsage(() => {
     const [sub, ...rest] = args
     if (sub === 'break-it') return breakIt(rest, ctx)
+    if (sub === 'verdict') return recordVerdict(rest, ctx)
     return check(args, ctx)
   }, ctx.io)
 

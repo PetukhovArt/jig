@@ -49,16 +49,33 @@ afterEach(() => {
 })
 
 describe('jig pre-mr', () => {
-  it('asks for no UI receipt when the config has no ui section', () => {
+  it('asks for no UI receipt without a ui section, but for a verdict on the current files', () => {
     write(root, 'src/App.vue', '<template><span /></template>\n')
 
+    expect(run(['main'])).toBe(1)
+    expect(stderr()).toContain('UI: no ui section in .jig/config.jsonc, not checked')
+    expect(stderr()).toContain('- verdict: not recorded. Run: spawn agent `jig:verifier`')
+    expect(stderr()).not.toContain('Verification level: full')
+
+    expect(run(['verdict', 'FAIL', 'AC1: span missing'])).toBe(0)
+    err = []
+    expect(run(['main'])).toBe(1)
+    expect(stderr()).toContain('- verdict: FAIL at ')
+
+    expect(run(['verdict', 'PASS', 'AC1: span renders, unit test green'])).toBe(0)
+    out = []
     expect(run(['main'])).toBe(0)
-    expect(stdout()).toContain('UI: no ui section in .jig/config.jsonc, not checked')
-    expect(stdout()).toContain('Verification level: full')
+    expect(stdout()).toContain('Verdict: PASS (AC1: span renders, unit test green)')
+
+    write(root, 'src/App.vue', '<template><b /></template>\n')
+    err = []
+    expect(run(['main'])).toBe(1)
+    expect(stderr()).toMatch(/- verdict: the last one at \S+ predates edits/)
   })
 
   it('reads paths after -- from the current directory and refuses a scope with no changes', () => {
     write(root, 'src/a.ts', 'export const a = 2\n')
+    expect(run(['verdict', 'PASS', 'a is 2'])).toBe(0)
 
     expect(run(['main', '--', 'a.ts'], join(root, 'src'))).toBe(0)
     expect(() => run(['main', '--', 'src/a.ts'], join(root, 'src'))).toThrow('nothing changed against main under src/src/a.ts')
@@ -93,6 +110,7 @@ describe('arguments', () => {
     ['pre-mr with an unknown option', () => run(['--json'])],
     ['pre-mr with no path after --', () => run(['main', '--'])],
     ['break-it without a result', () => run(['break-it'])],
+    ['verdict with an unknown status', () => run(['verdict', 'OK', 'x'])],
   ])('%s exits 2', (_name, call) => {
     expect(call()).toBe(2)
     expect(stderr()).toMatch(/^jig: /)

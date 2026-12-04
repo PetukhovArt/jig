@@ -62,6 +62,7 @@ describe('jig pre-mr with a ui profile', () => {
 
   it('passes with scope none and prints the reason, asking for no other receipt', () => {
     expect(uiRun('scope', 'none', 'the change is a rename in a service')).toBe(0)
+    expect(run('verdict', 'PASS', 'rename checked by the unit tests')).toBe(0)
     out = []
     expect(run('main')).toBe(0)
     expect(out.join('')).toContain('UI scope: none (the change is a rename in a service)')
@@ -127,9 +128,12 @@ describe('jig pre-mr with a ui profile', () => {
     expect(uiRun('reference', 'none', 'no design')).toBe(0)
     expect(uiRun('reuse', '--base', 'main')).toBe(0)
     skipVerify(['--level', 'unit-test', '--why', 'no app here'], context())
+    expect(run('verdict', 'PASS', 'page renders in the unit test')).toBe(0)
     out = []
     expect(run('main')).toBe(0)
     expect(out.join('')).toContain('not proven: ui-matrix')
+    expect(out.join('')).toContain('Verdict: PASS+NOTES (page renders in the unit test)')
+    expect(out.join('')).toContain('Not proven: checks waived at level unit-test (no app here)')
     expect(out.join('')).toContain('Break-it: recommended')
   })
 })

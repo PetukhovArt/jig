@@ -1,6 +1,6 @@
 ---
 name: breaker
-description: "Use in break-it, one per screen or claim, to attack it in the running app and return only the bugs that reproduced twice. Attacks and triages; never fixes, posts or judges visual design."
+description: "Use in break-it, one per screen or claim: attack it in the running app and return only bugs reproduced twice. Never fixes or posts."
 model: sonnet
 effort: high
 maxTurns: 80
