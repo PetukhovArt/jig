@@ -91,7 +91,7 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 - `session-resume`: resume work a previous session left.
 - `ui`: build or change the UI part of a task against a reference (a design, an image, an existing implementation, a spec) or the project's own design system, then prove it on every target, width and theme.
 <!-- flows:end -->
-Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. The weekly improvement loop, when asked: `references/loop.md`.
+Every code-changing flow ends with `flows/mr.md`. Someone else's merge request: skill `jig-review`, mode `review`. The improvement loop, when asked: `references/loop.md`.
 
 ## Reply
 Follow the flow's `Reply:`. Name each atom that changed a decision and the decision.

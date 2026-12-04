@@ -1,4 +1,4 @@
-# Weekly improvement loop
+# Improvement loop
 
 Turns a week of journal signals into proposals; you apply nothing without the human's approval.
 

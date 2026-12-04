@@ -20,7 +20,7 @@ Agents are good at writing code and bad at noticing when they broke something. A
 - **Gets out of the way.** After three blocks in a row the gate stops blocking and writes it down, so the agent never loops on it. Edit hooks have a 300 ms budget (p95), the end-of-turn gate 20 s for 20 files, and the [benchmarks](docs/evals.md#benchmarks) check both.
 - **Several agents at once.** Each task can get its own worktree. Finished branches can be shown in a slot with its own dev server and ports. Each session's gate only looks at its own files, and heavy checks take turns instead of all running at once.
 - **Overnight runs you can check in the morning.** `afk-mode` keeps a log of every decision, and a separate agent compares that log with `git log` before you read the summary.
-- **It improves from its own journal.** Every refusal, block and crash is written down. Once a week `jig loop` turns the repeats into proposed rules and checks, and nothing changes until you approve it.
+- **It improves from its own journal.** Every refusal, block and crash is written down. `jig loop` groups the repeats, and when you ask, `/jig` turns them into proposed rules and checks; nothing changes until you approve it. Nothing runs it on a schedule yet.
 - **Changes to it get measured.** Evals run the same tasks with and without the plugin, and a change to a rule goes through the [`eval`](skills/jig/flows/eval.md) flow before it stays.
 - **Cheap models where they're enough.** Each subagent role has a tier: fast models prune comments and post threads, stronger ones judge findings and designs.
 - **Light.** One CLI on Node 20+, no runtime dependencies. In your project it only creates `.jig/`.
