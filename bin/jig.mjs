@@ -8710,7 +8710,7 @@ var hostMessages = (projectRoot, since) => {
     checkouts = [projectRoot];
   }
   const files = checkouts.map((checkout) => join39(projectsDir, projectSlug(checkout))).filter((dir2) => existsSync23(dir2)).flatMap((dir2) => readdirSync16(dir2).filter((name) => name.endsWith(".jsonl")).map((name) => join39(dir2, name))).filter((file) => statSync15(file).mtimeMs >= since);
-  const messages = files.flatMap((file) => userMessagesIn(readFileSync35(file, "utf8"), since)).sort((left, right) => left.ts.localeCompare(right.ts)).slice(-MAX_MESSAGES);
+  const messages = files.flatMap((file) => userMessagesIn(readFileSync35(file, "utf8"), since)).sort((left, right) => left.ts.localeCompare(right.ts)).filter((message, index, all) => all.findIndex((other) => other.session === message.session && other.text === message.text) === index).slice(-MAX_MESSAGES);
   return { messages, note: `${files.length} Claude Code sessions of this repository and its worktrees` };
 };
 var reworkCommits = (projectRoot, days) => {

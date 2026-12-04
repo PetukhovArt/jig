@@ -53,6 +53,11 @@ describe('jig correct inputs', () => {
         '{ not json',
       ].join('\n'),
     )
+    const later = new Date(Date.now() + 60_000).toISOString()
+    writeFileSync(
+      join(sessions, 's-resumed.jsonl'),
+      line({ message: { role: 'user', content: 'Again a duplicate section' }, timestamp: later, turnPosition: { promptIndex: 3 } }),
+    )
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
 
     expect(runCorrect(['inputs'])).toBe(0)

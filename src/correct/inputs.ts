@@ -77,6 +77,7 @@ const hostMessages = (projectRoot: string, since: number): { messages: UserMessa
   const messages = files
     .flatMap((file) => userMessagesIn(readFileSync(file, 'utf8'), since))
     .sort((left, right) => left.ts.localeCompare(right.ts))
+    .filter((message, index, all) => all.findIndex((other) => other.session === message.session && other.text === message.text) === index)
     .slice(-MAX_MESSAGES)
   return { messages, note: `${files.length} Claude Code sessions of this repository and its worktrees` }
 }
