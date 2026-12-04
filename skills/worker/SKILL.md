@@ -10,6 +10,8 @@ metadata:
 
 A jig agent runs one brief from a flow: the brief names the goal, the scope and the files, and is all it knows about the task. The bullets and the Report hold for an agent; the sections after them hold for the main session too.
 
+`jig <command>` is `node "${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs" <command>` when `jig` is not on PATH.
+
 - Stay in scope. Touch only what the brief names; something else that looks wrong goes into the report, not into the diff.
 - Look facts up in the code, docs or a command; never ask them. Settle a fork that an experiment can settle by running the smallest one. Ask only a real product or taste choice, and only through the report (`STATUS: question`).
 - Read before you claim: trace the producer and the consumer at `file:line`. Search first, then read the range, not the whole file.
