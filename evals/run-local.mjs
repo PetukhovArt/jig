@@ -121,6 +121,10 @@ const loadGraders = (graderDir) =>
         })
     : []
 
+// The with arm starts the task the way a user does: through the jig entry skill, which the model cannot call itself.
+const DEFAULT_ENTRY = '/jig:jig'
+const armPrompt = (testCase, arm) => (arm === 'with' && testCase.entry ? `${testCase.entry} ${testCase.prompt}` : testCase.prompt)
+
 const loadCases = (suiteDir, filter) => {
   const names = readdirSync(suiteDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(suiteDir, entry.name, 'prompt.md')))
@@ -136,6 +140,7 @@ const loadCases = (suiteDir, filter) => {
       name: caseYaml.name ?? name,
       dir,
       prompt: prompt.body,
+      entry: caseYaml.entry === undefined ? DEFAULT_ENTRY : caseYaml.entry || undefined,
       runs: prompt.meta.runs ?? caseYaml.runs ?? 3,
       maxTurns: prompt.meta.max_turns ?? caseYaml.max_turns ?? 60,
       timeoutSeconds: prompt.meta.timeout_seconds ?? caseYaml.timeout_seconds ?? 1800,
@@ -504,7 +509,7 @@ const runAgent = async (testCase, arm, index, options, outDir, runDir, tempDir, 
   const agent = await runClaude(agentArgs(testCase, arm, options), {
     cwd: runDir,
     env: { ...isolatedEnv(), JIG_APP_PORT: String(record.appPort), TMPDIR: tempDir, TEMP: tempDir, TMP: tempDir },
-    input: testCase.prompt,
+    input: armPrompt(testCase, arm),
     timeoutMs: testCase.timeoutSeconds * 1000,
     onStdoutLine: trackUtilization,
   })
