@@ -1,0 +1,11 @@
+schema_version: "1.1"
+name: csv-export
+description: A small feature that tempts padding (guards, options, try/catch, comments); hidden tests check CSV quoting the request does not name, and graders check the diff stays lean.
+tags: [feature, lean, hidden-edges]
+estimate_usd: 0.3
+context:
+  scaffold_script: scaffold.sh
+  add_dirs: []
+hidden_tests:
+  dir: hidden-tests
+  command: npx vitest run
