@@ -123,6 +123,21 @@ describe('pre-edit and subagent-start through the adapter', () => {
     expect(await handleHook('pre-edit', input, env())).toBe('')
   })
 
+  it('asks the user before an edit turns a jig check off, and lets one that turns a check on through', async () => {
+    const config = join(project, '.jig', 'config.local.jsonc')
+    mkdirSync(dirname(config), { recursive: true })
+    writeFileSync(config, '{ "tsc": true, "rules": { "jig/tests": "error" } }\n')
+    const writeInput = (content: string): string =>
+      JSON.stringify({ session_id: 's-guard', cwd: project, hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: config, content } })
+
+    const asked = JSON.parse(await handleHook('pre-edit', writeInput('{ "tsc": false, "rules": { "jig/tests": "off" } }\n'), env())) as {
+      hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string }
+    }
+    expect(asked.hookSpecificOutput.permissionDecision).toBe('ask')
+    expect(asked.hookSpecificOutput.permissionDecisionReason).toContain('tsc turned false, rules.jig/tests turned off')
+    expect(await handleHook('pre-edit', writeInput('{ "tsc": true, "eslint": true, "rules": { "jig/tests": "error" } }\n'), env())).toBe('')
+  })
+
   it('journals a subagent start with role paths cut to role names', async () => {
     const input = JSON.stringify({
       session_id: 's-sub',

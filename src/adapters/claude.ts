@@ -228,15 +228,18 @@ const parserFor =
 
 export const parseHookInput = parserFor([JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude])
 
+const permission = (hookEventName: string, decision: 'deny' | 'ask', reason: string): string =>
+  JSON.stringify({ hookSpecificOutput: { hookEventName, permissionDecision: decision, permissionDecisionReason: reason } })
+
 export const formatOutcome = (kind: JigEvent['kind'], outcome: Outcome): string => {
   const hookEventName = HOOK_EVENT_NAMES[kind]
   switch (outcome.type) {
     case 'none':
       return ''
     case 'deny':
-      return JSON.stringify({
-        hookSpecificOutput: { hookEventName, permissionDecision: 'deny', permissionDecisionReason: outcome.reason },
-      })
+      return permission(hookEventName, 'deny', outcome.reason)
+    case 'ask':
+      return permission(hookEventName, 'ask', outcome.reason)
     case 'context':
       return JSON.stringify({ hookSpecificOutput: { hookEventName, additionalContext: outcome.text } })
     case 'block':
@@ -244,15 +247,17 @@ export const formatOutcome = (kind: JigEvent['kind'], outcome: Outcome): string 
   }
 }
 
-const compatible = (name: string, native: NativeRules, projectDirEnvs: readonly string[]): AgentAdapter => ({
+const askAsDeny = (kind: JigEvent['kind'], outcome: Outcome): string => formatOutcome(kind, outcome.type === 'ask' ? { type: 'deny', reason: outcome.reason } : outcome)
+
+const compatible = (name: string, native: NativeRules, projectDirEnvs: readonly string[], format = askAsDeny): AgentAdapter => ({
   name,
   attributesShell: true,
   native,
   parseHookInput: parserFor(projectDirEnvs),
-  formatOutcome,
+  formatOutcome: format,
 })
 
-export const claude: AgentAdapter = compatible('claude', NATIVE_RULES.claude, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude])
+export const claude: AgentAdapter = compatible('claude', NATIVE_RULES.claude, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude], formatOutcome)
 export const codex: AgentAdapter = compatible('codex', NATIVE_RULES.codex, [JIG_PROJECT_DIR])
 export const opencode: AgentAdapter = compatible('opencode', NATIVE_RULES.opencode, [JIG_PROJECT_DIR])
 export const grok: AgentAdapter = compatible('grok', NATIVE_RULES.grok, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude])

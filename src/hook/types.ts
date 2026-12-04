@@ -43,5 +43,6 @@ export interface EventBase {
 export type Outcome =
   | { type: 'none' }
   | { type: 'deny'; reason: string }
+  | { type: 'ask'; reason: string }
   | { type: 'context'; text: string }
   | { type: 'block'; reason: string }

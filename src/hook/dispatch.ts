@@ -1,3 +1,4 @@
+import { configWeakening, weakeningQuestion } from './config-guard'
 import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
@@ -231,6 +232,11 @@ const prompt = (event: EventOf<'prompt'>, ctx: HookContext): Outcome => {
 }
 
 const gateFile = (event: FileEdit, ctx: HookContext): Outcome => {
+  const weakened = configWeakening(ctx.projectRoot, event.file, event.edits)
+  if (weakened.length > 0) {
+    journal(ctx, { kind: 'deny', tool: 'jig', rule: 'jig/config-guard', file: event.file, message: weakened.join(', ') })
+    return { type: 'ask', reason: weakeningQuestion(event.file, weakened) }
+  }
   const verdict = gateEdit({
     projectRoot: ctx.projectRoot,
     pluginRoot: ctx.pluginRoot,
@@ -254,7 +260,7 @@ const preEdit = (event: FileEdit, ctx: HookContext): Outcome => {
 const prePatch = (event: EventOf<'pre-patch'>, ctx: HookContext): Outcome => {
   const rules = rulesBackstop(ctx, event.files.map((file) => file.file))
   if (rules !== undefined) return { type: 'deny', reason: rules }
-  const reasons = event.files.map((file) => gateFile(file, ctx)).flatMap((outcome) => (outcome.type === 'deny' ? [outcome.reason] : []))
+  const reasons = event.files.map((file) => gateFile(file, ctx)).flatMap((outcome) => (outcome.type === 'deny' || outcome.type === 'ask' ? [outcome.reason] : []))
   return reasons.length === 0 ? NONE : { type: 'deny', reason: reasons.join('\n\n') }
 }
 
