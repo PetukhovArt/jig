@@ -1,6 +1,6 @@
 ---
 name: fixer
-description: "Use in mr-watching, one per merge request in its worktree, to triage each reviewer thread into fix, decline, defer or ask. Handles review threads only, not a general code fixer."
+description: "jig mr-watching only: triages the review threads of one merge request."
 model: sonnet
 effort: high
 maxTurns: 80

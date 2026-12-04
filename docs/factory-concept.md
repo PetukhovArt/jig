@@ -99,7 +99,7 @@ Larson's conclusions:
 | Risk | `Rollback` and "What can break" in the MR template | an overall verdict for sorting the queue |
 | Queue → MR stack | `afk-mode` in queue mode | — |
 | Taking an MR to merge | `mr-watching`, verified stack, `patch-id` | — |
-| Decision trail | `jig-task-status`, `journal-auditor` | — |
+| Decision trail | `jig-task-status`, agent `jig:journal-auditor` | — |
 | Improvement | journal, `jig loop`, `eval` flow | judgement signals — [#50](https://github.com/PetukhovArt/jig/issues/50) |
 | Blueprint and run state | — | a structure of stages, their inputs and outputs |
 | Runtime outside the laptop, workers | — | Berth |

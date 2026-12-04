@@ -1,6 +1,6 @@
 ---
 name: breaker
-description: "Use in break-it, one per screen or claim: attack it in the running app and return only bugs reproduced twice. Never fixes or posts."
+description: "jig break-it only: attacks one screen in the running app, returns reproduced bugs."
 model: sonnet
 effort: high
 maxTurns: 80

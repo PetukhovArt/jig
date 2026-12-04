@@ -1,6 +1,6 @@
 ---
 name: verifier
-description: "Use before every merge request: check each acceptance item by running it and record the verdict jig pre-mr requires. Never edits code."
+description: "jig mr step only: checks each acceptance item by running it, records the verdict."
 model: sonnet
 effort: high
 maxTurns: 80
