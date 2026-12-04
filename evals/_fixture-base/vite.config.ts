@@ -7,5 +7,7 @@ export default defineConfig({
     include: ['src/**/*.test.ts'],
     environment: 'node',
     passWithNoTests: true,
+    maxWorkers: 1,
+    fileParallelism: false,
   },
 })
