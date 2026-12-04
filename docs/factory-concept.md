@@ -165,7 +165,7 @@ Larson's conclusions:
 31. How many minutes a day am I ready to spend on the factory? That is the budget the question frequency is tuned to.
 
 ### 7.9 "Better over time"
-32. Where do gotchas go: the project skill, a Jig atom or the journal?
+32. Where do gotchas go: the project skill, a jig discipline skill or the journal?
 33. How does the factory use `jig loop`: only reads it, or opens MRs with proposals that I approve?
 34. How do we version the blueprint and stage prompts, and how do we compare versions (`eval` flow)?
 
