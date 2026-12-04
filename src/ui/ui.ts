@@ -6,6 +6,7 @@ import { mockup } from './mockup/mockup'
 import { recordPassed } from './proof'
 import { prove } from './prove/prove'
 import { reference } from './reference'
+import { council } from './council/council'
 import { checkReuse, formatReuse } from './reuse'
 import { scope } from './scope'
 
@@ -47,6 +48,7 @@ export const SUBCOMMANDS = new Map<string, UiSubcommand>([
   ['mockup', mockup],
   ['scope', scope],
   ['reference', reference],
+  ['council', council],
 ])
 
 export const ASYNC_SUBCOMMANDS = new Map<string, AsyncUiSubcommand>([['prove', prove]])

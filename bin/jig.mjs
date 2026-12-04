@@ -2332,7 +2332,8 @@ var UI_LOCALE_CHECKS = ["one", "all"];
 var SWITCH_KINDS = ["media", "act", "launch"];
 var DRIVER_PLACEHOLDERS = ["width", "height", "pointer", "theme", "locale", "state", "out", "target"];
 var FETCH_PLACEHOLDERS = ["source", "out"];
-var UI_KEYS = ["targets", "themes", "locales", "components", "tokens", "driver", "reference"];
+var COUNCIL_PLACEHOLDERS = ["brief", "pack"];
+var UI_KEYS = ["targets", "themes", "locales", "components", "tokens", "driver", "reference", "council"];
 var TARGET_KEYS = ["name", "runtime", "widths", "height", "minWidth", "input", "proof"];
 var VARIANT_KEYS = ["name", "switch"];
 var LOCALES_KEYS = ["list", "check"];
@@ -2340,6 +2341,9 @@ var COMPONENTS_KEYS = ["dirs", "map", "files"];
 var TOKENS_KEYS = ["files", "command"];
 var DRIVER_KEYS = ["prepare", "capture", "reset"];
 var REFERENCE_KEYS = ["fetch"];
+var COUNCIL_KEYS = ["reviewers", "axes"];
+var REVIEWER_KEYS = ["name", "command"];
+var AXIS_KEYS = ["id", "label", "description"];
 var MAX_PIXELS = 1e5;
 var readGlobs = (validator, value, path2) => typeof value === "string" ? [value] : validator.strings(value, path2);
 var readName = (validator, value, path2) => {
@@ -2481,6 +2485,30 @@ var readReference = (validator, value, path2) => {
   const fetch = object["fetch"] === void 0 ? void 0 : readCommand(validator, object["fetch"], childPath(path2, "fetch"), FETCH_PLACEHOLDERS);
   return fetch === void 0 ? {} : { fetch };
 };
+var readReviewer = (validator, value, path2) => {
+  const object = validator.object(value, path2, REVIEWER_KEYS);
+  if (object === void 0 || !required(validator, object, path2, ["name"])) return void 0;
+  const name = readName(validator, object["name"], childPath(path2, "name"));
+  const command = object["command"] === void 0 ? void 0 : readCommand(validator, object["command"], childPath(path2, "command"), COUNCIL_PLACEHOLDERS);
+  if (name === void 0) return void 0;
+  return { name, ...command === void 0 ? {} : { command } };
+};
+var readAxis = (validator, value, path2) => {
+  const object = validator.object(value, path2, AXIS_KEYS);
+  if (object === void 0 || !required(validator, object, path2, AXIS_KEYS)) return void 0;
+  const id = readName(validator, object["id"], childPath(path2, "id"));
+  const label = readName(validator, object["label"], childPath(path2, "label"));
+  const description = readName(validator, object["description"], childPath(path2, "description"));
+  if (id === void 0 || label === void 0 || description === void 0) return void 0;
+  return { name: id, id, label, description };
+};
+var readCouncil = (validator, value, path2) => {
+  const object = validator.object(value, path2, COUNCIL_KEYS);
+  if (object === void 0) return void 0;
+  const reviewers = object["reviewers"] === void 0 ? void 0 : readNamedList(validator, object["reviewers"], childPath(path2, "reviewers"), (entry, entryPath) => readReviewer(validator, entry, entryPath));
+  const axes = object["axes"] === void 0 ? void 0 : readNamedList(validator, object["axes"], childPath(path2, "axes"), (entry, entryPath) => readAxis(validator, entry, entryPath))?.map(({ id, label, description }) => ({ id, label, description }));
+  return { ...reviewers === void 0 ? {} : { reviewers }, ...axes === void 0 ? {} : { axes } };
+};
 var readUi = (validator, value) => {
   const path2 = "$.ui";
   const object = validator.object(value, path2, UI_KEYS);
@@ -2493,6 +2521,7 @@ var readUi = (validator, value) => {
   const tokens = readTokens(validator, object["tokens"], at("tokens")) ?? { files: [] };
   const driver = object["driver"] === void 0 ? void 0 : readDriver(validator, object["driver"], at("driver"));
   const reference2 = object["reference"] === void 0 ? void 0 : readReference(validator, object["reference"], at("reference"));
+  const council2 = object["council"] === void 0 ? void 0 : readCouncil(validator, object["council"], at("council"));
   if (targets === void 0 || themes === void 0) return void 0;
   return {
     targets,
@@ -2501,7 +2530,8 @@ var readUi = (validator, value) => {
     ...components === void 0 ? {} : { components },
     tokens,
     ...driver === void 0 ? {} : { driver },
-    ...reference2 === void 0 ? {} : { reference: reference2 }
+    ...reference2 === void 0 ? {} : { reference: reference2 },
+    ...council2 === void 0 ? {} : { council: council2 }
   };
 };
 
@@ -3779,8 +3809,8 @@ var rotateJournal = (projectRoot, now = Date.now()) => {
 var parseRecord = (line) => {
   try {
     const value = JSON.parse(line);
-    const isRecord2 = value.v === 1 && typeof value.ts === "string" && typeof value.kind === "string";
-    return isRecord2 ? value : void 0;
+    const isRecord3 = value.v === 1 && typeof value.ts === "string" && typeof value.kind === "string";
+    return isRecord3 ? value : void 0;
   } catch {
     return void 0;
   }
@@ -6602,16 +6632,16 @@ var runLoop = (args) => {
 
 // src/pre-mr/pre-mr.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
-import { copyFileSync as copyFileSync4, existsSync as existsSync20, mkdtempSync, rmSync as rmSync9 } from "node:fs";
+import { copyFileSync as copyFileSync5, existsSync as existsSync22, mkdtempSync, rmSync as rmSync10 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
-import { join as join37, resolve as resolve16 } from "node:path";
+import { join as join39, resolve as resolve17 } from "node:path";
 import { parseArgs as parseArgs3 } from "node:util";
 
 // src/review/review-plan.ts
 import { randomBytes as randomBytes2 } from "node:crypto";
-import { existsSync as existsSync19, readFileSync as readFileSync33, readdirSync as readdirSync16 } from "node:fs";
+import { existsSync as existsSync21, readFileSync as readFileSync34, readdirSync as readdirSync16 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { isAbsolute as isAbsolute8, join as join36, relative as relative7, resolve as resolve15 } from "node:path";
+import { isAbsolute as isAbsolute8, join as join38, relative as relative7, resolve as resolve16 } from "node:path";
 import { parseArgs as parseArgs2 } from "node:util";
 
 // src/ui/references.ts
@@ -6687,6 +6717,318 @@ var attachFile = (root, entry, kind, from) => {
 };
 var referencePath2 = (root, relative11) => join32(existingUiBranchDir(root), relative11);
 
+// src/pre-mr/ui-requirements.ts
+import { existsSync as existsSync17 } from "node:fs";
+import { join as join34 } from "node:path";
+
+// src/ui/council/pack.ts
+import { randomInt } from "node:crypto";
+import { copyFileSync as copyFileSync4, existsSync as existsSync16, mkdirSync as mkdirSync16, readFileSync as readFileSync30, rmSync as rmSync8, writeFileSync as writeFileSync11 } from "node:fs";
+import { basename as basename7, join as join33, resolve as resolve15 } from "node:path";
+
+// src/ui/prove/png.ts
+import { deflateSync, inflateSync } from "node:zlib";
+var SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+var COLOR_RGB = 2;
+var COLOR_RGBA = 6;
+var DIFF_COLOR = [255, 0, 80];
+var DIM = 0.35;
+var unfilter = (filter, left, up, upLeft) => {
+  switch (filter) {
+    case 0:
+      return 0;
+    case 1:
+      return left;
+    case 2:
+      return up;
+    case 3:
+      return left + up >> 1;
+    case 4: {
+      const estimate = left + up - upLeft;
+      const toLeft = Math.abs(estimate - left);
+      const toUp = Math.abs(estimate - up);
+      const toUpLeft = Math.abs(estimate - upLeft);
+      return toLeft <= toUp && toLeft <= toUpLeft ? left : toUp <= toUpLeft ? up : upLeft;
+    }
+    default:
+      throw new Error(`unknown PNG filter ${filter}`);
+  }
+};
+var pngSize = (png) => {
+  if (png.length < 24 || !png.subarray(0, 8).equals(SIGNATURE)) throw new Error("not a PNG file");
+  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+};
+var decodePng = (png) => {
+  if (!png.subarray(0, 8).equals(SIGNATURE)) throw new Error("not a PNG file");
+  let width = 0;
+  let height = 0;
+  let channels = 0;
+  const data = [];
+  for (let offset = 8; offset < png.length; ) {
+    const length = png.readUInt32BE(offset);
+    const type = png.toString("latin1", offset + 4, offset + 8);
+    const body = png.subarray(offset + 8, offset + 8 + length);
+    if (type === "IHDR") {
+      width = body.readUInt32BE(0);
+      height = body.readUInt32BE(4);
+      const colorType = body[9];
+      if (body[8] !== 8 || colorType !== COLOR_RGB && colorType !== COLOR_RGBA || body[12] !== 0) {
+        throw new Error(`unsupported PNG (bit depth ${body[8]}, color type ${colorType}, interlace ${body[12]}): 8-bit RGB or RGBA only`);
+      }
+      channels = colorType === COLOR_RGBA ? 4 : 3;
+    } else if (type === "IDAT") {
+      data.push(body);
+    } else if (type === "IEND") {
+      break;
+    }
+    offset += 12 + length;
+  }
+  const raw = inflateSync(Buffer.concat(data));
+  const stride = width * channels;
+  const pixels = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)] ?? 0;
+    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const row = y * stride;
+    for (let i = 0; i < stride; i++) {
+      const left = i >= channels ? pixels[row + i - channels] ?? 0 : 0;
+      const up = y > 0 ? pixels[row - stride + i] ?? 0 : 0;
+      const upLeft = i >= channels && y > 0 ? pixels[row - stride + i - channels] ?? 0 : 0;
+      pixels[row + i] = (line[i] ?? 0) + unfilter(filter, left, up, upLeft) & 255;
+    }
+  }
+  if (channels === 4) return { width, height, rgba: pixels };
+  const rgba = Buffer.alloc(width * height * 4, 255);
+  for (let pixel = 0; pixel < width * height; pixel++) pixels.copy(rgba, pixel * 4, pixel * 3, pixel * 3 + 3);
+  return { width, height, rgba };
+};
+var CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
+  let value = n;
+  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 3988292384 ^ value >>> 1 : value >>> 1;
+  return value >>> 0;
+});
+var crc32 = (bytes) => {
+  let value = 4294967295;
+  for (const byte of bytes) value = (CRC_TABLE[(value ^ byte) & 255] ?? 0) ^ value >>> 8;
+  return (value ^ 4294967295) >>> 0;
+};
+var chunk = (type, body) => {
+  const head = Buffer.alloc(8);
+  head.writeUInt32BE(body.length, 0);
+  head.write(type, 4, "latin1");
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
+  return Buffer.concat([head, body, crc]);
+};
+var encodePng = ({ width, height, rgba }) => {
+  const stride = width * 4;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = COLOR_RGBA;
+  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+};
+var pixelAt = (image, x, y) => {
+  if (x >= image.width || y >= image.height) return void 0;
+  const offset = (y * image.width + x) * 4;
+  const alpha = (image.rgba[offset + 3] ?? 255) / 255;
+  const channel = (index) => Math.round((image.rgba[offset + index] ?? 0) * alpha + 255 * (1 - alpha));
+  return [channel(0), channel(1), channel(2)];
+};
+var diffImages = (reference2, result, tolerance) => {
+  const width = Math.max(reference2.width, result.width);
+  const height = Math.max(reference2.height, result.height);
+  const map = Buffer.alloc(width * height * 4, 255);
+  let differing = 0;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const expected = pixelAt(reference2, x, y);
+      const actual = pixelAt(result, x, y);
+      const isDifferent = expected === void 0 || actual === void 0 || expected.some((value, index) => Math.abs(value - (actual[index] ?? 0)) > tolerance);
+      const offset = (y * width + x) * 4;
+      const shown = actual ?? expected ?? [255, 255, 255];
+      const color = isDifferent ? DIFF_COLOR : shown.map((value) => Math.round(255 - (255 - value) * DIM));
+      map[offset] = color[0] ?? 0;
+      map[offset + 1] = color[1] ?? 0;
+      map[offset + 2] = color[2] ?? 0;
+      if (isDifferent) differing++;
+    }
+  }
+  const total = width * height;
+  return {
+    width,
+    height,
+    total,
+    differing,
+    ratio: total === 0 ? 0 : differing / total,
+    sizeMismatch: reference2.width !== result.width || reference2.height !== result.height,
+    map: encodePng({ width, height, rgba: map })
+  };
+};
+
+// src/ui/council/pack.ts
+var BEFORE = "before";
+var AFTER = "after";
+var CONTEXT = "context";
+var CAPTURES_FILE = "captures.json";
+var KEY_FILE = "key.json";
+var PACK_DIR = "pack";
+var BRIEF_FILE = "brief.md";
+var SCORES_DIR = "scores";
+var SUMMARY_FILE = "summary.md";
+var DEFAULT_AXES = [
+  { id: "visual", label: "Visual design", description: "type, color, icons, spacing and hierarchy: what is primary and where the eye goes first" },
+  {
+    id: "layout",
+    label: "Layout",
+    description: "use of space, density, long strings and large text, fit to the window; trouble: text out of its box, a long email or path past the edge, an action at the end of a row pushed out or cut, a translated label that does not fit its button"
+  },
+  { id: "glance", label: "At a glance", description: "what matters on this screen is visible at once, without clicks, hover or scroll, and secondary things do not crowd it" },
+  {
+    id: "polish",
+    label: "Polish",
+    description: 'alignment, gaps, state indicators; trouble: an ellipsis with no way to read the whole text, a badge wrapped to a second line, a last row cut mid-letter, a squashed icon or avatar, raw values like NaN, undefined, 1284 without separators or "1 members"'
+  },
+  { id: "states", label: "States", description: "empty, loading and error states say what happened and what to do next; a skeleton repeats the final layout; no raw error text" },
+  {
+    id: "consistency",
+    label: "Fits the product",
+    description: "the same spacing scale, type sizes, control sizes, icon style and shared components as the neighbor screens in `context/`; a control larger, smaller or styled apart from its siblings is worse"
+  }
+];
+var GAP = 48;
+var GAP_COLOR = [28, 28, 30, 255];
+var SHOT_KEYS = ["scene", "pose", "file", "label"];
+var councilDir = (root) => join33(existingUiBranchDir(root), "council");
+var readShot = (validator, value, path2) => {
+  const object = validator.object(value, path2, SHOT_KEYS);
+  if (object === void 0 || !required(validator, object, path2, ["scene", "pose", "file"])) return void 0;
+  const text4 = (key) => object[key] === void 0 ? void 0 : validator.string(object[key], childPath(path2, key));
+  const scene = text4("scene");
+  const pose = text4("pose");
+  const file = text4("file");
+  const label = text4("label");
+  if (scene === void 0 || pose === void 0 || file === void 0) return void 0;
+  return { scene, pose, file, ...label === void 0 ? {} : { label } };
+};
+var readCaptures = (dir2) => {
+  const path2 = join33(dir2, CAPTURES_FILE);
+  if (!existsSync16(path2)) throw new Error(`${path2} is missing: capture the scenes and list them there (flow ui, council step)`);
+  let value;
+  try {
+    value = JSON.parse(readFileSync30(path2, "utf8"));
+  } catch (error) {
+    throw new Error(`${path2}: not JSON: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  const validator = new Validator();
+  const object = validator.object(value, "$", ["shots"]);
+  const list2 = object?.["shots"];
+  if (object !== void 0 && !Array.isArray(list2)) validator.report("$.shots", "expected an array");
+  const shots = Array.isArray(list2) ? list2.flatMap((entry, index) => readShot(validator, entry, childPath("$.shots", index)) ?? []) : [];
+  for (const shot of shots) {
+    if (!existsSync16(resolve15(dir2, shot.file))) validator.report("$.shots", `${shot.file} does not exist`);
+  }
+  if (validator.errors.length > 0) throw new Error(`${path2}: ${validator.errors.join("; ")}`);
+  return shots;
+};
+var pairId = (shot) => `${shot.scene}--${shot.pose}`.replace(/[^\w.-]+/g, "-");
+var sideBySide = (left, right) => {
+  const width = left.width + GAP + right.width;
+  const height = Math.max(left.height, right.height);
+  const rgba = Buffer.alloc(width * height * 4);
+  for (let offset = 0; offset < rgba.length; offset += 4) rgba.set(GAP_COLOR, offset);
+  const blit = (image, x0) => {
+    for (let y = 0; y < image.height; y++) {
+      image.rgba.copy(rgba, (y * width + x0) * 4, y * image.width * 4, (y + 1) * image.width * 4);
+    }
+  };
+  blit(left, 0);
+  blit(right, left.width + GAP);
+  return { width, height, rgba };
+};
+var fenced = (value) => ["```json", JSON.stringify(value, null, 2), "```"].join("\n");
+var briefText = (axes, pairs, context) => {
+  const example = {
+    pairs: Object.fromEntries(pairs.slice(0, 2).map((pair) => [pair.id, Object.fromEntries(axes.map((axis) => [axis.id, "A"]))])),
+    fixes: [{ pair: pairs[0]?.id ?? "<pair id>", side: "B", harm: "ugly", fix: "<what is wrong on this screen and what change you would make>" }]
+  };
+  return [
+    "# Design review: A or B",
+    "",
+    "You are a senior product designer. Each image in `pairs/` shows one screen in one pose twice, with the same test data: version A on the left, version B on the right, split by a dark gap. Review by reading the images only: do not edit files and do not start servers, browsers or apps.",
+    "",
+    "Do not try to tell which version is older or newer. Judge what you see. The names and texts are test data: judge how the screen lays them out, not their wording.",
+    "",
+    "## Pairs",
+    "",
+    ...pairs.map((pair) => `- \`pairs/${pair.id}.png\` (id \`${pair.id}\`): ${pair.label}`),
+    "",
+    ...context.length > 0 ? ["## Neighbor screens", "", "Screens of the same product that this change did not touch. Axis `consistency` compares A and B against them.", "", ...context.map((file) => `- \`context/${file}\``), ""] : [],
+    "## How to judge",
+    "",
+    "For every pair and every axis answer `A`, `B` or `same`. `same` only when no difference matters for that axis.",
+    "",
+    ...axes.map((axis) => `- \`${axis.id}\`, ${axis.label}: ${axis.description}.`),
+    "",
+    'Then name up to five fixes, the most important first. Each names the pair, the side (`A` or `B`) it is about, a harm and the change you would make. Concrete: "B, phone: the question card leaves 120 px to scroll; give it the space above the input", not "improve spacing".',
+    "",
+    '- `broken`: text cannot be read, an action cannot be reached, or the screen shows wrong data (`NaN`, "1 members", a raw error);',
+    "- `ugly`: usable, but visibly off;",
+    "- `fragile`: fine now, but one real value (a long name, a translation, 1000 rows) breaks it.",
+    "",
+    "## Answer",
+    "",
+    "Write plain text and short lists, then end with exactly one json block of this shape, with an answer for every pair and axis:",
+    "",
+    fenced(example),
+    ""
+  ].join("\n");
+};
+var pack = (dir2, axes, cwd, pick = () => randomInt(2) === 0 ? "A" : "B") => {
+  const before = readCaptures(join33(dir2, BEFORE));
+  const after = readCaptures(join33(dir2, AFTER));
+  const context = existsSync16(join33(dir2, CONTEXT, CAPTURES_FILE)) ? readCaptures(join33(dir2, CONTEXT)) : [];
+  const beforeById = new Map(before.map((shot) => [pairId(shot), shot]));
+  const afterById = new Map(after.map((shot) => [pairId(shot), shot]));
+  const missing = [
+    ...before.filter((shot) => !afterById.has(pairId(shot))).map((shot) => `${pairId(shot)}: in before, not in after`),
+    ...after.filter((shot) => !beforeById.has(pairId(shot))).map((shot) => `${pairId(shot)}: in after, not in before`)
+  ];
+  if (missing.length > 0) return { pairs: [], context: [], missing };
+  if (after.length === 0) throw new Error(`${join33(dir2, AFTER, CAPTURES_FILE)} lists no shots`);
+  const packDir = join33(dir2, PACK_DIR);
+  rmSync8(packDir, { recursive: true, force: true });
+  mkdirSync16(join33(packDir, "pairs"), { recursive: true });
+  const pairs = after.map((shot) => {
+    const id = pairId(shot);
+    const old = beforeById.get(id);
+    const side = pick();
+    const newImage = decodePng(readFileSync30(resolve15(dir2, AFTER, shot.file)));
+    const oldImage = decodePng(readFileSync30(resolve15(dir2, BEFORE, old.file)));
+    const [left, right] = side === "A" ? [newImage, oldImage] : [oldImage, newImage];
+    writeFileSync11(join33(packDir, "pairs", `${id}.png`), encodePng(sideBySide(left, right)));
+    return { id, label: shot.label ?? old.label ?? `${shot.scene}, ${shot.pose}`, after: side };
+  });
+  const contextFiles = context.map((shot, index) => {
+    const name = `${index + 1}-${basename7(shot.file)}`;
+    mkdirSync16(join33(packDir, CONTEXT), { recursive: true });
+    copyFileSync4(resolve15(dir2, CONTEXT, shot.file), join33(packDir, CONTEXT, name));
+    return name;
+  });
+  writeFileSync11(join33(packDir, BRIEF_FILE), briefText(axes, pairs, contextFiles));
+  const head = git(["rev-parse", "HEAD"], cwd);
+  const key = { version: 1, head: head.ok ? head.stdout.trim() : "", axes: [...axes], pairs, context: contextFiles };
+  writeFileSync11(join33(dir2, KEY_FILE), `${JSON.stringify(key, null, 2)}
+`);
+  rmSync8(join33(dir2, SCORES_DIR), { recursive: true, force: true });
+  return { pairs, context: contextFiles, missing: [] };
+};
+
 // src/ui/matrix.ts
 var buildMatrix = (ui2, localeCheck) => {
   const check2 = localeCheck ?? ui2.locales?.check ?? "one";
@@ -6760,7 +7102,11 @@ var uiRequirements = (root, config) => {
   if (ui2 === void 0) return [];
   const needed = [{ rule: "ui-reference", hint: 'jig ui reference add "<source>" or jig ui reference none "<reason>"', declaration: true }];
   if (Object.keys(ui2.components?.map ?? {}).length > 0) needed.push({ rule: "ui-reuse", hint: "jig ui reuse", declaration: false });
-  for (const entry of readReferences(root)?.entries ?? []) {
+  const references = readReferences(root);
+  if (references?.none !== void 0 || existsSync17(join34(councilDir(root), KEY_FILE))) {
+    needed.push({ rule: "ui-council", hint: "jig ui council summarize (flow ui, council step)", declaration: false });
+  }
+  for (const entry of references?.entries ?? []) {
     needed.push({ rule: attachRule(entry.n), hint: `jig ui reference attach ${entry.n} ${ui2.reference?.fetch === void 0 ? "--tree <json> --image <png>" : "--fetch"} (flow ui step 3); --none "<why>" only for a text spec, never for a design`, declaration: true });
     if (entry.tree !== void 0) needed.push({ rule: mockupRule(entry.n), hint: `jig ui mockup ${entry.n}`, declaration: false });
   }
@@ -6773,8 +7119,8 @@ var breakItMinutes = (config) => Math.max(MINUTES_PER_TARGET, (config.ui?.target
 
 // src/review/diff-files.ts
 import { createHash as createHash7 } from "node:crypto";
-import { mkdirSync as mkdirSync16, readdirSync as readdirSync15, rmSync as rmSync8, statSync as statSync13, writeFileSync as writeFileSync11 } from "node:fs";
-import { join as join33 } from "node:path";
+import { mkdirSync as mkdirSync17, readdirSync as readdirSync15, rmSync as rmSync9, statSync as statSync13, writeFileSync as writeFileSync12 } from "node:fs";
+import { join as join35 } from "node:path";
 var DIFF_PART_MAX_LINES = 1500;
 var DIFF_FORMAT = "partitions-compact-1";
 var DIFF_DIR_PREFIX = "diff-";
@@ -6845,9 +7191,9 @@ var splitDiff = (text4, audienceOf2 = () => "code", maxLines = DIFF_PART_MAX_LIN
 };
 var pruneOldDiffDirs = (reviewDir, keep, now) => {
   for (const name of readdirSync15(reviewDir)) {
-    const dir2 = join33(reviewDir, name);
+    const dir2 = join35(reviewDir, name);
     if (!name.startsWith(DIFF_DIR_PREFIX) || dir2 === keep) continue;
-    if (now - statSync13(dir2).mtimeMs > DIFF_DIR_MAX_AGE_MS) rmSync8(dir2, { recursive: true, force: true });
+    if (now - statSync13(dir2).mtimeMs > DIFF_DIR_MAX_AGE_MS) rmSync9(dir2, { recursive: true, force: true });
   }
 };
 var byAudience = (parts, pathOf) => Object.fromEntries(AUDIENCES.map((audience) => [audience, parts.filter((part) => part.audience === audience).map((part) => pathOf(part.name))]));
@@ -6857,19 +7203,19 @@ var writeDiffFiles = (root, diffArgs, reviewDir, audienceOf2, partitions = [], n
   const owner = new Map(partitions.flatMap((partition) => partition.files.map((file) => [file, partition.name])));
   const partitionOf = (path2) => owner.get(path2) ?? partitions[0]?.name ?? "";
   const hash = createHash7("sha1").update(DIFF_FORMAT).update(JSON.stringify(partitions)).update(result.stdout).digest("hex").slice(0, 12);
-  const dir2 = join33(reviewDir, `${DIFF_DIR_PREFIX}${hash}`);
-  mkdirSync16(dir2, { recursive: true });
+  const dir2 = join35(reviewDir, `${DIFF_DIR_PREFIX}${hash}`);
+  mkdirSync17(dir2, { recursive: true });
   pruneOldDiffDirs(reviewDir, dir2, now);
   const { parts, files, skipped } = splitDiff(result.stdout, audienceOf2, DIFF_PART_MAX_LINES, partitionOf);
-  for (const part of parts) writeFileSync11(join33(dir2, part.name), part.text);
-  const index = join33(dir2, "index.txt");
-  writeFileSync11(
+  for (const part of parts) writeFileSync12(join35(dir2, part.name), part.text);
+  const index = join35(dir2, "index.txt");
+  writeFileSync12(
     index,
     [...files.map((file) => `${file.path}	${file.part}:${file.start}-${file.end}
 `), ...skipped.map((path2) => `${path2}	not written: lock file, minified, source map or snapshot
 `)].join("")
   );
-  const pathOf = (name) => toSlash(join33(dir2, name));
+  const pathOf = (name) => toSlash(join35(dir2, name));
   const names = [...new Set(parts.map((part) => part.partition))];
   return {
     dir: toSlash(dir2),
@@ -6926,8 +7272,8 @@ var estimateLine = (estimate) => {
 };
 
 // src/review/partition.ts
-import { existsSync as existsSync16, readFileSync as readFileSync30 } from "node:fs";
-import { join as join34, posix as posix6 } from "node:path";
+import { existsSync as existsSync18, readFileSync as readFileSync31 } from "node:fs";
+import { join as join36, posix as posix6 } from "node:path";
 var IMPORT_WEIGHT = 4;
 var BALANCE = 1.5;
 var MIN_SHARE = 0.25;
@@ -6968,9 +7314,9 @@ var SOURCE_PATTERN = /\.(?:[cm]?[jt]sx?|vue|svelte|astro)$/;
 var importEdges = (root, paths) => {
   const specifiers = /* @__PURE__ */ new Map();
   for (const path2 of paths) {
-    const full = join34(root, path2);
-    if (!SOURCE_PATTERN.test(path2) || !existsSync16(full)) continue;
-    specifiers.set(path2, importSpecifiers(readFileSync30(full, "utf8")));
+    const full = join36(root, path2);
+    if (!SOURCE_PATTERN.test(path2) || !existsSync18(full)) continue;
+    specifiers.set(path2, importSpecifiers(readFileSync31(full, "utf8")));
   }
   return resolveEdges(paths, specifiers);
 };
@@ -7133,8 +7479,8 @@ var groupFiles = (files, edges, groups) => {
 };
 
 // src/review/rule-docs.ts
-import { existsSync as existsSync17, readFileSync as readFileSync31 } from "node:fs";
-import { join as join35, posix as posix7 } from "node:path";
+import { existsSync as existsSync19, readFileSync as readFileSync32 } from "node:fs";
+import { join as join37, posix as posix7 } from "node:path";
 var PROJECT_CONFIG = "review.jsonc";
 var DEFAULT_DISCOVER = {
   rules: ["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md", "REVIEW.md"],
@@ -7151,17 +7497,17 @@ var isTracked = (root, path2) => {
   return result.ok && result.stdout.trim() !== "";
 };
 var projectConfigFile = (root) => {
-  const own = join35(jigPaths(root).dir, PROJECT_CONFIG);
-  if (existsSync17(own) && isTracked(root, `.jig/${PROJECT_CONFIG}`)) return { path: own, root };
+  const own = join37(jigPaths(root).dir, PROJECT_CONFIG);
+  if (existsSync19(own) && isTracked(root, `.jig/${PROJECT_CONFIG}`)) return { path: own, root };
   const mainRoot = listWorktrees(root)[0]?.path;
-  const main = mainRoot === void 0 ? void 0 : join35(jigPaths(mainRoot).dir, PROJECT_CONFIG);
-  if (mainRoot !== void 0 && main !== void 0 && existsSync17(main)) return { path: main, root: mainRoot };
-  return existsSync17(own) ? { path: own, root } : void 0;
+  const main = mainRoot === void 0 ? void 0 : join37(jigPaths(mainRoot).dir, PROJECT_CONFIG);
+  if (mainRoot !== void 0 && main !== void 0 && existsSync19(main)) return { path: main, root: mainRoot };
+  return existsSync19(own) ? { path: own, root } : void 0;
 };
 var readDiscover = (root) => {
   const path2 = projectConfigFile(root)?.path;
   if (path2 === void 0) return DEFAULT_DISCOVER;
-  const config = parseJsonc(readFileSync31(path2, "utf8"));
+  const config = parseJsonc(readFileSync32(path2, "utf8"));
   const discover2 = config?.discover ?? {};
   const pick = (key) => {
     const value = discover2[key];
@@ -7186,12 +7532,12 @@ var linkedDocuments = (index, text4) => [...text4.matchAll(MARKDOWN_LINK)].map((
 var standardScopes = (root, indexes, standards) => {
   const linkers = /* @__PURE__ */ new Map();
   for (const index of indexes) {
-    for (const target of linkedDocuments(index, readFileSync31(join35(root, index), "utf8"))) linkers.set(target, [...linkers.get(target) ?? [], dirOf2(index)]);
+    for (const target of linkedDocuments(index, readFileSync32(join37(root, index), "utf8"))) linkers.set(target, [...linkers.get(target) ?? [], dirOf2(index)]);
   }
   const shallowest = (dirs) => [...dirs].sort((left, right) => depthOf(left) - depthOf(right) || left.localeCompare(right))[0] ?? "";
   return Object.fromEntries(standards.map((path2) => [path2, shallowest(linkers.get(path2) ?? [""])]));
 };
-var linksOf = (root, path2) => linkedDocuments(path2, readFileSync31(join35(root, path2), "utf8")).filter((target) => existsSync17(join35(root, target)));
+var linksOf = (root, path2) => linkedDocuments(path2, readFileSync32(join37(root, path2), "utf8")).filter((target) => existsSync19(join37(root, target)));
 var glossariesOf = (root, indexes, documents, dirs) => {
   const fromIndexes = indexes.flatMap((index) => linksOf(root, index));
   const maps = [...documents.filter((path2) => !path2.includes("/") && GLOSSARY_MAP2.test(path2)), ...fromIndexes.filter((path2) => GLOSSARY_MAP2.test(path2))];
@@ -7203,7 +7549,7 @@ var ruleDocuments = (root, changed, env) => {
   const discover2 = readDiscover(root);
   const dirs = new Set(changed.flatMap(ancestors));
   const indexes = sorted(
-    [...dirs].flatMap((dir2) => discover2.rules.map((name) => dir2 === "" ? name : `${dir2}/${name}`)).filter((path2) => existsSync17(join35(root, path2)))
+    [...dirs].flatMap((dir2) => discover2.rules.map((name) => dir2 === "" ? name : `${dir2}/${name}`)).filter((path2) => existsSync19(join37(root, path2)))
   );
   const documents = gitList(root, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   const reviewRules = env["REVIEW_RULES"];
@@ -7226,7 +7572,7 @@ var covers2 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
 var rulesFor2 = (inputs, files) => [...inputs.indexes, ...inputs.standards, ...inputs.glossaries].filter((path2) => files.some((file) => covers2(inputs.scopes[path2] ?? "", file)));
 
 // src/review/scope.ts
-import { existsSync as existsSync18, readFileSync as readFileSync32 } from "node:fs";
+import { existsSync as existsSync20, readFileSync as readFileSync33 } from "node:fs";
 var PATCH = ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff"];
 var gitOut = (root, args, input) => {
   const result = git(args, root, input);
@@ -7283,8 +7629,8 @@ var rereviewScope = (root, state, base) => {
   return { kind: "patches", files: changed, total, renamed };
 };
 var readReviewedState = (path2) => {
-  if (!existsSync18(path2)) throw new Error(`no state at ${path2}`);
-  return JSON.parse(readFileSync32(path2, "utf8"));
+  if (!existsSync20(path2)) throw new Error(`no state at ${path2}`);
+  return JSON.parse(readFileSync33(path2, "utf8"));
 };
 
 // src/review/layout.ts
@@ -7638,12 +7984,12 @@ var loadProjectConfig = (root) => {
   const file = projectConfigFile(root);
   if (file === void 0) return void 0;
   const label = file.root === root ? `.jig/${PROJECT_CONFIG}` : `${toSlash(file.root)}/.jig/${PROJECT_CONFIG}`;
-  const config = parseProjectConfig(readFileSync33(file.path, "utf8"), label);
-  const missing = config.projectAngles.filter((angle) => !existsSync19(join36(file.root, angle.file)));
+  const config = parseProjectConfig(readFileSync34(file.path, "utf8"), label);
+  const missing = config.projectAngles.filter((angle) => !existsSync21(join38(file.root, angle.file)));
   if (missing.length > 0) {
     throw new Error(`${label}: ${missing.map((angle) => `${childPath(childPath("$.angles", angle.name), "file")}: ${angle.file} not found under the repository root`).join("; ")}`);
   }
-  return { label, config: { ...config, projectAngles: config.projectAngles.map((angle) => ({ ...angle, file: toSlash(join36(file.root, angle.file)) })) } };
+  return { label, config: { ...config, projectAngles: config.projectAngles.map((angle) => ({ ...angle, file: toSlash(join38(file.root, angle.file)) })) } };
 };
 var firstLine3 = (text4) => text4.split("\n")[0]?.trim() || void 0;
 var gitLine = (args, root) => {
@@ -7702,14 +8048,14 @@ var angleAtoms = (text4) => {
   return [...header.matchAll(/`([^`]+)`/g)].map((match) => match[1] ?? "").filter((name) => name !== "");
 };
 var readsFor = (pluginRoot, angles, projectFiles2 = []) => {
-  const angleDir = join36(pluginRoot, "skills", "jig-review", "angles");
-  const atomDir = join36(pluginRoot, "atoms");
-  const names = existsSync19(angleDir) ? readdirSync16(angleDir) : [];
+  const angleDir = join38(pluginRoot, "skills", "jig-review", "angles");
+  const atomDir = join38(pluginRoot, "atoms");
+  const names = existsSync21(angleDir) ? readdirSync16(angleDir) : [];
   const files = [
-    ...angles.flatMap((angle) => names.filter((name) => name.startsWith(`${angle}.`) && name.endsWith(".md")).map((name) => join36(angleDir, name))),
+    ...angles.flatMap((angle) => names.filter((name) => name.startsWith(`${angle}.`) && name.endsWith(".md")).map((name) => join38(angleDir, name))),
     ...projectFiles2
   ];
-  const atoms = [...new Set(files.flatMap((file) => angleAtoms(readFileSync33(file, "utf8"))))].map((name) => join36(atomDir, `${name}.md`)).filter((path2) => existsSync19(path2));
+  const atoms = [...new Set(files.flatMap((file) => angleAtoms(readFileSync34(file, "utf8"))))].map((name) => join38(atomDir, `${name}.md`)).filter((path2) => existsSync21(path2));
   return { angles: files.map(toSlash), atoms: atoms.map(toSlash), diff: [], rules: [] };
 };
 var angleList = (angles) => angles.join("+");
@@ -7820,8 +8166,8 @@ var formatReport = (report) => {
     lines2.push("verify: no judge subagents; every finder proves its own candidates, you dedup and apply the verdicts");
   } else {
     lines2.push(`verify: you judge every candidate by the gate files; one judge subagent for the Important ones, ${plan.verify.tier}/${plan.verify.effort}`);
-    for (const judge2 of report.judge) {
-      lines2.push(`  candidates from ${judge2.finderModel} \u2192 judge ${judge2.judgeModel}${judge2.same ? " (same model: one model in the tier)" : ""}`);
+    for (const judge3 of report.judge) {
+      lines2.push(`  candidates from ${judge3.finderModel} \u2192 judge ${judge3.judgeModel}${judge3.same ? " (same model: one model in the tier)" : ""}`);
     }
     if (report.judge.length === 0) lines2.push(`  judge: a ${plan.verify.tier} model other than the finder's`);
   }
@@ -7856,7 +8202,7 @@ var partitionInput = (stats, root, testPaths) => stats.filter((stat) => !isUnrev
   return { path: stat.path, kind, countedLines: kind === "code" ? stat.added + stat.deleted : 0 };
 });
 var newRunId = () => `${Date.now().toString(36)}-${randomBytes2(3).toString("hex")}`;
-var reviewDirOf = (root, state) => state ? join36(ensureJigDir(listWorktrees(root)[0]?.path ?? root).runs, "review") : join36(tmpdir2(), "jig-review");
+var reviewDirOf = (root, state) => state ? join38(ensureJigDir(listWorktrees(root)[0]?.path ?? root).runs, "review") : join38(tmpdir2(), "jig-review");
 var formulaOf = (plan, lines2, policy) => {
   if (plan.grouping === "pending") return "by the project policy, not by lines: group the code files below, then run again with --partition";
   if (plan.grouping === "groups") return `${plan.partitions.length} from --partition${policy ? ", grouped by the project policy" : ""}; two finders each`;
@@ -7955,7 +8301,7 @@ var buildReport = (root, options) => {
     mode,
     state,
     rereview,
-    skill: toSlash(join36(pluginRoot, "skills", "jig-review")),
+    skill: toSlash(join38(pluginRoot, "skills", "jig-review")),
     steps: stepsFor(plan, mode, state),
     reads: Object.fromEntries(readers),
     maxParallel,
@@ -7985,7 +8331,7 @@ var toRootPaths = (root, cwd, paths) => {
   const from = realPath(cwd);
   return paths.map((path2) => {
     if (path2.startsWith(":")) return path2;
-    const fromRoot = toSlash(relative7(realPath(root), resolve15(from, path2)));
+    const fromRoot = toSlash(relative7(realPath(root), resolve16(from, path2)));
     if (fromRoot === ".." || fromRoot.startsWith("../") || isAbsolute8(fromRoot)) throw new Error(`${path2} is outside the repository`);
     return fromRoot === "" ? "." : fromRoot;
   });
@@ -8050,7 +8396,7 @@ var EXIT_USAGE4 = 2;
 var CLI_SESSION = "cli";
 var MAX_BUFFER2 = 64 * 1024 * 1024;
 var isBreakIt = (entry) => entry.kind === "break-it" || entry.kind === "bug-bash";
-var WAIVED_BY_SKIP = /* @__PURE__ */ new Set(["ui-matrix"]);
+var WAIVED_BY_SKIP = /* @__PURE__ */ new Set(["ui-matrix", "ui-council"]);
 var VERDICTS = ["PASS", "PASS+NOTES", "FAIL"];
 var VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join("|")} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`;
 var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"';
@@ -8069,11 +8415,11 @@ var requireRoot = (cwd) => {
   return root;
 };
 var workingTree = (root) => {
-  const dir2 = mkdtempSync(join37(tmpdir3(), "jig-pre-mr-"));
+  const dir2 = mkdtempSync(join39(tmpdir3(), "jig-pre-mr-"));
   try {
-    const index = join37(dir2, "index");
+    const index = join39(dir2, "index");
     const current = gitLine2(["rev-parse", "--git-path", "index"], root);
-    if (current !== void 0 && existsSync20(resolve16(root, current))) copyFileSync4(resolve16(root, current), index);
+    if (current !== void 0 && existsSync22(resolve17(root, current))) copyFileSync5(resolve17(root, current), index);
     const withIndex = (args) => spawnSync5("git", args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: "utf8", windowsHide: true, maxBuffer: MAX_BUFFER2 });
     const added = withIndex(["add", "-A"]);
     if (added.status !== 0) throw new Error(`git add -A into a temporary index failed: ${String(added.stderr).trim()}`);
@@ -8082,7 +8428,7 @@ var workingTree = (root) => {
     if (tree.status !== 0 || sha === "") throw new Error(`git write-tree failed: ${String(tree.stderr).trim()}`);
     return sha;
   } finally {
-    rmSync9(dir2, { recursive: true, force: true });
+    rmSync10(dir2, { recursive: true, force: true });
   }
 };
 var snapshot2 = (root) => {
@@ -8108,7 +8454,7 @@ var recordsOf = (root) => {
   const seen = /* @__PURE__ */ new Set();
   const records = [];
   for (const path2 of [root, ...paths]) {
-    const key = resolve16(path2).replace(/\\/g, "/").toLowerCase();
+    const key = resolve17(path2).replace(/\\/g, "/").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     records.push(...readJournal(path2).filter((entry) => entry.kind === "proof" || isBreakIt(entry) || entry.kind === "skip-verify" || entry.kind === "verdict"));
@@ -8368,9 +8714,9 @@ var parseJsonPages = (text4) => {
 };
 
 // src/review-cycle/forge.ts
-import { mkdtempSync as mkdtempSync2, rmSync as rmSync10, writeFileSync as writeFileSync12 } from "node:fs";
+import { mkdtempSync as mkdtempSync2, rmSync as rmSync11, writeFileSync as writeFileSync13 } from "node:fs";
 import { tmpdir as tmpdir4 } from "node:os";
-import { join as join38 } from "node:path";
+import { join as join40 } from "node:path";
 var detectForge = (remote) => /github/i.test(remote) ? "github" : "gitlab";
 var isObject4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text2 = (value) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
@@ -8507,13 +8853,13 @@ var gitlabForge = (exec, cwd) => {
     },
     reply(iid, discussionId, body) {
       const path2 = `${mr(iid)}/discussions/${discussionId}/notes`;
-      const dir2 = mkdtempSync2(join38(tmpdir4(), "jig-note-"));
+      const dir2 = mkdtempSync2(join40(tmpdir4(), "jig-note-"));
       try {
-        const payload = join38(dir2, "payload.json");
-        writeFileSync12(payload, JSON.stringify({ body }));
+        const payload = join40(dir2, "payload.json");
+        writeFileSync13(payload, JSON.stringify({ body }));
         cli.run(["api", "--method", "POST", path2, "-H", "Content-Type: application/json", "--input", payload], `api POST ${path2}`);
       } finally {
-        rmSync10(dir2, { recursive: true, force: true });
+        rmSync11(dir2, { recursive: true, force: true });
       }
     },
     resolve(iid, discussionId) {
@@ -8689,9 +9035,9 @@ var runMr = (args, exec = spawnExec) => {
 };
 
 // src/review/cost.ts
-import { appendFileSync as appendFileSync5, existsSync as existsSync21, mkdirSync as mkdirSync17, readdirSync as readdirSync17, readFileSync as readFileSync34, statSync as statSync14 } from "node:fs";
+import { appendFileSync as appendFileSync5, existsSync as existsSync23, mkdirSync as mkdirSync18, readdirSync as readdirSync17, readFileSync as readFileSync35, statSync as statSync14 } from "node:fs";
 import { homedir as homedir3 } from "node:os";
-import { basename as basename7, dirname as dirname16, join as join39 } from "node:path";
+import { basename as basename8, dirname as dirname16, join as join41 } from "node:path";
 import { parseArgs as parseArgs5 } from "node:util";
 var ROLES = ["pass", "runner", "finder", "judge", "deepener", "outcome", "poster", "other"];
 var ROLE_PATTERNS = [
@@ -8830,30 +9176,30 @@ var readSessionRuns = (text4, session, prices, subagents) => {
     };
   });
 };
-var claudeProjectsDir = (env = process.env) => join39(env["CLAUDE_CONFIG_DIR"] ?? join39(homedir3(), ".claude"), "projects");
+var claudeProjectsDir = (env = process.env) => join41(env["CLAUDE_CONFIG_DIR"] ?? join41(homedir3(), ".claude"), "projects");
 var projectSlug = (dir2) => dir2.replace(/[^a-zA-Z0-9]/g, "-");
 var TRANSCRIPTS_ONLY = "jig review cost reads Claude Code transcripts only";
 var resolveSessionDir = (given, projectDir, projectsDir) => {
-  if (given !== void 0 && existsSync21(join39(given, "subagents"))) return given;
+  if (given !== void 0 && existsSync23(join41(given, "subagents"))) return given;
   if (given !== void 0) {
-    const found = existsSync21(projectsDir) ? readdirSync17(projectsDir).map((slug2) => join39(projectsDir, slug2, given)).find((dir2) => existsSync21(dir2)) : void 0;
+    const found = existsSync23(projectsDir) ? readdirSync17(projectsDir).map((slug2) => join41(projectsDir, slug2, given)).find((dir2) => existsSync23(dir2)) : void 0;
     if (found === void 0) throw new Error(`session ${given} not found under ${toSlash(projectsDir)}; ${TRANSCRIPTS_ONLY}`);
     return found;
   }
-  const slugDir = join39(projectsDir, projectSlug(projectDir));
-  if (!existsSync21(slugDir)) throw new Error(`no sessions for ${toSlash(projectDir)} under ${toSlash(projectsDir)}; ${TRANSCRIPTS_ONLY}`);
-  const sessions = readdirSync17(slugDir).map((name) => join39(slugDir, name)).filter((dir2) => existsSync21(join39(dir2, "subagents"))).sort((left, right) => statSync14(right).mtimeMs - statSync14(left).mtimeMs);
+  const slugDir = join41(projectsDir, projectSlug(projectDir));
+  if (!existsSync23(slugDir)) throw new Error(`no sessions for ${toSlash(projectDir)} under ${toSlash(projectsDir)}; ${TRANSCRIPTS_ONLY}`);
+  const sessions = readdirSync17(slugDir).map((name) => join41(slugDir, name)).filter((dir2) => existsSync23(join41(dir2, "subagents"))).sort((left, right) => statSync14(right).mtimeMs - statSync14(left).mtimeMs);
   if (sessions[0] === void 0) throw new Error(`no session with subagents under ${toSlash(slugDir)}; ${TRANSCRIPTS_ONLY}`);
   return sessions[0];
 };
 var readAgents = (sessionDir2, prices) => {
-  const subagents = join39(sessionDir2, "subagents");
+  const subagents = join41(sessionDir2, "subagents");
   const sessionTranscript = `${sessionDir2}.jsonl`;
-  const sessionIds = existsSync21(sessionTranscript) ? messageIds(readFileSync34(sessionTranscript, "utf8")) : /* @__PURE__ */ new Set();
+  const sessionIds = existsSync23(sessionTranscript) ? messageIds(readFileSync35(sessionTranscript, "utf8")) : /* @__PURE__ */ new Set();
   const read = readdirSync17(subagents).filter((name) => name.endsWith(".jsonl")).map((name) => {
-    const metaPath = join39(subagents, name.replace(/\.jsonl$/, ".meta.json"));
-    const meta = existsSync21(metaPath) ? JSON.parse(readFileSync34(metaPath, "utf8")) : {};
-    return { id: name.replace(/^agent-/, "").replace(/\.jsonl$/, ""), meta, text: readFileSync34(join39(subagents, name), "utf8") };
+    const metaPath = join41(subagents, name.replace(/\.jsonl$/, ".meta.json"));
+    const meta = existsSync23(metaPath) ? JSON.parse(readFileSync35(metaPath, "utf8")) : {};
+    return { id: name.replace(/^agent-/, "").replace(/\.jsonl$/, ""), meta, text: readFileSync35(join41(subagents, name), "utf8") };
   });
   const idsByAgent = new Map(read.map((agent) => [agent.id, messageIds(agent.text)]));
   return read.map(({ id, meta, text: text4 }) => {
@@ -8899,11 +9245,11 @@ var groupByLatestRunner = (agents) => {
   return [...groups.values()];
 };
 var readStates = (projectRoot) => {
-  const dir2 = join39(projectRoot, ".jig", "runs", "review");
-  if (!existsSync21(dir2)) return [];
+  const dir2 = join41(projectRoot, ".jig", "runs", "review");
+  if (!existsSync23(dir2)) return [];
   return readdirSync17(dir2).filter((name) => /^[0-9a-f]+\.json$/.test(name)).flatMap((name) => {
     try {
-      return [JSON.parse(readFileSync34(join39(dir2, name), "utf8"))];
+      return [JSON.parse(readFileSync35(join41(dir2, name), "utf8"))];
     } catch {
       return [];
     }
@@ -8963,8 +9309,8 @@ var formatSession = (session, agents, groups) => {
   lines2.push("", "prices are estimates: per 1M tokens from ~/.jig/config.jsonc `prices`, else built-in list prices; cache write 5m \xD71.25, 1h \xD72, cache read \xD70.1");
   return lines2.join("\n");
 };
-var costLogPath = (env = process.env) => env["JIG_COST_LOG"] ?? join39(homedir3(), ".jig", "review-cost.jsonl");
-var readLog = (path2) => existsSync21(path2) ? readFileSync34(path2, "utf8").split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line)) : [];
+var costLogPath = (env = process.env) => env["JIG_COST_LOG"] ?? join41(homedir3(), ".jig", "review-cost.jsonl");
+var readLog = (path2) => existsSync23(path2) ? readFileSync35(path2, "utf8").split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line)) : [];
 var toRecords = (session, project, groups) => groups.filter((group) => group.runner !== void 0).map((group) => {
   const usage2 = emptyUsage();
   group.agents.forEach((agent) => addUsage(usage2, agent.usage));
@@ -8986,7 +9332,7 @@ var recordRuns = (path2, records) => {
   const known = new Set(readLog(path2).map((record2) => record2.runner));
   const fresh = records.filter((record2) => !known.has(record2.runner));
   if (fresh.length === 0) return 0;
-  mkdirSync17(dirname16(path2), { recursive: true });
+  mkdirSync18(dirname16(path2), { recursive: true });
   appendFileSync5(path2, fresh.map((record2) => `${JSON.stringify(record2)}
 `).join(""));
   return fresh.length;
@@ -9021,7 +9367,7 @@ var formatReport2 = (records, by) => {
 var projectName = (root) => {
   const remote = git(["remote", "get-url", "origin"], root);
   const url = remote.ok ? remote.stdout.trim() : "";
-  return url === "" ? basename7(root) : url.replace(/\.git$/, "").replace(/^.*[/:]([^/:]+\/[^/:]+)$/, "$1");
+  return url === "" ? basename8(root) : url.replace(/\.git$/, "").replace(/^.*[/:]([^/:]+\/[^/:]+)$/, "$1");
 };
 var USAGE6 = "usage: jig review cost [<session id or dir>] [--project <dir>] [--record] [--json] | jig review cost --report [--by project|week]";
 var runReviewCost = (args) => {
@@ -9051,10 +9397,10 @@ var runReviewCost = (args) => {
   if (loaded.error !== void 0) throw new Error(`${loaded.label}: ${loaded.error}`);
   const prices = { ...DEFAULT_PRICES, ...loaded.config.prices };
   const sessionDir2 = resolveSessionDir(positionals[0], projectRoot, claudeProjectsDir());
-  const session = basename7(sessionDir2);
+  const session = basename8(sessionDir2);
   const subagents = readAgents(sessionDir2, prices);
   const transcript = `${sessionDir2}.jsonl`;
-  const agents = [...existsSync21(transcript) ? readSessionRuns(readFileSync34(transcript, "utf8"), session, prices, subagents) : [], ...subagents];
+  const agents = [...existsSync23(transcript) ? readSessionRuns(readFileSync35(transcript, "utf8"), session, prices, subagents) : [], ...subagents];
   const groups = groupByLatestRunner(agents);
   attachStates(groups, projectRoot);
   if (values.json === true) {
@@ -9074,7 +9420,7 @@ var runReviewCost = (args) => {
 };
 
 // src/review/route.ts
-import { readFileSync as readFileSync35 } from "node:fs";
+import { readFileSync as readFileSync36 } from "node:fs";
 import { parseArgs as parseArgs6 } from "node:util";
 var FORGE_CONTEXT_LINES = 3;
 var gitOut2 = (root, args) => {
@@ -9163,15 +9509,15 @@ var runReviewRoute = (args) => {
   const { values, positionals } = parseArgs6({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
   const [path2, base, head] = positionals;
   if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE7);
-  const state = JSON.parse(readFileSync35(path2, "utf8"));
+  const state = JSON.parse(readFileSync36(path2, "utf8"));
   process.stdout.write(`${formatRoutes(routeFindings(process.cwd(), state, base, head, values.hold ?? [])).join("\n")}
 `);
   return 0;
 };
 
 // src/review/glossary-avoid.ts
-import { readFileSync as readFileSync36 } from "node:fs";
-import { join as join40 } from "node:path";
+import { readFileSync as readFileSync37 } from "node:fs";
+import { join as join42 } from "node:path";
 var AVOID_MARKER = /(?:^|[\s(|>*_-])[_*]{0,2}(?:avoid|не\s+использовать|избегать)[_*]{0,2}\s*:\s*[_*]{0,2}/iu;
 var isMarkdown2 = createMatcher(["**/*.md"]);
 var wordsOf = (text4) => (text4.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((token) => token.split(new RegExp("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})", "u"))).map((word) => word.toLowerCase());
@@ -9204,7 +9550,7 @@ var addedLines = (root, mergeBase, paths) => {
 };
 var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
 var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
-  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync36(join40(root, path2), "utf8")) }));
+  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync37(join42(root, path2), "utf8")) }));
   if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
   const hits = /* @__PURE__ */ new Map();
   for (const added of addedLines(root, mergeBase, paths)) {
@@ -9252,7 +9598,7 @@ var runReviewRules = (args) => {
 };
 
 // src/review/state-summary.ts
-import { readFileSync as readFileSync37 } from "node:fs";
+import { readFileSync as readFileSync38 } from "node:fs";
 var SUMMARY_WIDTH = 100;
 var SHA_WIDTH = 12;
 var short = (value, width) => {
@@ -9286,7 +9632,7 @@ var summarizeState = (state) => {
 var runReviewState = (args) => {
   const [path2] = args;
   if (path2 === void 0 || args.length > 1) throw new Error("usage: jig review state <state file>");
-  process.stdout.write(`${summarizeState(JSON.parse(readFileSync37(path2, "utf8")))}
+  process.stdout.write(`${summarizeState(JSON.parse(readFileSync38(path2, "utf8")))}
 `);
   return 0;
 };
@@ -9306,14 +9652,14 @@ var runReview = (args) => {
 };
 
 // src/review-cycle/review-cycle.ts
-import { existsSync as existsSync25, readdirSync as readdirSync19, readFileSync as readFileSync40 } from "node:fs";
-import { basename as basename9, relative as relative8, resolve as resolve18 } from "node:path";
+import { existsSync as existsSync27, readdirSync as readdirSync19, readFileSync as readFileSync41 } from "node:fs";
+import { basename as basename10, relative as relative8, resolve as resolve19 } from "node:path";
 import { parseArgs as parseArgs7 } from "node:util";
 
 // src/review-cycle/adapter.ts
-import { existsSync as existsSync22 } from "node:fs";
+import { existsSync as existsSync24 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
-import { dirname as dirname17, extname as extname4, isAbsolute as isAbsolute9, join as join41, resolve as resolve17 } from "node:path";
+import { dirname as dirname17, extname as extname4, isAbsolute as isAbsolute9, join as join43, resolve as resolve18 } from "node:path";
 var nativePath2 = (path2, platform = process.platform) => {
   if (platform !== "win32") return path2;
   const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(path2);
@@ -9356,8 +9702,8 @@ var findBash = (env = process.env, platform = process.platform) => {
   const git2 = findInPath("git.exe", env);
   if (git2 !== void 0) {
     for (const root of [dirname17(dirname17(git2)), dirname17(dirname17(dirname17(git2)))]) {
-      const candidate = join41(root, "bin", "bash.exe");
-      if (existsSync22(candidate)) return candidate;
+      const candidate = join43(root, "bin", "bash.exe");
+      if (existsSync24(candidate)) return candidate;
     }
   }
   const bash = findInPath("bash", env);
@@ -9375,11 +9721,11 @@ var adapterCommand = (path2, env = process.env, platform = process.platform) => 
   return [path2];
 };
 var resolveAdapterPath = (path2, base) => {
-  if (path2 === "~" || path2.startsWith("~/")) return join41(homedir4(), path2.slice(1));
-  return isAbsolute9(path2) ? path2 : resolve17(base, path2);
+  if (path2 === "~" || path2.startsWith("~/")) return join43(homedir4(), path2.slice(1));
+  return isAbsolute9(path2) ? path2 : resolve18(base, path2);
 };
 var scriptAdapter = (path2, exec, cwd) => {
-  if (!existsSync22(path2)) throw new EnvironmentError(`process adapter not found: ${path2}`);
+  if (!existsSync24(path2)) throw new EnvironmentError(`process adapter not found: ${path2}`);
   const [command, ...prefix] = adapterCommand(path2);
   if (command === void 0) throw new EnvironmentError(`process adapter: cannot run ${path2}`);
   const op = (args) => {
@@ -9485,20 +9831,20 @@ var reviewDecision = (facts2) => {
 
 // src/review-cycle/import-state.ts
 import { createHash as createHash9 } from "node:crypto";
-import { copyFileSync as copyFileSync6, existsSync as existsSync24, mkdirSync as mkdirSync18, readdirSync as readdirSync18, readFileSync as readFileSync39, statSync as statSync15, writeFileSync as writeFileSync14 } from "node:fs";
+import { copyFileSync as copyFileSync7, existsSync as existsSync26, mkdirSync as mkdirSync19, readdirSync as readdirSync18, readFileSync as readFileSync40, statSync as statSync15, writeFileSync as writeFileSync15 } from "node:fs";
 import { tmpdir as tmpdir5 } from "node:os";
-import { basename as basename8, dirname as dirname18, join as join43 } from "node:path";
+import { basename as basename9, dirname as dirname18, join as join45 } from "node:path";
 
 // src/review-cycle/state.ts
 import { createHash as createHash8 } from "node:crypto";
-import { copyFileSync as copyFileSync5, existsSync as existsSync23, readFileSync as readFileSync38, writeFileSync as writeFileSync13 } from "node:fs";
-import { join as join42 } from "node:path";
+import { copyFileSync as copyFileSync6, existsSync as existsSync25, readFileSync as readFileSync39, writeFileSync as writeFileSync14 } from "node:fs";
+import { join as join44 } from "node:path";
 var FINDING_STATUSES = ["open", "fixed", "skipped", "unverified", "no_change_needed", "optional"];
 var reviewStateKey = (remote, target) => {
   const content = Buffer.from(`${remote}:${target}`, "utf8");
   return createHash8("sha1").update(`blob ${content.length}\0`).update(content).digest("hex").slice(0, 12);
 };
-var reviewStatePath = (mainRoot, remote, target) => join42(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
+var reviewStatePath = (mainRoot, remote, target) => join44(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
 var isObject5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var optionalText = (value) => typeof value === "string" && value !== "" ? value : void 0;
 var isStatus = (value) => typeof value === "string" && FINDING_STATUSES.includes(value);
@@ -9533,10 +9879,10 @@ var parseReviewState = (text4, label) => {
   return { lastReviewedSha: optionalText(raw["last_reviewed_sha"]), diffHash: optionalText(raw["diff_hash"]), findings };
 };
 var readReviewState = (path2) => {
-  if (!existsSync23(path2)) return void 0;
+  if (!existsSync25(path2)) return void 0;
   let text4;
   try {
-    text4 = readFileSync38(path2, "utf8");
+    text4 = readFileSync39(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -9580,16 +9926,16 @@ var specHold = (state, spec2) => {
   return state.findings.filter((finding) => finding.category === "spec" && finding.status === "open" && finding.discussionId === void 0 && !isQuoted(finding)).map((finding) => finding.id);
 };
 var updateFindings = (path2, ids, backup, change, now) => {
-  if (ids.length === 0 || !existsSync23(path2)) return 0;
-  const raw = JSON.parse(readFileSync38(path2, "utf8"));
+  if (ids.length === 0 || !existsSync25(path2)) return 0;
+  const raw = JSON.parse(readFileSync39(path2, "utf8"));
   if (!isObject5(raw) || !Array.isArray(raw["findings"])) throw new EnvironmentError(`${path2}: no findings array`);
   const hits = raw["findings"].filter(
     (finding) => isObject5(finding) && typeof finding["discussion_id"] === "string" && ids.includes(finding["discussion_id"])
   );
   if (hits.length === 0) return 0;
-  copyFileSync5(path2, `${path2}.bak-${backup}-${now.toISOString().replace(/[:.]/g, "-")}`);
+  copyFileSync6(path2, `${path2}.bak-${backup}-${now.toISOString().replace(/[:.]/g, "-")}`);
   hits.forEach(change);
-  writeFileSync13(path2, `${JSON.stringify(raw, null, 2)}
+  writeFileSync14(path2, `${JSON.stringify(raw, null, 2)}
 `);
   return hits.length;
 };
@@ -9603,7 +9949,7 @@ var withdrawFromState = (path2, gone, now = /* @__PURE__ */ new Date()) => updat
 
 // src/review-cycle/import-state.ts
 var LEGACY_STATE_DIR = "claude-review";
-var defaultImportDir = () => join43(tmpdir5(), LEGACY_STATE_DIR);
+var defaultImportDir = () => join45(tmpdir5(), LEGACY_STATE_DIR);
 var legacyStateKey = (remote, iid) => createHash9("sha1").update(`${remote}:${iid}`).digest("hex").slice(0, 12);
 var LEGACY_FILE = /^(.+)-([0-9a-f]{12})\.json$/;
 var MAX_IID = 99999;
@@ -9686,7 +10032,7 @@ var finishedAt = (raw, path2) => {
 };
 var readJson = (path2) => {
   try {
-    return JSON.parse(readFileSync39(path2, "utf8"));
+    return JSON.parse(readFileSync40(path2, "utf8"));
   } catch {
     return void 0;
   }
@@ -9694,7 +10040,7 @@ var readJson = (path2) => {
 var sameJson = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 var importLegacyStates = (options) => {
   const { from, mainRoot, remote, dryRun } = options;
-  if (!existsSync24(from)) throw new EnvironmentError(`no such directory ${toSlash(from)}`);
+  if (!existsSync26(from)) throw new EnvironmentError(`no such directory ${toSlash(from)}`);
   const lines2 = [];
   let imported = 0;
   let skipped = 0;
@@ -9706,7 +10052,7 @@ var importLegacyStates = (options) => {
   for (const name of readdirSync18(from).sort()) {
     const fileKey = LEGACY_FILE.exec(name)?.[2];
     if (fileKey === void 0) continue;
-    const source = join43(from, name);
+    const source = join45(from, name);
     const raw = readJson(source);
     if (!isObject6(raw) || raw["remote"] !== remote) {
       other++;
@@ -9725,8 +10071,8 @@ var importLegacyStates = (options) => {
       continue;
     }
     const destination = reviewStatePath(mainRoot, remote, String(iid));
-    const { state, dropped } = convertLegacyState(raw, basename8(destination, ".json"), iid);
-    if (existsSync24(destination)) {
+    const { state, dropped } = convertLegacyState(raw, basename9(destination, ".json"), iid);
+    if (existsSync26(destination)) {
       const current = readJson(destination);
       if (sameJson(current, state)) {
         skip(label, "already imported");
@@ -9736,11 +10082,11 @@ var importLegacyStates = (options) => {
         skip(label, `jig state ${toSlash(destination)} is as new or newer`);
         continue;
       }
-      if (!dryRun) copyFileSync6(destination, `${destination}.bak-import-${(options.now ?? /* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`);
+      if (!dryRun) copyFileSync7(destination, `${destination}.bak-import-${(options.now ?? /* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`);
     }
     if (!dryRun) {
-      mkdirSync18(dirname18(destination), { recursive: true });
-      writeFileSync14(destination, `${JSON.stringify(state, null, 2)}
+      mkdirSync19(dirname18(destination), { recursive: true });
+      writeFileSync15(destination, `${JSON.stringify(state, null, 2)}
 `);
     }
     imported++;
@@ -9841,7 +10187,7 @@ var adapterFor = (repo, flag, deps) => {
   if (configured !== void 0) return scriptAdapter(resolveAdapterPath(configured, repo.mainRoot), deps.exec, repo.mainRoot);
   return defaultAdapter(repo.forge, repo.mainRoot);
 };
-var reviewWorktreePath = (repo, iid) => resolve18(repo.mainRoot, repo.worktreesDir, `${basename9(repo.mainRoot)}-review-${iid}`);
+var reviewWorktreePath = (repo, iid) => resolve19(repo.mainRoot, repo.worktreesDir, `${basename10(repo.mainRoot)}-review-${iid}`);
 var fetched = (root, ref) => git(["fetch", "-q", "--no-tags", "origin", ref], root).ok ? git(["rev-parse", "FETCH_HEAD"], root).stdout.trim() : void 0;
 var hasCommit = (root, sha) => git(["cat-file", "-e", `${sha}^{commit}`], root).ok || fetched(root, sha) !== void 0;
 var hasReviewedDiff = (root, head, reviewedHash) => {
@@ -9858,7 +10204,7 @@ var occupancyOf = (repo, worktree) => {
   const entry = worktreesOf(repo.mainRoot).find((candidate) => samePath(candidate.path, worktree));
   if (entry !== void 0 && !entry.isPrunable) return "busy";
   if (entry !== void 0) git(["worktree", "prune"], repo.mainRoot);
-  if (!existsSync25(worktree)) return "free";
+  if (!existsSync27(worktree)) return "free";
   try {
     return readdirSync19(worktree).length === 0 ? "free" : "foreign";
   } catch {
@@ -9954,7 +10300,7 @@ var queue = (args, deps) => {
   const { values } = parse2(args);
   const cache = /* @__PURE__ */ new Map();
   const repos = (dir2) => {
-    const key = toSlash(resolve18(dir2)).toLowerCase();
+    const key = toSlash(resolve19(dir2)).toLowerCase();
     const known = cache.get(key);
     if (known !== void 0) return known;
     const repo = repoContext(dir2, deps.exec);
@@ -9979,20 +10325,20 @@ var queue = (args, deps) => {
 };
 var statePath = (args, deps) => {
   const { values, positionals } = parse2(args);
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   deps.print(toSlash(reviewStatePath(repo.mainRoot, repo.remote, String(mrNumber(positionals[0])))));
   return 0;
 };
 var importState = (args, deps) => {
   const { values, positionals } = parse2(args);
   if (positionals.length > 0) throw new UsageError2(`import-state takes no positional arguments, got ${positionals.join(" ")}`);
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   const dryRun = values["dry-run"] === true;
   const probe = toSlash(relative8(repo.mainRoot, reviewStatePath(repo.mainRoot, repo.remote, "0")));
   if (!dryRun && !git(["check-ignore", "-q", probe], repo.mainRoot).ok) {
     throw new EnvironmentError(`${probe} is not gitignored in ${toSlash(repo.mainRoot)}: ignore .jig/runs/ first`);
   }
-  const from = values.from === void 0 ? defaultImportDir() : resolve18(deps.cwd, values.from);
+  const from = values.from === void 0 ? defaultImportDir() : resolve19(deps.cwd, values.from);
   importLegacyStates({ from, mainRoot: repo.mainRoot, remote: repo.remote, dryRun }).lines.forEach((line) => deps.print(line));
   return 0;
 };
@@ -10011,7 +10357,7 @@ var spec = (args, deps) => {
 };
 var readText5 = (path2) => {
   try {
-    return readFileSync40(path2, "utf8");
+    return readFileSync41(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -10020,8 +10366,8 @@ var reconcileCommand = (args, deps) => {
   const { positionals } = parse2(args);
   const [beforePath, tallyArg] = positionals;
   if (beforePath === void 0 || tallyArg === void 0) throw new UsageError2("reconcile needs <state-before|none> <tally>");
-  const tally = parseTally(tallyArg.trim().startsWith("{") ? tallyArg : readText5(resolve18(deps.cwd, tallyArg)));
-  const before = beforePath === "none" ? void 0 : parseReviewState(readText5(resolve18(deps.cwd, beforePath)), beforePath);
+  const tally = parseTally(tallyArg.trim().startsWith("{") ? tallyArg : readText5(resolve19(deps.cwd, tallyArg)));
+  const before = beforePath === "none" ? void 0 : parseReviewState(readText5(resolve19(deps.cwd, beforePath)), beforePath);
   const result = reconcile(before, tally);
   if (result.kind === "ok") {
     deps.print(`OK	standing=${result.standing}	accounted=${result.accounted}`);
@@ -10033,14 +10379,14 @@ var reconcileCommand = (args, deps) => {
 };
 var unresolved = (args, deps) => {
   const { values, positionals } = parse2(args);
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   deps.print(String(countUnresolved(repo.forge.discussions(mrNumber(positionals[0])))));
   return 0;
 };
 var standing = (args, deps) => {
   const { values, positionals } = parse2(args);
   const iid = mrNumber(positionals[0]);
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   const state = readReviewState(reviewStatePath(repo.mainRoot, repo.remote, String(iid)));
   deps.print(String(state === void 0 ? 0 : standingBlocking(blockingFindings(state), repo.forge.discussions(iid))));
   return 0;
@@ -10053,7 +10399,7 @@ var commitsBetween = (root, from, to) => {
 var headCommand = (args, deps) => {
   const { values, positionals } = parse2(args);
   const iid = mrNumber(positionals[0]);
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   const reviewed = values.reviewed ?? readReviewState(reviewStatePath(repo.mainRoot, repo.remote, String(iid)))?.lastReviewedSha;
   if (reviewed === void 0) throw new UsageError2(`head needs --reviewed <sha>: no last_reviewed_sha in the state of !${iid}`);
   const head = repo.forge.head(iid).sha;
@@ -10068,8 +10414,8 @@ var specHoldCommand = (args, deps) => {
   const { positionals } = parse2(args);
   const [state, specFile] = positionals;
   if (state === void 0 || specFile === void 0) throw new UsageError2("spec-hold needs <state> <spec>");
-  const parsed = parseReviewState(readText5(resolve18(deps.cwd, state)), state);
-  specHold(parsed, readText5(resolve18(deps.cwd, specFile))).forEach((id) => deps.print(id));
+  const parsed = parseReviewState(readText5(resolve19(deps.cwd, state)), state);
+  specHold(parsed, readText5(resolve19(deps.cwd, specFile))).forEach((id) => deps.print(id));
   return 0;
 };
 var withdraw = (args, deps) => {
@@ -10077,13 +10423,13 @@ var withdraw = (args, deps) => {
   const [mr, ...ids] = positionals;
   const iid = mrNumber(mr);
   if (ids.length === 0) throw new UsageError2("withdraw needs at least one discussion id");
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   const path2 = reviewStatePath(repo.mainRoot, repo.remote, String(iid));
   const me = repo.forge.me();
   const gone = [];
   const writeState2 = () => {
     const count = withdrawFromState(path2, gone);
-    deps.print(existsSync25(path2) ? `state: ${toSlash(path2)} \xB7 findings withdrawn: ${count}` : "state: none");
+    deps.print(existsSync27(path2) ? `state: ${toSlash(path2)} \xB7 findings withdrawn: ${count}` : "state: none");
   };
   try {
     for (const id of ids) {
@@ -10120,16 +10466,16 @@ var merge = (args, deps) => {
   const iid = mrNumber(mr);
   if (keep === void 0 || duplicates.length === 0) throw new UsageError2("merge needs <keep-discussion-id> and at least one duplicate discussion id");
   if (values.note === void 0) throw new UsageError2("merge needs --note <file>: the reply each duplicate thread gets before it is resolved");
-  const note = readText5(resolve18(deps.cwd, values.note)).trim();
+  const note = readText5(resolve19(deps.cwd, values.note)).trim();
   if (note === "") throw new UsageError2(`merge: ${values.note} is empty`);
-  const repo = repoContext(resolve18(deps.cwd, values.repo ?? "."), deps.exec);
+  const repo = repoContext(resolve19(deps.cwd, values.repo ?? "."), deps.exec);
   if (repo.forge.discussion(iid, keep) === void 0) throw new EnvironmentError(`no thread ${keep} on !${iid} to keep`);
   const path2 = reviewStatePath(repo.mainRoot, repo.remote, String(iid));
   const me = repo.forge.me();
   const merged2 = [];
   const writeState2 = () => {
     const count = mergeInState(path2, merged2);
-    deps.print(existsSync25(path2) ? `state: ${toSlash(path2)} \xB7 findings merged: ${count}` : "state: none");
+    deps.print(existsSync27(path2) ? `state: ${toSlash(path2)} \xB7 findings merged: ${count}` : "state: none");
   };
   try {
     for (const id of duplicates) {
@@ -10220,14 +10566,14 @@ var runReviewCycle = (args) => runReviewCycleWith(args, { exec: spawnExec, cwd: 
 
 // src/slot/slot.ts
 import { spawnSync as spawnSync8 } from "node:child_process";
-import { existsSync as existsSync26, mkdirSync as mkdirSync20, readFileSync as readFileSync42, rmSync as rmSync12, writeFileSync as writeFileSync16 } from "node:fs";
-import { basename as basename10, dirname as dirname20, isAbsolute as isAbsolute10, join as join45, relative as relative9, resolve as resolve19 } from "node:path";
+import { existsSync as existsSync28, mkdirSync as mkdirSync21, readFileSync as readFileSync43, rmSync as rmSync13, writeFileSync as writeFileSync17 } from "node:fs";
+import { basename as basename11, dirname as dirname20, isAbsolute as isAbsolute10, join as join47, relative as relative9, resolve as resolve20 } from "node:path";
 import { parseArgs as parseArgs8 } from "node:util";
 
 // src/slot/guard.ts
 import { spawnSync as spawnSync7 } from "node:child_process";
-import { mkdirSync as mkdirSync19, readFileSync as readFileSync41, rmSync as rmSync11, writeFileSync as writeFileSync15 } from "node:fs";
-import { dirname as dirname19, join as join44 } from "node:path";
+import { mkdirSync as mkdirSync20, readFileSync as readFileSync42, rmSync as rmSync12, writeFileSync as writeFileSync16 } from "node:fs";
+import { dirname as dirname19, join as join46 } from "node:path";
 var HOLD_WINDOW_MS = 2 * 60 * 60 * 1e3;
 var MAX_ANCESTORS = 12;
 var REFLOG_LIMIT = "50";
@@ -10265,11 +10611,11 @@ var ownerIdOf = ({ flag, env = process.env, ppid = process.ppid, infoOf = proces
 };
 var ownerMarkerPath = (dir2) => {
   const gitDir = git(["rev-parse", "--absolute-git-dir"], dir2);
-  return join44(gitDir.ok ? gitDir.stdout.trim() : join44(dir2, ".git"), "jig", "slot-owner.json");
+  return join46(gitDir.ok ? gitDir.stdout.trim() : join46(dir2, ".git"), "jig", "slot-owner.json");
 };
 var readOwner = (dir2) => {
   try {
-    const marker = JSON.parse(readFileSync41(ownerMarkerPath(dir2), "utf8"));
+    const marker = JSON.parse(readFileSync42(ownerMarkerPath(dir2), "utf8"));
     return typeof marker.owner === "string" && typeof marker.commit === "string" && typeof marker.at === "number" ? marker : void 0;
   } catch {
     return void 0;
@@ -10277,12 +10623,12 @@ var readOwner = (dir2) => {
 };
 var writeOwner = (dir2, { owner, commit, now = Date.now() }) => {
   const path2 = ownerMarkerPath(dir2);
-  mkdirSync19(dirname19(path2), { recursive: true });
-  writeFileSync15(path2, `${JSON.stringify({ owner, commit, at: now })}
+  mkdirSync20(dirname19(path2), { recursive: true });
+  writeFileSync16(path2, `${JSON.stringify({ owner, commit, at: now })}
 `);
 };
 var clearOwner = (dir2) => {
-  rmSync11(ownerMarkerPath(dir2), { force: true });
+  rmSync12(ownerMarkerPath(dir2), { force: true });
 };
 var minutesOf = (ms) => Math.max(0, Math.round(ms / 6e4));
 var recentCheckoutEntry = (dir2, now) => {
@@ -10344,7 +10690,7 @@ var slotNumber = (dirName, repo) => {
   return slot >= 1 ? slot : void 0;
 };
 var slotWorktrees = (worktrees, repo) => worktrees.flatMap((worktree) => {
-  const slot = slotNumber(basename10(worktree.path), repo);
+  const slot = slotNumber(basename11(worktree.path), repo);
   return slot === void 0 ? [] : [{ ...worktree, slot }];
 });
 var findDuplicates = (slots) => {
@@ -10380,7 +10726,7 @@ var loadContext = () => {
   const config = loadConfig(projectRoot);
   if (config.error !== void 0) throw new Error(`.jig/config.jsonc: ${config.error}`);
   const mainRoot = listWorktrees(projectRoot)[0]?.path ?? projectRoot;
-  const context = { projectRoot, mainRoot, repo: basename10(mainRoot) };
+  const context = { projectRoot, mainRoot, repo: basename11(mainRoot) };
   if (config.slots !== void 0) {
     context.slots = config.slots;
   }
@@ -10392,22 +10738,22 @@ var loadContext = () => {
 var formatDuplicates = (duplicates) => [...duplicates].map(([slot, group]) => `s${slot}: ${group.map((worktree) => toSlash(worktree.path)).join(", ")}`).join("; ");
 var isTracked2 = (dir2, file) => git(["ls-files", "--error-unmatch", "--", file], dir2).ok;
 var writeLocalFile = (dir2, file, content) => {
-  const path2 = join45(dir2, file);
-  mkdirSync20(dirname20(path2), { recursive: true });
-  writeFileSync16(path2, content);
+  const path2 = join47(dir2, file);
+  mkdirSync21(dirname20(path2), { recursive: true });
+  writeFileSync17(path2, content);
   if (isTracked2(dir2, file)) {
     git(["update-index", "--skip-worktree", "--", file], dir2);
   }
 };
 var insideDir = (dir2, file) => {
-  const path2 = resolve19(dir2, file);
+  const path2 = resolve20(dir2, file);
   const rel = relative9(dir2, path2);
   if (rel === "" || rel.startsWith("..") || isAbsolute10(rel)) throw new Error(`path ${file} leaves the slot dir`);
   return path2;
 };
 var writeEnv = (dir2, target, key, value) => {
   const path2 = insideDir(dir2, target);
-  const text4 = existsSync26(path2) ? readFileSync42(path2, "utf8") : "";
+  const text4 = existsSync28(path2) ? readFileSync43(path2, "utf8") : "";
   writeLocalFile(dir2, target, setEnvValue(text4, key, String(value)));
 };
 var writePorts = (dir2, slots, slot) => {
@@ -10424,7 +10770,7 @@ var worktreeAddArgs = (cwd, dir2, branch) => {
   return branchExists(cwd, branch) ? ["worktree", "add", dir2, branch] : ["worktree", "add", dir2, "-b", branch];
 };
 var reserveSlot = async (context, slots, options) => {
-  const lock = await acquireLock(join45(ensureJigDir(context.mainRoot).cache, SLOT_LOCK));
+  const lock = await acquireLock(join47(ensureJigDir(context.mainRoot).cache, SLOT_LOCK));
   if (lock === void 0) return fail3("slot new is running elsewhere, retry", 1);
   try {
     git(["worktree", "prune"], context.projectRoot);
@@ -10437,7 +10783,7 @@ var reserveSlot = async (context, slots, options) => {
 `);
     }
     const slot = lowestFreeSlot(taken);
-    const dir2 = resolve19(context.mainRoot, slots.worktreesDir, slotDirName(context.repo, slot, options.slug));
+    const dir2 = resolve20(context.mainRoot, slots.worktreesDir, slotDirName(context.repo, slot, options.slug));
     const added = git(worktreeAddArgs(context.projectRoot, dir2, options.branch), context.projectRoot);
     if (!added.ok) return fail3(`git worktree add failed: ${added.stderr.trim()}`, 2);
     return { slot, dir: dir2 };
@@ -10476,7 +10822,7 @@ var slotNew = async (args) => {
   }
   writePorts(dir2, slots, slot);
   for (const cache of slots.clearCache ?? []) {
-    rmSync12(insideDir(dir2, cache), { recursive: true, force: true });
+    rmSync13(insideDir(dir2, cache), { recursive: true, force: true });
   }
   const deps = poolDeps(context, dir2);
   if (deps?.kind === "failed") return fail3(`install failed in slot ${slot} ${toSlash(dir2)}: ${deps.detail}`, 1);
@@ -10625,7 +10971,7 @@ var slotShow = (args) => {
   for (const step of steps.filter((candidate) => candidate.dir !== "." || !isPoolServed(deps))) {
     process.stderr.write(`jig: lock file changed, running ${step.command} in ${step.dir}
 `);
-    const status = runInstall(step.command, resolve19(worktree.path, step.dir));
+    const status = runInstall(step.command, resolve20(worktree.path, step.dir));
     if (status !== 0) return fail3(`install failed (exit ${status}) in slot ${slot} ${toSlash(worktree.path)}`, 1);
   }
   const ports = context.slots === void 0 ? {} : slotPorts(context.slots, slot);
@@ -10648,7 +10994,7 @@ var runSlot = (args) => {
 };
 
 // src/ui/ui.ts
-import { parseArgs as parseArgs13 } from "node:util";
+import { parseArgs as parseArgs14 } from "node:util";
 
 // src/ui/command.ts
 var EXIT_FINDINGS2 = 1;
@@ -10670,7 +11016,7 @@ var requireReferences = (root) => {
 };
 
 // src/ui/mockup/mockup.ts
-import { readFileSync as readFileSync45 } from "node:fs";
+import { readFileSync as readFileSync46 } from "node:fs";
 import { parseArgs as parseArgs9 } from "node:util";
 
 // src/ui/base.ts
@@ -10699,17 +11045,17 @@ var recordPassed = (root, kind, message, io) => {
 };
 
 // src/ui/reuse.ts
-import { existsSync as existsSync27 } from "node:fs";
-import { join as join46 } from "node:path";
+import { existsSync as existsSync29 } from "node:fs";
+import { join as join48 } from "node:path";
 
 // src/ui/text.ts
-import { readFileSync as readFileSync43, statSync as statSync16 } from "node:fs";
+import { readFileSync as readFileSync44, statSync as statSync16 } from "node:fs";
 var MAX_BYTES = 1e6;
 var SNIFF_BYTES = 8e3;
 var readText6 = (path2) => {
   try {
     if (statSync16(path2).size > MAX_BYTES) return void 0;
-    const buffer = readFileSync43(path2);
+    const buffer = readFileSync44(path2);
     return buffer.subarray(0, SNIFF_BYTES).includes(0) ? void 0 : buffer.toString("utf8");
   } catch {
     return void 0;
@@ -10742,7 +11088,7 @@ var rawElementsIn = (text4, elements, lines2) => {
 };
 var changedFiles3 = (root, tracked) => {
   const untracked = (gitStatus(root) ?? []).filter((entry) => entry.status === "??").map((entry) => entry.path);
-  return [.../* @__PURE__ */ new Set([...tracked, ...untracked])].map((path2) => path2.replace(/\\/g, "/")).filter((path2) => existsSync27(join46(root, path2)));
+  return [.../* @__PURE__ */ new Set([...tracked, ...untracked])].map((path2) => path2.replace(/\\/g, "/")).filter((path2) => existsSync29(join48(root, path2)));
 };
 var checkReuse = (root, components, given) => {
   const base = resolveUiBase(root, given, "ui reuse");
@@ -10754,7 +11100,7 @@ var checkReuse = (root, components, given) => {
   for (const file of files) {
     const own = lines2.get(file);
     if (own === void 0) continue;
-    const text4 = readText6(join46(root, file));
+    const text4 = readText6(join48(root, file));
     if (text4 === void 0) continue;
     for (const { line, element } of rawElementsIn(text4, elements, own)) {
       const use = components.map[element] ?? "";
@@ -10796,8 +11142,8 @@ var failureOf = (result) => {
 };
 
 // src/ui/tokens.ts
-import { existsSync as existsSync28, readFileSync as readFileSync44 } from "node:fs";
-import { resolve as resolve20 } from "node:path";
+import { existsSync as existsSync30, readFileSync as readFileSync45 } from "node:fs";
+import { resolve as resolve21 } from "node:path";
 
 // src/ui/tree.ts
 var NODE_KINDS = ["text", "shape", "group", "instance"];
@@ -11043,13 +11389,13 @@ var tokenColor = (token, theme) => theme === void 0 ? token.value : token.themes
 var loadTokens = (root, cwd, source, extraFiles, run3) => {
   const raw = [];
   const errors = [];
-  const files = extraFiles.length > 0 ? extraFiles.map((file) => resolve20(cwd, file)) : source.files.map((file) => resolve20(root, file));
+  const files = extraFiles.length > 0 ? extraFiles.map((file) => resolve21(cwd, file)) : source.files.map((file) => resolve21(root, file));
   for (const file of files) {
-    if (!existsSync28(file)) {
+    if (!existsSync30(file)) {
       errors.push(`${file}: no such token file`);
       continue;
     }
-    const parsed = parseTokens(readFileSync44(file, "utf8"), file);
+    const parsed = parseTokens(readFileSync45(file, "utf8"), file);
     raw.push(...parsed.raw);
     errors.push(...parsed.errors);
   }
@@ -11068,20 +11414,20 @@ var loadTokens = (root, cwd, source, extraFiles, run3) => {
 
 // src/ui/mockup/code.ts
 import { readdirSync as readdirSync20, statSync as statSync17 } from "node:fs";
-import { join as join47, posix as posix9 } from "node:path";
+import { join as join49, posix as posix9 } from "node:path";
 var TEST_PATH = /^_?_?tests?_?_?$|\.(test|spec|stories)\.[a-z]+$/;
 var isTestFile2 = (file) => file.split(/[\\/]/).some((part) => TEST_PATH.test(part));
 var statOrUndefined = (path2) => statSync17(path2, { throwIfNoEntry: false });
 var loadCode = (root, paths, skip) => {
   const files = [];
   const walk2 = (path2) => {
-    const stat = statOrUndefined(join47(root, path2));
+    const stat = statOrUndefined(join49(root, path2));
     if (stat === void 0) {
       skip(`skip ${path2}: not found`);
       return;
     }
     if (stat.isDirectory()) {
-      for (const entry of readdirSync20(join47(root, path2))) {
+      for (const entry of readdirSync20(join49(root, path2))) {
         if (entry !== "node_modules" && !entry.startsWith(".") && !TEST_PATH.test(entry)) walk2(posix9.join(path2, entry));
       }
     } else if (!TEST_PATH.test(posix9.basename(path2))) {
@@ -11090,7 +11436,7 @@ var loadCode = (root, paths, skip) => {
   };
   paths.forEach((path2) => walk2(posix9.normalize(path2.replace(/\\/g, "/"))));
   return files.flatMap((file) => {
-    const text4 = readText6(join47(root, file));
+    const text4 = readText6(join49(root, file));
     return text4 === void 0 ? [] : [{ file, lines: text4.split(/\r?\n/) }];
   });
 };
@@ -11179,7 +11525,7 @@ var sizesInCode = (code, role, sizes = []) => {
 };
 
 // src/ui/mockup/report.ts
-import { join as join48 } from "node:path";
+import { join as join50 } from "node:path";
 var LIBRARY_UI_SHARE = 0.3;
 var NEAR = 4;
 var UI_KEY = /\b(label|title|text|placeholder|tooltip|caption|header|heading|description|hint)\s*[:=]\s*$/i;
@@ -11345,7 +11691,7 @@ var addedLines2 = (root, base, paths) => {
   }
   const untracked = git(["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", ...pathspec2(paths)], root);
   for (const file of untracked.stdout.split("\n").filter((entry) => entry !== "" && !isTestFile2(entry))) {
-    const content = readText6(join48(root, file));
+    const content = readText6(join50(root, file));
     if (content === void 0) continue;
     for (const line of content.split(/\r?\n/)) added.push({ file, text: line });
   }
@@ -11480,7 +11826,7 @@ var mockup = (args, ctx) => {
   const entry = requireReferences(root).entries.find((own) => own.n === n);
   if (entry === void 0) throw new UsageError3(`no reference ${n}: jig ui reference lists them`);
   if (entry.tree === void 0) throw new UsageError3(`reference ${n} has no tree: jig ui reference attach ${n} --tree <json>`);
-  const parsed = parseTree(readFileSync45(referencePath2(root, entry.tree), "utf8"));
+  const parsed = parseTree(readFileSync46(referencePath2(root, entry.tree), "utf8"));
   if (parsed.tree === void 0) throw new Error(`reference ${n} tree is not a jig node tree (schema/ui-tree.schema.json):
 ${parsed.errors.join("\n")}`);
   const { tree } = parsed;
@@ -11532,8 +11878,8 @@ ${MOCKUP_USAGE}`);
 };
 
 // src/ui/prove/prove.ts
-import { existsSync as existsSync29, mkdirSync as mkdirSync21, readFileSync as readFileSync46, rmSync as rmSync13, statSync as statSync18, writeFileSync as writeFileSync17 } from "node:fs";
-import { dirname as dirname21, join as join49, relative as relative10 } from "node:path";
+import { existsSync as existsSync31, mkdirSync as mkdirSync22, readFileSync as readFileSync47, rmSync as rmSync14, statSync as statSync18, writeFileSync as writeFileSync18 } from "node:fs";
+import { dirname as dirname21, join as join51, relative as relative10 } from "node:path";
 import { parseArgs as parseArgs10 } from "node:util";
 
 // src/ui/prove/formats.ts
@@ -11768,151 +12114,6 @@ ${deviationBlock}
 `;
 };
 
-// src/ui/prove/png.ts
-import { deflateSync, inflateSync } from "node:zlib";
-var SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
-var COLOR_RGB = 2;
-var COLOR_RGBA = 6;
-var DIFF_COLOR = [255, 0, 80];
-var DIM = 0.35;
-var unfilter = (filter, left, up, upLeft) => {
-  switch (filter) {
-    case 0:
-      return 0;
-    case 1:
-      return left;
-    case 2:
-      return up;
-    case 3:
-      return left + up >> 1;
-    case 4: {
-      const estimate = left + up - upLeft;
-      const toLeft = Math.abs(estimate - left);
-      const toUp = Math.abs(estimate - up);
-      const toUpLeft = Math.abs(estimate - upLeft);
-      return toLeft <= toUp && toLeft <= toUpLeft ? left : toUp <= toUpLeft ? up : upLeft;
-    }
-    default:
-      throw new Error(`unknown PNG filter ${filter}`);
-  }
-};
-var pngSize = (png) => {
-  if (png.length < 24 || !png.subarray(0, 8).equals(SIGNATURE)) throw new Error("not a PNG file");
-  return { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-};
-var decodePng = (png) => {
-  if (!png.subarray(0, 8).equals(SIGNATURE)) throw new Error("not a PNG file");
-  let width = 0;
-  let height = 0;
-  let channels = 0;
-  const data = [];
-  for (let offset = 8; offset < png.length; ) {
-    const length = png.readUInt32BE(offset);
-    const type = png.toString("latin1", offset + 4, offset + 8);
-    const body = png.subarray(offset + 8, offset + 8 + length);
-    if (type === "IHDR") {
-      width = body.readUInt32BE(0);
-      height = body.readUInt32BE(4);
-      const colorType = body[9];
-      if (body[8] !== 8 || colorType !== COLOR_RGB && colorType !== COLOR_RGBA || body[12] !== 0) {
-        throw new Error(`unsupported PNG (bit depth ${body[8]}, color type ${colorType}, interlace ${body[12]}): 8-bit RGB or RGBA only`);
-      }
-      channels = colorType === COLOR_RGBA ? 4 : 3;
-    } else if (type === "IDAT") {
-      data.push(body);
-    } else if (type === "IEND") {
-      break;
-    }
-    offset += 12 + length;
-  }
-  const raw = inflateSync(Buffer.concat(data));
-  const stride = width * channels;
-  const pixels = Buffer.alloc(stride * height);
-  for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)] ?? 0;
-    const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
-    const row = y * stride;
-    for (let i = 0; i < stride; i++) {
-      const left = i >= channels ? pixels[row + i - channels] ?? 0 : 0;
-      const up = y > 0 ? pixels[row - stride + i] ?? 0 : 0;
-      const upLeft = i >= channels && y > 0 ? pixels[row - stride + i - channels] ?? 0 : 0;
-      pixels[row + i] = (line[i] ?? 0) + unfilter(filter, left, up, upLeft) & 255;
-    }
-  }
-  if (channels === 4) return { width, height, rgba: pixels };
-  const rgba = Buffer.alloc(width * height * 4, 255);
-  for (let pixel = 0; pixel < width * height; pixel++) pixels.copy(rgba, pixel * 4, pixel * 3, pixel * 3 + 3);
-  return { width, height, rgba };
-};
-var CRC_TABLE = Array.from({ length: 256 }, (_, n) => {
-  let value = n;
-  for (let bit = 0; bit < 8; bit++) value = value & 1 ? 3988292384 ^ value >>> 1 : value >>> 1;
-  return value >>> 0;
-});
-var crc32 = (bytes) => {
-  let value = 4294967295;
-  for (const byte of bytes) value = (CRC_TABLE[(value ^ byte) & 255] ?? 0) ^ value >>> 8;
-  return (value ^ 4294967295) >>> 0;
-};
-var chunk = (type, body) => {
-  const head = Buffer.alloc(8);
-  head.writeUInt32BE(body.length, 0);
-  head.write(type, 4, "latin1");
-  const crc = Buffer.alloc(4);
-  crc.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), body])), 0);
-  return Buffer.concat([head, body, crc]);
-};
-var encodePng = ({ width, height, rgba }) => {
-  const stride = width * 4;
-  const raw = Buffer.alloc((stride + 1) * height);
-  for (let y = 0; y < height; y++) {
-    rgba.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
-  }
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header[8] = 8;
-  header[9] = COLOR_RGBA;
-  return Buffer.concat([SIGNATURE, chunk("IHDR", header), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
-};
-var pixelAt = (image, x, y) => {
-  if (x >= image.width || y >= image.height) return void 0;
-  const offset = (y * image.width + x) * 4;
-  const alpha = (image.rgba[offset + 3] ?? 255) / 255;
-  const channel = (index) => Math.round((image.rgba[offset + index] ?? 0) * alpha + 255 * (1 - alpha));
-  return [channel(0), channel(1), channel(2)];
-};
-var diffImages = (reference2, result, tolerance) => {
-  const width = Math.max(reference2.width, result.width);
-  const height = Math.max(reference2.height, result.height);
-  const map = Buffer.alloc(width * height * 4, 255);
-  let differing = 0;
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const expected = pixelAt(reference2, x, y);
-      const actual = pixelAt(result, x, y);
-      const isDifferent = expected === void 0 || actual === void 0 || expected.some((value, index) => Math.abs(value - (actual[index] ?? 0)) > tolerance);
-      const offset = (y * width + x) * 4;
-      const shown = actual ?? expected ?? [255, 255, 255];
-      const color = isDifferent ? DIFF_COLOR : shown.map((value) => Math.round(255 - (255 - value) * DIM));
-      map[offset] = color[0] ?? 0;
-      map[offset + 1] = color[1] ?? 0;
-      map[offset + 2] = color[2] ?? 0;
-      if (isDifferent) differing++;
-    }
-  }
-  const total = width * height;
-  return {
-    width,
-    height,
-    total,
-    differing,
-    ratio: total === 0 ? 0 : differing / total,
-    sizeMismatch: reference2.width !== result.width || reference2.height !== result.height,
-    map: encodePng({ width, height, rgba: map })
-  };
-};
-
 // src/ui/prove/prove.ts
 var PROVE_USAGE = `usage: jig ui prove [--collect] [--states <use case>[,<use case>...]] [--target <name>] [--exact] [--launched <theme or locale>[,...]] [--json]
 
@@ -11967,7 +12168,7 @@ var skipReason = (ui2, combo, launched) => {
 };
 var readPrevious = (file) => {
   try {
-    return JSON.parse(readFileSync46(file, "utf8"));
+    return JSON.parse(readFileSync47(file, "utf8"));
   } catch {
     return void 0;
   }
@@ -11975,7 +12176,7 @@ var readPrevious = (file) => {
 var loadRefImages = (root, entries, notes) => entries.flatMap((entry) => {
   if (entry.image === void 0) return [];
   try {
-    const image = readFileSync46(referencePath2(root, entry.image));
+    const image = readFileSync47(referencePath2(root, entry.image));
     return [{ entry, image, width: pngSize(image).width, rel: entry.image }];
   } catch (error) {
     notes.push(`reference ${entry.n} image not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -12006,10 +12207,10 @@ var compare = (state, combo, stateName, shotFile, scaleFactor) => {
       continue;
     }
     try {
-      const diff = diffImages(decodePng(ref.image), decodePng(readFileSync46(shotFile)), state.options.exact ? 0 : PIXEL_TOLERANCE);
-      const mapFile = join49(state.dir, comboId(combo), `${slug(stateName)}-ref${ref.entry.n}-diff.png`);
-      mkdirSync21(dirname21(mapFile), { recursive: true });
-      writeFileSync17(mapFile, diff.map);
+      const diff = diffImages(decodePng(ref.image), decodePng(readFileSync47(shotFile)), state.options.exact ? 0 : PIXEL_TOLERANCE);
+      const mapFile = join51(state.dir, comboId(combo), `${slug(stateName)}-ref${ref.entry.n}-diff.png`);
+      mkdirSync22(dirname21(mapFile), { recursive: true });
+      writeFileSync18(mapFile, diff.map);
       diffs.push({ n: ref.entry.n, reference: ref.rel, map: toSlash(relative10(state.dir, mapFile)), differing: diff.differing, total: diff.total, ratio: diff.ratio, sizeMismatch: diff.sizeMismatch });
     } catch (error) {
       referenceNotes.push(`reference ${ref.entry.n} not compared: ${error instanceof Error ? error.message : String(error)}`);
@@ -12018,40 +12219,40 @@ var compare = (state, combo, stateName, shotFile, scaleFactor) => {
   return { diffs, referenceNotes };
 };
 var loadState = (state, combo, comboDir, files, scaleFactor) => {
-  const shown = (file) => toSlash(relative10(state.dir, join49(comboDir, file)));
+  const shown = (file) => toSlash(relative10(state.dir, join51(comboDir, file)));
   if (files.failure !== void 0) return { state: { state: files.name, failure: files.failure, audits: [], diffs: [], referenceNotes: [] } };
-  const shot = join49(comboDir, files.shot ?? SHOT_FILE);
-  const auditFile = join49(comboDir, files.audit ?? AUDIT_FILE);
-  if (!existsSync29(shot)) return { problem: `${shown(files.shot ?? SHOT_FILE)}: no such file` };
-  if (!existsSync29(auditFile)) return { problem: `${shown(files.audit ?? AUDIT_FILE)}: no such file` };
+  const shot = join51(comboDir, files.shot ?? SHOT_FILE);
+  const auditFile = join51(comboDir, files.audit ?? AUDIT_FILE);
+  if (!existsSync31(shot)) return { problem: `${shown(files.shot ?? SHOT_FILE)}: no such file` };
+  if (!existsSync31(auditFile)) return { problem: `${shown(files.audit ?? AUDIT_FILE)}: no such file` };
   let width;
   try {
-    width = pngSize(readFileSync46(shot)).width;
+    width = pngSize(readFileSync47(shot)).width;
   } catch (error) {
     return { problem: `${shown(files.shot ?? SHOT_FILE)}: ${error instanceof Error ? error.message : String(error)}` };
   }
   const expected = Math.round(combo.width * scaleFactor);
   if (width !== expected) return { problem: `${shown(files.shot ?? SHOT_FILE)} is ${width} px wide, the combination ${combo.width} px${scaleFactor === 1 ? "" : ` at device scale ${scaleFactor}`}: capture it at the combination's width` };
-  const parsed = parseAudit(readFileSync46(auditFile, "utf8"));
+  const parsed = parseAudit(readFileSync47(auditFile, "utf8"));
   if (parsed.audits === void 0) return { problem: `${shown(files.audit ?? AUDIT_FILE)} is not a jig audit (schema/ui-audit.schema.json): ${parsed.errors.join("; ")}` };
-  const audits = parsed.audits.map((audit) => audit.shot === void 0 ? audit : { ...audit, shot: toSlash(relative10(state.dir, join49(dirname21(auditFile), audit.shot))) });
+  const audits = parsed.audits.map((audit) => audit.shot === void 0 ? audit : { ...audit, shot: toSlash(relative10(state.dir, join51(dirname21(auditFile), audit.shot))) });
   return { state: { state: files.name, shot: shown(files.shot ?? SHOT_FILE), audits, ...compare(state, combo, files.name, shot, scaleFactor) } };
 };
 var latestEdit = (root) => {
   const base = resolveUiBase(root, void 0, "ui prove");
   let latest2;
   for (const file of changedFiles3(root, base.tracked).filter((path2) => !path2.startsWith(".jig/"))) {
-    const at = statSync18(join49(root, file)).mtimeMs;
+    const at = statSync18(join51(root, file)).mtimeMs;
     if (latest2 === void 0 || at > latest2.at) latest2 = { file, at };
   }
   return latest2;
 };
 var collectCombo = (state, combo, edit) => {
   const id = comboId(combo);
-  const comboDir = join49(state.dir, id);
-  const resultFile = join49(comboDir, COMBO_RESULT_FILE);
-  if (!existsSync29(resultFile)) return { problems: [`${id}/${COMBO_RESULT_FILE}: no result for ${comboLabel(combo)}`] };
-  const parsed = parseComboResult(readFileSync46(resultFile, "utf8"));
+  const comboDir = join51(state.dir, id);
+  const resultFile = join51(comboDir, COMBO_RESULT_FILE);
+  if (!existsSync31(resultFile)) return { problems: [`${id}/${COMBO_RESULT_FILE}: no result for ${comboLabel(combo)}`] };
+  const parsed = parseComboResult(readFileSync47(resultFile, "utf8"));
   if (parsed.result === void 0) return { problems: [`${id}/${COMBO_RESULT_FILE} is not a jig result (schema/ui-result.schema.json): ${parsed.errors.join("; ")}`] };
   const { scaleFactor, failure, states: files } = parsed.result;
   const problems = [];
@@ -12061,8 +12262,8 @@ var collectCombo = (state, combo, edit) => {
   const states = [];
   for (const file of files) {
     for (const name of [file.shot, file.audit]) {
-      if (name === void 0 || edit === void 0 || !existsSync29(join49(comboDir, name))) continue;
-      if (statSync18(join49(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
+      if (name === void 0 || edit === void 0 || !existsSync31(join51(comboDir, name))) continue;
+      if (statSync18(join51(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
     }
     const loaded = loadState(state, combo, comboDir, file, scaleFactor);
     if ("problem" in loaded) problems.push(loaded.problem);
@@ -12083,17 +12284,17 @@ var quotedValues = (combo, stateName, out) => ({
 });
 var driveCombo = (state, combo, driver, run3, root) => {
   const id = comboId(combo);
-  const comboDir = join49(state.dir, id);
+  const comboDir = join51(state.dir, id);
   const names = state.options.states.length > 0 ? state.options.states : [DEFAULT_STATE];
   const result = { id, combo, tree: state.tree, states: [] };
   const files = [];
   for (const name of names) {
-    const out = state.options.states.length > 0 ? join49(comboDir, slug(name)) : comboDir;
-    mkdirSync21(out, { recursive: true });
-    rmSync13(join49(out, SHOT_FILE), { force: true });
-    rmSync13(join49(out, AUDIT_FILE), { force: true });
+    const out = state.options.states.length > 0 ? join51(comboDir, slug(name)) : comboDir;
+    mkdirSync22(out, { recursive: true });
+    rmSync14(join51(out, SHOT_FILE), { force: true });
+    rmSync14(join51(out, AUDIT_FILE), { force: true });
     const values = quotedValues(combo, name, out);
-    const toCombo = (file) => toSlash(relative10(comboDir, join49(out, file)));
+    const toCombo = (file) => toSlash(relative10(comboDir, join51(out, file)));
     if (driver.prepare !== void 0) {
       const prepared = run3(fillTemplate(driver.prepare, values), root);
       if (prepared.code !== 0) {
@@ -12115,7 +12316,7 @@ var driveCombo = (state, combo, driver, run3, root) => {
       result.states.push(loaded.state);
     }
   }
-  writeFileSync17(join49(comboDir, COMBO_RESULT_FILE), `${JSON.stringify({ version: 1, states: files }, null, 2)}
+  writeFileSync18(join51(comboDir, COMBO_RESULT_FILE), `${JSON.stringify({ version: 1, states: files }, null, 2)}
 `);
   return result;
 };
@@ -12155,7 +12356,7 @@ var prove = async (args, ctx) => {
   }
   const run3 = ctx.run ?? shellRunner;
   const dir2 = uiBranchDir(root);
-  mkdirSync21(dir2, { recursive: true });
+  mkdirSync22(dir2, { recursive: true });
   const tree = (() => {
     try {
       return workingTree(root);
@@ -12194,7 +12395,7 @@ var prove = async (args, ctx) => {
       outcome = driveCombo(state, combo, driver, run3, root);
     } finally {
       if (driver.reset !== void 0) {
-        const reset = run3(fillTemplate(driver.reset, quotedValues(combo, "", join49(dir2, comboId(combo)))), root);
+        const reset = run3(fillTemplate(driver.reset, quotedValues(combo, "", join51(dir2, comboId(combo)))), root);
         if (reset.code !== 0) notes.push(`reset after ${comboLabel(combo)} failed: ${failureOf(reset)}`);
       }
     }
@@ -12208,7 +12409,7 @@ var prove = async (args, ctx) => {
   }
   if (aborted !== void 0) notes.push(`run stopped: ${aborted}`);
   notes.push(...problems.map((problem) => `collect: ${problem}`));
-  const resultFile = join49(dir2, RESULT_FILE);
+  const resultFile = join51(dir2, RESULT_FILE);
   const previous = readPrevious(resultFile);
   const kept = (previous?.combos ?? []).filter((old) => old.tree === tree && tree !== "" && !ran.some((fresh) => fresh.id === old.id));
   const merged2 = [...kept, ...ran];
@@ -12222,20 +12423,20 @@ var prove = async (args, ctx) => {
     manual: full.manual,
     notes
   };
-  writeFileSync17(resultFile, `${JSON.stringify(proven, null, 2)}
+  writeFileSync18(resultFile, `${JSON.stringify(proven, null, 2)}
 `);
-  const deviationsFile = join49(dir2, DEVIATIONS_FILE);
-  writeFileSync17(join49(dir2, EVIDENCE_PAGE), renderPage2(proven, existsSync29(deviationsFile) ? readFileSync46(deviationsFile, "utf8") : void 0));
+  const deviationsFile = join51(dir2, DEVIATIONS_FILE);
+  writeFileSync18(join51(dir2, EVIDENCE_PAGE), renderPage2(proven, existsSync31(deviationsFile) ? readFileSync47(deviationsFile, "utf8") : void 0));
   if (aborted !== void 0) {
     ctx.io.err(`jig: ${aborted}
-evidence of the ${ran.length} combinations done: ${join49(dir2, EVIDENCE_PAGE)}
+evidence of the ${ran.length} combinations done: ${join51(dir2, EVIDENCE_PAGE)}
 `);
     return EXIT_ENVIRONMENT;
   }
   if (problems.length > 0) {
     ctx.io.err(`jig: ui prove --collect found ${problems.length} problems:
 ${problems.map((problem) => `  ${problem}`).join("\n")}
-evidence of the ${ran.length} combinations read: ${join49(dir2, EVIDENCE_PAGE)}
+evidence of the ${ran.length} combinations read: ${join51(dir2, EVIDENCE_PAGE)}
 `);
     return EXIT_FINDINGS2;
   }
@@ -12247,7 +12448,7 @@ evidence of the ${ran.length} combinations read: ${join49(dir2, EVIDENCE_PAGE)}
   if (options.json) ctx.io.out(`${JSON.stringify(proven, null, 2)}
 `);
   ctx.io.out(`${summary}
-evidence: ${join49(dir2, EVIDENCE_PAGE)}
+evidence: ${join51(dir2, EVIDENCE_PAGE)}
 `);
   if (manual.length > 0) ctx.io.out(`check by hand: ${manual.map((target) => target.name).join(", ")}
 `);
@@ -12263,8 +12464,8 @@ evidence: ${join49(dir2, EVIDENCE_PAGE)}
 };
 
 // src/ui/reference.ts
-import { existsSync as existsSync30, readFileSync as readFileSync47 } from "node:fs";
-import { join as join50, resolve as resolve21 } from "node:path";
+import { existsSync as existsSync32, readFileSync as readFileSync48 } from "node:fs";
+import { join as join52, resolve as resolve22 } from "node:path";
 import { parseArgs as parseArgs11 } from "node:util";
 var REFERENCE_USAGE = `usage: jig ui reference
        jig ui reference add "<source>" [--covers "<screen or state>"] [--no-fetch]
@@ -12304,21 +12505,21 @@ var fetchInto = (root, entry, ctx) => {
   const out = referenceDir(root, entry.n);
   const result = (ctx.run ?? shellRunner)(fillTemplate(template, { source: entry.source, out }), root);
   if (result.code !== 0) throw new Error(`ui.reference.fetch failed for reference ${entry.n}: ${failureOf(result)}`);
-  const image = join50(out, REFERENCE_IMAGE);
-  const tree = join50(out, REFERENCE_TREE);
-  if (!existsSync30(image) && !existsSync30(tree)) throw new Error(`ui.reference.fetch wrote neither ${image} nor ${tree}`);
-  return attachChecked(root, entry, existsSync30(image) ? image : void 0, existsSync30(tree) ? tree : void 0);
+  const image = join52(out, REFERENCE_IMAGE);
+  const tree = join52(out, REFERENCE_TREE);
+  if (!existsSync32(image) && !existsSync32(tree)) throw new Error(`ui.reference.fetch wrote neither ${image} nor ${tree}`);
+  return attachChecked(root, entry, existsSync32(image) ? image : void 0, existsSync32(tree) ? tree : void 0);
 };
 var attachChecked = (root, entry, image, tree) => {
   let next = entry;
   if (image !== void 0) {
-    if (!existsSync30(image)) throw new UsageError3(`${image}: no such file`);
-    if (!readFileSync47(image).subarray(0, 8).equals(PNG_SIGNATURE)) throw new UsageError3(`${image}: not a PNG file`);
+    if (!existsSync32(image)) throw new UsageError3(`${image}: no such file`);
+    if (!readFileSync48(image).subarray(0, 8).equals(PNG_SIGNATURE)) throw new UsageError3(`${image}: not a PNG file`);
     next = attachFile(root, next, "image", image);
   }
   if (tree !== void 0) {
-    if (!existsSync30(tree)) throw new UsageError3(`${tree}: no such file`);
-    const parsed = parseTree(readFileSync47(tree, "utf8"));
+    if (!existsSync32(tree)) throw new UsageError3(`${tree}: no such file`);
+    const parsed = parseTree(readFileSync48(tree, "utf8"));
     if (parsed.tree === void 0) throw new UsageError3(`${tree} is not a jig node tree (schema/ui-tree.schema.json):
 ${parsed.errors.join("\n")}`);
     next = attachFile(root, next, "tree", tree);
@@ -12388,7 +12589,7 @@ var attach = (args, root, ctx) => {
       return entry;
     }
   };
-  const next = reason === void 0 ? attachChecked(root, fetched2(), values.image === void 0 ? void 0 : resolve21(ctx.cwd, values.image), values.tree === void 0 ? void 0 : resolve21(ctx.cwd, values.tree)) : { ...entry, unattached: reason };
+  const next = reason === void 0 ? attachChecked(root, fetched2(), values.image === void 0 ? void 0 : resolve22(ctx.cwd, values.image), values.tree === void 0 ? void 0 : resolve22(ctx.cwd, values.tree)) : { ...entry, unattached: reason };
   writeReferences(root, replaceEntry(references, next));
   ctx.io.out(`${describeEntry(next)}
 `);
@@ -12406,12 +12607,244 @@ var reference = (args, ctx) => {
   return EXIT_USAGE5;
 };
 
-// src/ui/scope.ts
+// src/ui/council/council.ts
+import { spawnSync as spawnSync10 } from "node:child_process";
+import { existsSync as existsSync33, mkdirSync as mkdirSync23, readFileSync as readFileSync49, writeFileSync as writeFileSync19 } from "node:fs";
+import { join as join53 } from "node:path";
 import { parseArgs as parseArgs12 } from "node:util";
+
+// src/ui/council/verdict.ts
+var HARMS = ["broken", "ugly", "fragile"];
+var ANSWERS = ["A", "B", "same"];
+var isRecord2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+var lastJsonBlock = (text4) => [...text4.matchAll(/```json\s*\n([\s\S]*?)```/g)].at(-1)?.[1];
+var parseReply = (text4, key) => {
+  const block = lastJsonBlock(text4);
+  if (block === void 0) return { problems: ["the answer has no ```json block"] };
+  let value;
+  try {
+    value = JSON.parse(block);
+  } catch (error) {
+    return { problems: [`the json block does not parse: ${error instanceof Error ? error.message : String(error)}`] };
+  }
+  if (!isRecord2(value) || !isRecord2(value["pairs"])) return { problems: ['the json block needs "pairs" and "fixes"'] };
+  const pairs = value["pairs"];
+  const problems = [];
+  for (const pair of key.pairs) {
+    const answers = pairs[pair.id];
+    if (!isRecord2(answers)) {
+      problems.push(`no answers for pair ${pair.id}`);
+      continue;
+    }
+    for (const axis of key.axes) {
+      if (!ANSWERS.includes(String(answers[axis.id]))) problems.push(`${pair.id}.${axis.id} is ${JSON.stringify(answers[axis.id])}, expected A, B or same`);
+    }
+  }
+  const rawFixes = value["fixes"] ?? [];
+  if (!Array.isArray(rawFixes)) problems.push('"fixes" must be a list');
+  const ids = new Set(key.pairs.map((pair) => pair.id));
+  const fixes = (Array.isArray(rawFixes) ? rawFixes : []).flatMap((fix, index) => {
+    if (!isRecord2(fix) || !ids.has(String(fix["pair"])) || fix["side"] !== "A" && fix["side"] !== "B" || !HARMS.includes(fix["harm"]) || typeof fix["fix"] !== "string") {
+      problems.push(`fixes[${index}] needs a known pair, side A or B, harm ${HARMS.join("|")} and fix`);
+      return [];
+    }
+    return [{ pair: String(fix["pair"]), side: fix["side"], harm: fix["harm"], fix: fix["fix"] }];
+  });
+  if (problems.length > 0) return { problems };
+  return { reply: { pairs, fixes }, problems: [] };
+};
+var judge2 = (key, replies) => {
+  const reviewers = Object.keys(replies);
+  const answerOf = (reviewer, pair, axis) => replies[reviewer]?.pairs[pair]?.[axis];
+  const axes = key.axes.map((axis) => {
+    const votes = { axis: axis.id, label: axis.label, after: 0, before: 0, same: 0 };
+    for (const reviewer of reviewers) {
+      for (const pair of key.pairs) {
+        const answer = answerOf(reviewer, pair.id, axis.id);
+        if (answer === "same") votes.same++;
+        else if (answer === pair.after) votes.after++;
+        else votes.before++;
+      }
+    }
+    return votes;
+  });
+  const afterSide = new Map(key.pairs.map((pair) => [pair.id, pair.after]));
+  const brokenAfter = reviewers.flatMap(
+    (reviewer) => (replies[reviewer]?.fixes ?? []).filter((fix) => fix.harm === "broken" && afterSide.get(fix.pair) === fix.side).map((fix) => ({ ...fix, reviewer }))
+  );
+  const preferredBefore = (pair, axis) => reviewers.length > 0 && reviewers.every((reviewer) => {
+    const answer = answerOf(reviewer, pair.id, axis);
+    return answer !== void 0 && answer !== "same" && answer !== pair.after;
+  });
+  const unanimousBefore = key.pairs.flatMap((pair) => key.axes.filter((axis) => preferredBefore(pair, axis.id)).map((axis) => `${pair.id}.${axis.id}`));
+  const worse = axes.filter((votes) => votes.before > votes.after);
+  return { axes, worse, brokenAfter, unanimousBefore, passed: worse.length === 0 && brokenAfter.length === 0 };
+};
+var formatVerdict2 = (key, verdict2, replies) => {
+  const reviewers = Object.keys(replies);
+  const afterSide = new Map(key.pairs.map((pair) => [pair.id, pair.after]));
+  const fixLines = reviewers.flatMap(
+    (reviewer) => (replies[reviewer]?.fixes ?? []).map((fix) => `- ${reviewer}, ${fix.pair} (${afterSide.get(fix.pair) === fix.side ? "after" : "before"}), \`${fix.harm}\`: ${fix.fix}`)
+  );
+  return [
+    `# UI council: ${verdict2.passed ? "passed" : "worse than before"}`,
+    "",
+    `Head: ${key.head || "unknown"}; ${key.pairs.length} pairs; reviewers: ${reviewers.join(", ")}.`,
+    "",
+    "| axis | after better | before better | same |",
+    "| --- | --- | --- | --- |",
+    ...verdict2.axes.map((votes) => `| ${votes.label} (\`${votes.axis}\`) | ${votes.after} | ${votes.before} | ${votes.same} |`),
+    "",
+    ...verdict2.worse.length > 0 ? [`Worse: ${verdict2.worse.map((votes) => votes.axis).join(", ")}.`, ""] : [],
+    ...verdict2.brokenAfter.length > 0 ? ["Broken on the new version:", "", ...verdict2.brokenAfter.map((fix) => `- ${fix.reviewer}, ${fix.pair}: ${fix.fix}`), ""] : [],
+    ...verdict2.unanimousBefore.length > 0 ? [`Every reviewer preferred the old version: ${verdict2.unanimousBefore.join(", ")}.`, ""] : [],
+    "## Fixes",
+    "",
+    ...fixLines.length > 0 ? fixLines : ["none"],
+    ""
+  ].join("\n");
+};
+
+// src/ui/council/council.ts
+var COUNCIL_USAGE = "usage: jig ui council pack | score <reviewer> [--file <answer>] | run | summarize";
+var DEFAULT_REVIEWERS = [{ name: "host-1" }, { name: "host-2" }];
+var REVIEW_TIMEOUT_MS = 20 * 6e4;
+var MAX_BUFFER5 = 64 * 1024 * 1024;
+var reviewRunner = (command, cwd) => {
+  const result = spawnSync10(command, { cwd, shell: true, encoding: "utf8", timeout: REVIEW_TIMEOUT_MS, maxBuffer: MAX_BUFFER5, windowsHide: true });
+  return { code: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? "", ...result.error === void 0 ? {} : { error: result.error.message } };
+};
+var reviewersOf = (ui2) => ui2.council?.reviewers ?? DEFAULT_REVIEWERS;
+var readKey = (dir2) => {
+  const path2 = join53(dir2, KEY_FILE);
+  if (!existsSync33(path2)) throw new UsageError3("no council pack on this branch: capture before and after, then run jig ui council pack");
+  return JSON.parse(readFileSync49(path2, "utf8"));
+};
+var scoreFile = (dir2, name) => join53(dir2, SCORES_DIR, `${name}.md`);
+var saveScore = (dir2, key, name, text4) => {
+  const { problems } = parseReply(text4, key);
+  if (problems.length > 0) return problems;
+  mkdirSync23(join53(dir2, SCORES_DIR), { recursive: true });
+  writeFileSync19(scoreFile(dir2, name), text4);
+  return [];
+};
+var hostNames = (reviewers) => reviewers.filter((reviewer) => reviewer.command === void 0).map((reviewer) => reviewer.name).join(", ");
+var packStep = (args, ctx) => {
+  if (args.length > 0) throw new UsageError3(COUNCIL_USAGE);
+  const root = projectRootOf(ctx.cwd);
+  requireReferences(root);
+  const ui2 = requireUi(root);
+  uiBranchDir(root);
+  const dir2 = councilDir(root);
+  const result = pack(dir2, ui2.council?.axes ?? DEFAULT_AXES, ctx.cwd);
+  if (result.missing.length > 0) {
+    ctx.io.err(`jig: before and after must show the same scenes and poses:
+${result.missing.map((line) => `  ${line}`).join("\n")}
+`);
+    return EXIT_FINDINGS2;
+  }
+  const reviewers = reviewersOf(ui2);
+  const hosts = hostNames(reviewers);
+  ctx.io.out(
+    [
+      `pack: ${join53(dir2, PACK_DIR)} (${result.pairs.length} pairs, ${result.context.length} neighbor screens)`,
+      `brief: ${join53(dir2, PACK_DIR, BRIEF_FILE)}`,
+      ...hosts === "" ? [] : [`host reviewers: ${hosts}: spawn agent jig:design-judge once per name, then jig ui council score <name>`],
+      ...reviewers.some((reviewer) => reviewer.command !== void 0) ? ["command reviewers: jig ui council run"] : [],
+      ""
+    ].join("\n")
+  );
+  return 0;
+};
+var readAnswer = (file) => readFileSync49(file ?? 0, "utf8");
+var scoreStep = (args, ctx) => {
+  const { values, positionals } = parseArgs12({ args, allowPositionals: true, strict: true, options: { file: { type: "string" } } });
+  const [name] = positionals;
+  if (name === void 0 || positionals.length > 1) throw new UsageError3(COUNCIL_USAGE);
+  const root = projectRootOf(ctx.cwd);
+  const reviewers = reviewersOf(requireUi(root));
+  if (!reviewers.some((reviewer) => reviewer.name === name)) throw new UsageError3(`unknown reviewer ${name}: expected ${reviewers.map((reviewer) => reviewer.name).join(", ")}`);
+  const dir2 = councilDir(root);
+  const problems = saveScore(dir2, readKey(dir2), name, readAnswer(values.file));
+  if (problems.length > 0) {
+    ctx.io.err(`jig: the answer of ${name} is not usable; send it back with these:
+${problems.map((line) => `  ${line}`).join("\n")}
+`);
+    return EXIT_FINDINGS2;
+  }
+  ctx.io.out(`jig: saved ${scoreFile(dir2, name)}
+`);
+  return 0;
+};
+var runStep = (args, ctx) => {
+  if (args.length > 0) throw new UsageError3(COUNCIL_USAGE);
+  const root = projectRootOf(ctx.cwd);
+  const dir2 = councilDir(root);
+  const key = readKey(dir2);
+  const commands2 = reviewersOf(requireUi(root)).filter((reviewer) => reviewer.command !== void 0);
+  if (commands2.length === 0) {
+    ctx.io.out("no command reviewers in ui.council.reviewers\n");
+    return 0;
+  }
+  const packDir = join53(dir2, PACK_DIR);
+  const run3 = ctx.run ?? reviewRunner;
+  let failed2 = 0;
+  for (const reviewer of commands2) {
+    const result = run3(fillTemplate(reviewer.command ?? "", { brief: join53(packDir, BRIEF_FILE), pack: packDir }), packDir);
+    const problems = result.code === 0 ? saveScore(dir2, key, reviewer.name, result.stdout) : [failureOf(result)];
+    if (problems.length > 0) failed2++;
+    ctx.io.out(problems.length === 0 ? `${reviewer.name}: saved
+` : `${reviewer.name}: ${problems.join("; ")}
+`);
+  }
+  return failed2 > 0 ? EXIT_FINDINGS2 : 0;
+};
+var summarizeStep = (args, ctx) => {
+  if (args.length > 0) throw new UsageError3(COUNCIL_USAGE);
+  const root = projectRootOf(ctx.cwd);
+  const dir2 = councilDir(root);
+  const key = readKey(dir2);
+  const reviewers = reviewersOf(requireUi(root));
+  const missing = reviewers.filter((reviewer) => !existsSync33(scoreFile(dir2, reviewer.name))).map((reviewer) => reviewer.name);
+  if (missing.length > 0) {
+    ctx.io.err(`jig: no answer yet from ${missing.join(", ")}: a round counts only with every reviewer
+`);
+    return EXIT_FINDINGS2;
+  }
+  const replies = {};
+  for (const reviewer of reviewers) {
+    const { reply, problems } = parseReply(readFileSync49(scoreFile(dir2, reviewer.name), "utf8"), key);
+    if (reply === void 0) throw new Error(`${scoreFile(dir2, reviewer.name)}: ${problems.join("; ")}`);
+    replies[reviewer.name] = reply;
+  }
+  const verdict2 = judge2(key, replies);
+  const summary = formatVerdict2(key, verdict2, replies);
+  writeFileSync19(join53(dir2, SUMMARY_FILE), summary);
+  ctx.io.out(summary);
+  if (!verdict2.passed) return EXIT_FINDINGS2;
+  const votes = verdict2.axes.map((axis) => `${axis.axis} ${axis.after}/${axis.before}`).join(", ");
+  recordPassed(root, "ui-council", `jig ui council: ${key.pairs.length} pairs, ${reviewers.length} reviewers, no axis worse (after/before: ${votes})`, ctx.io);
+  return 0;
+};
+var STEPS = /* @__PURE__ */ new Map([
+  ["pack", packStep],
+  ["score", scoreStep],
+  ["run", runStep],
+  ["summarize", summarizeStep]
+]);
+var council = (args, ctx) => {
+  const [step, ...rest] = args;
+  const handler = step === void 0 ? void 0 : STEPS.get(step);
+  if (handler === void 0) throw new UsageError3(COUNCIL_USAGE);
+  return handler(rest, ctx);
+};
+
+// src/ui/scope.ts
+import { parseArgs as parseArgs13 } from "node:util";
 var SCOPE_USAGE = `usage: ${SCOPE_HINT}`;
 var isScope = (value) => UI_SCOPES.some((scope2) => scope2 === value);
 var scope = (args, ctx) => {
-  const { positionals } = parseArgs12({ args, allowPositionals: true, strict: true, options: {} });
+  const { positionals } = parseArgs13({ args, allowPositionals: true, strict: true, options: {} });
   const [value, ...rest] = positionals;
   const why = rest.join(" ").trim();
   if (!isScope(value) || why === "") throw new UsageError3(SCOPE_USAGE);
@@ -12422,7 +12855,7 @@ var scope = (args, ctx) => {
 var MATRIX_USAGE = "usage: jig ui matrix [--locales one|all] [--json]";
 var isLocaleCheck = (value) => value === void 0 || value === "one" || value === "all";
 var matrix = (args, ctx) => {
-  const { values, positionals } = parseArgs13({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, locales: { type: "string" } } });
+  const { values, positionals } = parseArgs14({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, locales: { type: "string" } } });
   if (positionals.length > 0 || !isLocaleCheck(values.locales)) throw new UsageError3(MATRIX_USAGE);
   const result = buildMatrix(requireUi(projectRootOf(ctx.cwd)), values.locales);
   ctx.io.out(values.json === true ? `${JSON.stringify(result, null, 2)}
@@ -12432,7 +12865,7 @@ var matrix = (args, ctx) => {
 };
 var REUSE_USAGE = "usage: jig ui reuse [--base <ref>] [--json]";
 var reuse2 = (args, ctx) => {
-  const { values, positionals } = parseArgs13({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, base: { type: "string" } } });
+  const { values, positionals } = parseArgs14({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, base: { type: "string" } } });
   if (positionals.length > 0) throw new UsageError3(REUSE_USAGE);
   const root = projectRootOf(ctx.cwd);
   requireReferences(root);
@@ -12453,7 +12886,8 @@ var SUBCOMMANDS2 = /* @__PURE__ */ new Map([
   ["reuse", reuse2],
   ["mockup", mockup],
   ["scope", scope],
-  ["reference", reference]
+  ["reference", reference],
+  ["council", council]
 ]);
 var ASYNC_SUBCOMMANDS = /* @__PURE__ */ new Map([["prove", prove]]);
 var reportUsage = (error, ctx) => {
@@ -12489,20 +12923,20 @@ var uiAsync = async (args, ctx) => {
 var runUi = (args) => uiAsync(args, { cwd: process.cwd(), io: { out: (text4) => process.stdout.write(text4), err: (text4) => process.stderr.write(text4) } });
 
 // src/worktree/worktree.ts
-import { existsSync as existsSync31 } from "node:fs";
-import { basename as basename12, resolve as resolve23 } from "node:path";
+import { existsSync as existsSync34 } from "node:fs";
+import { basename as basename13, resolve as resolve24 } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { parseArgs as parseArgs14 } from "node:util";
+import { parseArgs as parseArgs15 } from "node:util";
 
 // src/worktree/sweep.ts
-import { spawnSync as spawnSync10 } from "node:child_process";
-import { basename as basename11, resolve as resolve22 } from "node:path";
+import { spawnSync as spawnSync11 } from "node:child_process";
+import { basename as basename12, resolve as resolve23 } from "node:path";
 var KEPT_BUCKETS = /* @__PURE__ */ new Set(["hold-current", "hold-locked", "hold-wip"]);
 var RECENT_MS = 24 * 60 * 60 * 1e3;
 var MS_PER_SECOND = 1e3;
 var SLOT_ITEM = /^s?(\d+)$/;
 var runJson = (bin, args, cwd) => {
-  const result = spawnSync10(bin, args, { cwd, encoding: "utf8", windowsHide: true });
+  const result = spawnSync11(bin, args, { cwd, encoding: "utf8", windowsHide: true });
   if (result.status !== 0) return void 0;
   try {
     return JSON.parse(result.stdout);
@@ -12538,7 +12972,7 @@ var bucketOf = (worktree, scope2) => {
 };
 var auditWorktrees = (worktrees, scope2) => worktrees.filter((worktree) => !samePath(worktree.path, scope2.mainRoot)).map((worktree) => ({
   bucket: bucketOf(worktree, scope2),
-  slot: slotNumber(basename11(worktree.path), scope2.repo) ?? null,
+  slot: slotNumber(basename12(worktree.path), scope2.repo) ?? null,
   path: toSlash(worktree.path),
   branch: worktree.branch ?? null
 }));
@@ -12549,7 +12983,7 @@ var matchItems = (rows, items, cwd) => {
   for (const item of items) {
     const slot = SLOT_ITEM.exec(item)?.[1];
     const row = rows.find(
-      (candidate) => slot === void 0 ? samePath(candidate.path, resolve22(cwd, item)) : candidate.slot === Number(slot)
+      (candidate) => slot === void 0 ? samePath(candidate.path, resolve23(cwd, item)) : candidate.slot === Number(slot)
     );
     if (row === void 0) {
       unknown.push(item);
@@ -12587,8 +13021,8 @@ var mainCheckout = (cwd) => {
 var checkoutTarget = (positionals, usage2) => {
   const [target] = positionals;
   if (positionals.length !== 1 || target === void 0) return fail4(`usage: ${usage2}`, 2);
-  const dir2 = resolve23(target);
-  if (!existsSync31(dir2)) return fail4(`no such dir ${toSlash(dir2)}`, 1);
+  const dir2 = resolve24(target);
+  if (!existsSync34(dir2)) return fail4(`no such dir ${toSlash(dir2)}`, 1);
   const toplevel = gitToplevel(dir2);
   if (toplevel === void 0 || !samePath(toplevel, dir2)) return fail4(`${toSlash(dir2)} is not the root of a git worktree`, 1);
   const main = mainCheckout(dir2);
@@ -12597,7 +13031,7 @@ var checkoutTarget = (positionals, usage2) => {
   return { dir: dir2, main, config };
 };
 var worktreeSeed = (args) => {
-  const { positionals } = parseArgs14({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs15({ args, options: {}, allowPositionals: true, strict: true });
   const target = checkoutTarget(positionals, "worktree seed <dir>");
   if (typeof target === "number") return target;
   if (samePath(target.main, target.dir)) return fail4(`${toSlash(target.dir)} is the main checkout, seed fills another worktree from it`, 1);
@@ -12609,7 +13043,7 @@ var worktreeSeed = (args) => {
 };
 var DEPS_USAGE = "worktree deps <dir> [--save [--force] | --refresh] | worktree deps --prune [--dry-run]";
 var worktreeDeps = (args) => {
-  const { values, positionals } = parseArgs14({
+  const { values, positionals } = parseArgs15({
     args,
     options: { save: { type: "boolean" }, force: { type: "boolean" }, refresh: { type: "boolean" }, prune: { type: "boolean" }, "dry-run": { type: "boolean" } },
     allowPositionals: true,
@@ -12633,11 +13067,11 @@ var worktreeDeps = (args) => {
   return outcome.kind === "failed" ? 1 : 0;
 };
 var worktreeRemove = (args) => {
-  const { positionals } = parseArgs14({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs15({ args, options: {}, allowPositionals: true, strict: true });
   const [target] = positionals;
   if (positionals.length !== 1 || target === void 0) return fail4("usage: worktree remove <dir>", 2);
-  const dir2 = resolve23(target);
-  const worktrees = listWorktrees(existsSync31(dir2) ? dir2 : process.cwd());
+  const dir2 = resolve24(target);
+  const worktrees = listWorktrees(existsSync34(dir2) ? dir2 : process.cwd());
   const main = worktrees[0]?.path;
   if (main === void 0) return fail4(`no git worktrees found from ${toSlash(dir2)}`, 1);
   if (samePath(main, dir2)) return fail4(`${toSlash(dir2)} is the main checkout, remove takes a linked worktree`, 1);
@@ -12679,7 +13113,7 @@ var removeRows = (rows, mainRoot) => {
   return code;
 };
 var worktreeSweep = async (args, confirm = terminalConfirm()) => {
-  const { values } = parseArgs14({
+  const { values } = parseArgs15({
     args,
     options: { json: { type: "boolean" }, ask: { type: "boolean" }, yes: { type: "string", multiple: true } },
     strict: true
@@ -12689,7 +13123,7 @@ var worktreeSweep = async (args, confirm = terminalConfirm()) => {
   const mainRoot = worktrees[0]?.path ?? projectRoot;
   const rows = auditWorktrees(worktrees, {
     mainRoot,
-    repo: basename12(mainRoot),
+    repo: basename13(mainRoot),
     current: currentWorktree(process.cwd()),
     openBranches: openMrBranches(projectRoot),
     now: Date.now()

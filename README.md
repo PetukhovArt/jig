@@ -219,13 +219,14 @@ Atoms are those short rules, indexed in [`skills/jig/SKILL.md`](skills/jig/SKILL
 
 <!-- roles:start -->
 
-<details><summary><b>All 16 agents</b></summary>
+<details><summary><b>All 17 agents</b></summary>
 
 | agent | model / effort | when |
 | --- | --- | --- |
 | [jig:breaker](agents/breaker.md) | sonnet/high | jig break-it only: attacks a running screen. |
 | [jig:composer](agents/composer.md) | sonnet/medium | jig-review only: writes one expanded comment. |
 | [jig:deepener](agents/deepener.md) | opus/high | jig-review and deepening only: proposes a deepening. |
+| [jig:design-judge](agents/design-judge.md) | opus/high | jig ui flow only: judges a blind before/after design pack. |
 | [jig:finder](agents/finder.md) | opus/high | jig-review only: finds candidates in one partition. |
 | [jig:fixer](agents/fixer.md) | sonnet/high | jig mr-watching only: triages review threads. |
 | [jig:journal-auditor](agents/journal-auditor.md) | sonnet/medium | jig afk-mode only: audits an unattended run. |

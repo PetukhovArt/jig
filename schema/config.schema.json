@@ -223,6 +223,42 @@
               "description": "Command template with {source} and {out}; writes {out}/image.png and/or {out}/tree.json (schema/ui-tree.schema.json). jig ui reference attach <n> --fetch runs it."
             }
           }
+        },
+        "council": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The blind before/after design review of flow ui (jig ui council).",
+          "properties": {
+            "reviewers": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Default: two host agents, host-1 and host-2. A reviewer with a command is personal (.jig/config.local.jsonc).",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string", "minLength": 1 },
+                  "command": { "type": "string", "minLength": 1, "description": "Runs in the pack with {brief} and {pack}; prints the reviewer's answer on stdout." }
+                }
+              }
+            },
+            "axes": {
+              "type": "array",
+              "minItems": 1,
+              "description": "Replaces the default axes: visual, layout, glance, polish, states, consistency.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["id", "label", "description"],
+                "properties": {
+                  "id": { "type": "string", "minLength": 1 },
+                  "label": { "type": "string", "minLength": 1 },
+                  "description": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
         }
       }
     }

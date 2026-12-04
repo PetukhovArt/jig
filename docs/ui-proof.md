@@ -15,8 +15,9 @@ jig does not know which files are UI. Whether the task touches the UI is the mod
 - `ui-reuse` is written by `jig ui reuse` when no raw element stands on the changed lines. Required when `ui.components.map` names at least one element.
 - `ui-mockup` is written by `jig ui mockup <n>` when it reports no blocking finding. Required for every reference in `.jig/ui/<branch>/references.json` that has a node tree.
 - `ui-matrix` is written by `jig ui prove` when every matrix combination has a result and no audit error stands. Required when proof on a running app is possible (`ui.driver`, or `--collect`).
+- `ui-council` is written by `jig ui council summarize` when, over every pair and reviewer, no axis has more votes for the old version than for the new one and no reviewer names a `broken` fix on the new one ([council](#jig-ui-council)). Required with no reference (`jig ui reference none`) and once `jig ui council pack` ran on the branch.
 
-`jig skip-verify --level unit-test|type-check|none --why "<reason>"` waives only the receipts that need a running app (`ui-matrix`). `ui-reference`, `ui-reference:<n>`, `ui-reuse` and `ui-mockup` read the code and the references, so they stay required. The level goes to the journal.
+`jig skip-verify --level unit-test|type-check|none --why "<reason>"` waives only the receipts that need a running app (`ui-matrix`, `ui-council`). `ui-reference`, `ui-reference:<n>`, `ui-reuse` and `ui-mockup` read the code and the references, so they stay required. The level goes to the journal.
 
 ## break-it
 
@@ -48,6 +49,16 @@ Exit 1 while an audit error, a state that could not be reproduced or (with `--ex
 Every image reference in `references.json` is compared with the combinations it covers (`--covers`; without it, with the combinations of the same width in the first theme). The image is a PNG (8-bit RGB or RGBA); its path may hold `{target}`, `{width}`, `{theme}`, `{locale}` and `{state}` so each combination has its own. The comparison is per pixel (a difference above 12 of 255 in any channel counts; with `--exact` every one). It is evidence, not a gate, unless `--exact` is set for a reference that is an existing implementation.
 
 The `ui-matrix` receipt is written when no audit error stands and every combination has a result for the current working tree. Results of earlier runs on the same tree are kept, so a partial run (`--target`, a combination that needs a relaunch) is completed by the next one.
+
+## `jig ui council`
+
+A blind before/after design review, for what tokens and a reference cannot judge: is the new screen better, and does it fit the screens around it. The agent captures each scene and pose before the change into `.jig/ui/<branch>/council/before/`, after it into `council/after/`, and neighbor screens into `council/context/`, each with a `captures.json` (`{ "shots": [{ "scene", "pose", "file", "label" }] }`).
+
+- `pack` pairs the shots by scene and pose, draws each pair side by side as A and B with the new version on a random side, copies the neighbor screens and writes `pack/brief.md`. Which side is new is kept in `key.json`, outside the pack. A scene or pose on one side only is an error.
+- Reviewers answer per pair and axis `A`, `B` or `same`, plus up to five fixes with a side and a harm (`broken`, `ugly`, `fragile`). Host reviewers are agent `jig:design-judge`, saved with `score <name> --file <answer>`, which rejects an answer that misses a pair or an axis; reviewers with a `command` run through `run`.
+- `summarize` needs an answer from every reviewer, unblinds the votes with the key, writes `summary.md` and the `ui-council` receipt, or exits 1 naming the axes where the old version won.
+
+Axes by default: `visual`, `layout`, `glance`, `polish`, `states` and `consistency` (the same spacing scale, type sizes, control sizes and components as the neighbor screens). `ui.council` changes them and the reviewers ([configuration](configuration.md#ui-profile)).
 
 ## Evidence page
 

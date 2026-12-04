@@ -59,6 +59,22 @@ export interface UiReferenceConfig {
   fetch?: string
 }
 
+export interface UiCouncilReviewer {
+  name: string
+  command?: string
+}
+
+export interface UiCouncilAxis {
+  id: string
+  label: string
+  description: string
+}
+
+export interface UiCouncil {
+  reviewers?: UiCouncilReviewer[]
+  axes?: UiCouncilAxis[]
+}
+
 export interface UiConfig {
   targets: UiTarget[]
   themes: UiVariant[]
@@ -67,12 +83,14 @@ export interface UiConfig {
   tokens: UiTokens
   driver?: UiDriver
   reference?: UiReferenceConfig
+  council?: UiCouncil
 }
 
 export const DRIVER_PLACEHOLDERS = ['width', 'height', 'pointer', 'theme', 'locale', 'state', 'out', 'target'] as const
 export const FETCH_PLACEHOLDERS = ['source', 'out'] as const
+export const COUNCIL_PLACEHOLDERS = ['brief', 'pack'] as const
 
-const UI_KEYS = ['targets', 'themes', 'locales', 'components', 'tokens', 'driver', 'reference'] as const
+const UI_KEYS = ['targets', 'themes', 'locales', 'components', 'tokens', 'driver', 'reference', 'council'] as const
 const TARGET_KEYS = ['name', 'runtime', 'widths', 'height', 'minWidth', 'input', 'proof'] as const
 const VARIANT_KEYS = ['name', 'switch'] as const
 const LOCALES_KEYS = ['list', 'check'] as const
@@ -80,6 +98,9 @@ const COMPONENTS_KEYS = ['dirs', 'map', 'files'] as const
 const TOKENS_KEYS = ['files', 'command'] as const
 const DRIVER_KEYS = ['prepare', 'capture', 'reset'] as const
 const REFERENCE_KEYS = ['fetch'] as const
+const COUNCIL_KEYS = ['reviewers', 'axes'] as const
+const REVIEWER_KEYS = ['name', 'command'] as const
+const AXIS_KEYS = ['id', 'label', 'description'] as const
 const MAX_PIXELS = 100_000
 
 const readGlobs = (validator: Validator, value: unknown, path: string): string[] | undefined =>
@@ -244,6 +265,33 @@ const readReference = (validator: Validator, value: unknown, path: string): UiRe
   return fetch === undefined ? {} : { fetch }
 }
 
+const readReviewer = (validator: Validator, value: unknown, path: string): UiCouncilReviewer | undefined => {
+  const object = validator.object(value, path, REVIEWER_KEYS)
+  if (object === undefined || !required(validator, object, path, ['name'])) return undefined
+  const name = readName(validator, object['name'], childPath(path, 'name'))
+  const command = object['command'] === undefined ? undefined : readCommand(validator, object['command'], childPath(path, 'command'), COUNCIL_PLACEHOLDERS)
+  if (name === undefined) return undefined
+  return { name, ...(command === undefined ? {} : { command }) }
+}
+
+const readAxis = (validator: Validator, value: unknown, path: string): (UiCouncilAxis & { name: string }) | undefined => {
+  const object = validator.object(value, path, AXIS_KEYS)
+  if (object === undefined || !required(validator, object, path, AXIS_KEYS)) return undefined
+  const id = readName(validator, object['id'], childPath(path, 'id'))
+  const label = readName(validator, object['label'], childPath(path, 'label'))
+  const description = readName(validator, object['description'], childPath(path, 'description'))
+  if (id === undefined || label === undefined || description === undefined) return undefined
+  return { name: id, id, label, description }
+}
+
+const readCouncil = (validator: Validator, value: unknown, path: string): UiCouncil | undefined => {
+  const object = validator.object(value, path, COUNCIL_KEYS)
+  if (object === undefined) return undefined
+  const reviewers = object['reviewers'] === undefined ? undefined : readNamedList(validator, object['reviewers'], childPath(path, 'reviewers'), (entry, entryPath) => readReviewer(validator, entry, entryPath))
+  const axes = object['axes'] === undefined ? undefined : readNamedList(validator, object['axes'], childPath(path, 'axes'), (entry, entryPath) => readAxis(validator, entry, entryPath))?.map(({ id, label, description }) => ({ id, label, description }))
+  return { ...(reviewers === undefined ? {} : { reviewers }), ...(axes === undefined ? {} : { axes }) }
+}
+
 export const readUi = (validator: Validator, value: unknown): UiConfig | undefined => {
   const path = '$.ui'
   const object = validator.object(value, path, UI_KEYS)
@@ -256,6 +304,7 @@ export const readUi = (validator: Validator, value: unknown): UiConfig | undefin
   const tokens = readTokens(validator, object['tokens'], at('tokens')) ?? { files: [] }
   const driver = object['driver'] === undefined ? undefined : readDriver(validator, object['driver'], at('driver'))
   const reference = object['reference'] === undefined ? undefined : readReference(validator, object['reference'], at('reference'))
+  const council = object['council'] === undefined ? undefined : readCouncil(validator, object['council'], at('council'))
   if (targets === undefined || themes === undefined) return undefined
   return {
     targets,
@@ -265,5 +314,6 @@ export const readUi = (validator: Validator, value: unknown): UiConfig | undefin
     tokens,
     ...(driver === undefined ? {} : { driver }),
     ...(reference === undefined ? {} : { reference }),
+    ...(council === undefined ? {} : { council }),
   }
 }

@@ -47,7 +47,7 @@ const MAX_BUFFER = 64 * 1024 * 1024
 
 const isBreakIt = (entry: JournalRecord): boolean => entry.kind === 'break-it' || entry.kind === 'bug-bash'
 
-const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix'])
+const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix', 'ui-council'])
 
 export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
 const VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`

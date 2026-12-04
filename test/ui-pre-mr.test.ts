@@ -114,7 +114,7 @@ describe('jig pre-mr with a ui profile', () => {
     expect(err.join('')).toMatch(/- ui-reuse: last receipt at \S+ \(`jig ui reuse: [^`]+`\) predates edits/)
   })
 
-  it('jig skip-verify waives only ui-matrix', () => {
+  it('jig skip-verify waives only the checks that need the running app', () => {
     expect(uiRun('scope', 'ui', 'a page')).toBe(0)
     expect(skipVerify(['--level', 'unit-test', '--why', 'no app here'], context())).toBe(0)
 
@@ -122,7 +122,7 @@ describe('jig pre-mr with a ui profile', () => {
     expect(run('main')).toBe(1)
     expect(err.join('')).toContain('- ui-reference: not recorded')
     expect(err.join('')).toContain('- ui-reuse: not recorded')
-    expect(err.join('')).not.toContain('ui-matrix')
+    expect(err.join('')).not.toMatch(/ui-matrix|ui-council/)
     expect(err.join('')).toContain('jig skip-verify does not waive them')
 
     expect(uiRun('reference', 'none', 'no design')).toBe(0)
@@ -131,7 +131,7 @@ describe('jig pre-mr with a ui profile', () => {
     expect(run('verdict', 'PASS', 'page renders in the unit test')).toBe(0)
     out = []
     expect(run('main')).toBe(0)
-    expect(out.join('')).toContain('not proven: ui-matrix')
+    expect(out.join('')).toContain('not proven: ui-council, ui-matrix')
     expect(out.join('')).toContain('Verdict: PASS+NOTES (page renders in the unit test)')
     expect(out.join('')).toContain('Not proven: checks waived at level unit-test (no app here)')
     expect(out.join('')).toContain('Break-it: recommended')

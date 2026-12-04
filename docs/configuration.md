@@ -95,7 +95,8 @@ Personal keys, in `.jig/config.local.jsonc` (the tool belongs to the person, not
     "capture": "<command> --state {state} --target {target} --out {out}",
     "reset": "<command> --reset"
   },
-  "reference": { "fetch": "<command> {source} {out}" }
+  "reference": { "fetch": "<command> {source} {out}" },
+  "council": { "reviewers": [{ "name": "host-1" }, { "name": "other-vendor", "command": "<command> < {brief}" }] }
 }
 ```
 
@@ -106,6 +107,7 @@ Personal keys, in `.jig/config.local.jsonc` (the tool belongs to the person, not
 - `ui.tokens` names where the table is: `files` (files, folders or globs) holding jig's token table in the W3C Design Tokens (DTCG) JSON format: the name, the value per theme and the names code uses to refer to the token. jig reads nothing else (not CSS, Vuetify, MUI or WPF). Or `command`: a project command that prints the table. The model can also build the table itself. `jig ui mockup` reads the table.
 - `ui.driver` (personal, `.jig/config.local.jsonc`) holds the command templates `jig ui prove` runs to bring the app to a combination and capture it. Placeholders: `{width}`, `{height}`, `{pointer}`, `{theme}`, `{locale}`, `{state}`, `{out}`, `{target}`. Without it the agent captures the combinations itself and runs `jig ui prove --collect`. `/jig-init` proposes the commands for the app control tool it finds and writes them after the user confirms.
 - `ui.reference.fetch` (personal, `.jig/config.local.jsonc`) is a command template that gets a reference from its source: placeholders `{source}` and `{out}`. When set, `jig ui reference add` runs it and attaches both files (`--no-fetch` skips it, `attach <n> --fetch` reruns it); without it the model obtains the PNG and the node tree itself.
+- `ui.council` sets the blind before/after review ([UI proof](ui-proof.md#jig-ui-council)): `reviewers`, a list of `{ "name", "command"? }` (default two host agents, `host-1` and `host-2`; a `command` runs another vendor's CLI in the pack with the placeholders `{brief}` and `{pack}` and prints the answer), and `axes`, a list of `{ "id", "label", "description" }` that replaces the default six. A reviewer with a command belongs in `.jig/config.local.jsonc`: its login is personal.
 - The `ui` section also decides what `jig pre-mr` asks for and what `jig ui prove` drives: [UI proof](ui-proof.md#receipts). The `act` switches of `themes` and `locales` are use cases that `jig ui prove` replays; a `launch` switch is proven only when the app was launched with it (`--launched`).
 
 ## Guard the config files
