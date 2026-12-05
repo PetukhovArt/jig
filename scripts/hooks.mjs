@@ -62,7 +62,9 @@ const node = (label, script, ...args) => ({ label, args: [join(root, script), ..
 const fastSteps = () => [
   node('bundle and README', 'scripts/build.mjs', '--check'),
   node('plugin version', 'scripts/sync-plugin-version.mjs', '--check'),
-  node('skills, roles, atoms and doc links', 'bin/jig.mjs', 'build', '--check'),
+  node('skills, agents and doc links', 'bin/jig.mjs', 'build', '--check'),
+  node('context budget', 'scripts/context-budget.mjs'),
+  node('eval proofs', 'evals/proof.mjs', 'check'),
 ]
 
 const typesStep = () => {
@@ -70,6 +72,8 @@ const typesStep = () => {
   mkdirSync(dirname(buildInfo), { recursive: true })
   return { label: 'types', args: [bin('typescript/bin/tsc'), '--noEmit', '--incremental', '--tsBuildInfoFile', buildInfo] }
 }
+
+const fullSuiteStep = () => ({ label: 'full test suite', args: [bin('vitest/vitest.mjs'), 'run', '--maxWorkers=2'] })
 
 const HOOK_GIT_ENV = ['GIT_DIR', 'GIT_INDEX_FILE', 'GIT_WORK_TREE', 'GIT_PREFIX', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES', 'GIT_QUARANTINE_PATH']
 const checkEnv = () => {
@@ -162,7 +166,7 @@ const prePush = (input) => {
   const steps = fastSteps()
   if ([...changed].some((file) => !DOCS_ONLY.test(file))) {
     steps.push(typesStep())
-    steps.push({ label: 'full test suite', args: [bin('vitest/vitest.mjs'), 'run', '--maxWorkers=2'] })
+    steps.push(fullSuiteStep())
   }
   run(steps)
 }
@@ -171,4 +175,5 @@ const [mode, arg] = process.argv.slice(2)
 if (mode === 'pre-commit') preCommit()
 else if (mode === 'commit-msg' && arg !== undefined) commitMsg(arg)
 else if (mode === 'pre-push') prePush(readFileSync(0, 'utf8'))
-else fail('usage: node scripts/hooks.mjs pre-commit | commit-msg <file> | pre-push < refs')
+else if (mode === 'check') run([...fastSteps(), typesStep(), fullSuiteStep()])
+else fail('usage: node scripts/hooks.mjs pre-commit | commit-msg <file> | pre-push < refs | check')
