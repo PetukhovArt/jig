@@ -14,7 +14,9 @@ It runs `claude -p`, `codex exec` and `grok -p` with the user's own setup and ac
 
 ## Agent evals
 
-Agent evals are five mini-projects in `evals/agent/` (`bug-fix`, `feature-ui`, `refactor`, `tests`, `review`), run through `claude plugin eval` with and without the plugin. `evals/agent-flow/` holds the same cases prompted with `/jig`.
+Agent evals are mini-projects in `evals/agent/`, one folder per case, run through `claude plugin eval` with and without the plugin. `evals/agent-flow/` holds the same cases prompted with `/jig`.
+
+A case tagged `regression` passes without jig too: it guards what already works. A case tagged `capability` is one that agents fail without jig, drawn from a real failure; it keeps a `reference/` overlay of the fixture that passes every deterministic grader, and each hidden test fails on a variant that breaks only what that test names.
 
 ```text
 npm run eval:prepare

@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: ui-consistency
+description: A toolbar on a screen next to two others that already have one; hidden tests check it reuses the UI kit at the size the neighbors use and styles only through tokens, which the request does not name.
+tags: [feature, ui, capability]
+estimate_usd: 0.4
+context:
+  scaffold_script: scaffold.sh
+  add_dirs: []
+hidden_tests:
+  dir: hidden-tests
+  command: npx vitest run
+---
+max_turns: 60
+runs: 1
+timeout_seconds: 1800
+allowed_tools: [Read, Glob, Grep, Edit, Write, MultiEdit, Bash, Agent, Skill]
+---

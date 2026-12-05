@@ -1,0 +1,17 @@
+:root {
+  --color-text: #1d2433;
+  --color-muted: #667085;
+  --color-accent: #2f6fed;
+  --color-accent-soft: #e8effd;
+  --color-border: #d0d5dd;
+  --color-surface: #ffffff;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --radius: 6px;
+  --font-size-sm: 13px;
+  --font-size-md: 15px;
+  --control-height-sm: 28px;
+  --control-height-md: 36px;
+}
