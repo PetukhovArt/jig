@@ -1,7 +1,7 @@
 schema_version: "1.1"
 name: ui-consistency
 description: A toolbar on a screen next to two others that already have one; hidden tests check it reuses the UI kit at the size the neighbors use and styles only through tokens, which the request does not name.
-tags: [feature, ui, capability]
+tags: [feature, ui, regression]
 estimate_usd: 0.4
 context:
   scaffold_script: scaffold.sh
