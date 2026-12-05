@@ -1,7 +1,7 @@
 ---
 name: review-runner
 description: "jig-review only: runs one review end to end."
-model: opus
+model: sonnet
 effort: medium
 maxTurns: 200
 skills: [jig:worker]

@@ -216,7 +216,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:poster](agents/poster.md) | haiku/low | jig-review-cycle only: posts as told. |
 | [jig:referee](agents/referee.md) | opus/high | jig coliseum only: cross-judges candidates. |
 | [jig:review-cycle-pass](agents/review-cycle-pass.md) | sonnet/high | jig-review-cycle only: runs one pass. |
-| [jig:review-runner](agents/review-runner.md) | opus/medium | jig-review only: runs one review end to end. |
+| [jig:review-runner](agents/review-runner.md) | sonnet/medium | jig-review only: runs one review end to end. |
 | [jig:test-reviewer](agents/test-reviewer.md) | sonnet/medium | jig-review only: finds wrong or redundant tests. |
 | [jig:ui-reviewer](agents/ui-reviewer.md) | opus/high | jig ui flow only: reviews UI against its reference. |
 | [jig:verifier](agents/verifier.md) | sonnet/high | jig mr step only: runs the acceptance checks, records a verdict. |

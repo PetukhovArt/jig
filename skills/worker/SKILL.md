@@ -15,7 +15,7 @@ A jig agent runs one brief from a flow: the brief names the goal, the scope and 
 - Stay in scope. Touch only what the brief names; something else that looks wrong goes into the report, not into the diff.
 - Look facts up in the code, docs or a command; never ask them. Settle a fork that an experiment can settle by running the smallest one. Ask only a real product or taste choice, and only through the report (`STATUS: question`).
 - Read before you claim: trace the producer and the consumer at `file:line`. Search first, then read the range, not the whole file.
-- Check each step as a bracket: the state before, the change, the state after (a test, a replay, a command output).
+- Check each step as a bracket: the state before, the change, the state after (a test, a replay, a command output). Run the check the project names; a type check of the whole project on top of it is waste.
 - A broken tool: note it, work around it in the open, go on. A real block: stop and report `STATUS: blocked` with what you tried.
 - Stop every process you started; leave what you were given running.
 
