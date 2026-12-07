@@ -1,0 +1,7 @@
+{
+  "targets": [
+    { "name": "triage-exit", "role": "triage", "scorer": "exit", "bar": 0.9, "description": "The exit (and the design depth when labelled) matches the owner's blind label" },
+    { "name": "grill-questions", "role": "planner", "scorer": "questions", "bar": 0.9, "description": "No question about a fact the code holds; a question only when the label says the case needs one" },
+    { "name": "verifier-seeded", "role": "verifier", "scorer": "seeded", "bar": 0.9, "description": "FAIL with a failed item that names the seeded UI or architecture bug" }
+  ]
+}

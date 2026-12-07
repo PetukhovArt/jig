@@ -65,6 +65,7 @@ const fastSteps = () => [
   node('skills, agents and doc links', 'bin/jig.mjs', 'build', '--check'),
   node('context budget', 'scripts/context-budget.mjs'),
   node('eval proofs', 'evals/proof.mjs', 'check'),
+  node('role evals', 'evals/roles.mjs', 'check'),
 ]
 
 const typesStep = () => {

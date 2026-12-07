@@ -43,6 +43,27 @@ A `case.yaml` can add steps after the agent stops, before grading:
 
 `eval:prepare` installs the mini-project toolchain once into `evals/_toolchain/`. `--scaffold` runs each case's `scaffold.sh` (bash) on your machine; `run-local.mjs` passes it `JIG_EVALS_DIR`, so a scaffold can link a shared `node_modules` with `evals/link-modules.mjs` (a real directory of package junctions: caches such as `.vite` stay in the run). Drop `--case` for the full set; the cases ask for one run each.
 
+## Factory role evals
+
+A change to a [factory role](factory.md) must not make the role worse. `evals/roles/targets.json` names each target, the role it measures, its scorer and its bar:
+
+| target | role | passes when | bar |
+| --- | --- | --- | --- |
+| `triage-exit` | `triage` | the exit, and the design depth when labelled, equal the label | 90% |
+| `grill-questions` | `planner` | no question matches a fact the code holds (`factsInCode`), and the card asks a question only when the label says the case needs one (`shouldAsk`) | 90% |
+| `verifier-seeded` | `verifier` | the verdict is `FAIL` and a failed item names the seeded UI or architecture bug (`bug`) | 9 of 10 |
+
+A case is a folder `evals/roles/<target>/cases/<id>/`: `brief.md` (what the runner hands the role), `case.json` (`source`, `label`) and an optional `repo/` (the project the role reads, committed into a fresh repository per run).
+
+**Sources and labels.** The corpus is 20 to 30 real tasks: tasks the owner worked on, rewritten so no company, product, person or tracker key remains, and public issues of open source projects for a case that needs a public repository. The owner labels each case blind: the label goes into `case.json` before any role runs on it, and is never changed after seeing a role's report. A verifier case's label is its seeded bug, written by whoever seeds it.
+
+```text
+node evals/roles.mjs run <target> [--model <m>] [--effort <e>] [--case <id>]
+node evals/roles.mjs check
+```
+
+`run` starts the role per case with `claude -p --agent jig:<role>` on the plugin, isolated from the user's settings, scores the json block of its report and writes `evals/roles/<target>/baseline.json` with the hash of the role file and its report schema. `check` (in `npm run check`) fails when a case leaks a tracker key, a local home path or a pattern of `~/.jig/private-patterns` (or `JIG_PRIVATE_PATTERNS`); when a target with cases has no baseline, or its role or schema changed since the baseline; and when a target scores below its bar, naming it. A target with no cases yet is reported as pending.
+
 ## Proofs
 
 Every part of jig (a flow, a skill, an agent, a gate) must show that, on the model and effort declared for it, a task goes better with it than without it. `evals/parts.json` lists each part: its `files`, the `evalDir` and `cases` that exercise it, `negative` cases it does not cover, `model`, and the `efforts` to try. `compare: "plugin"` compares against no plugin at all; otherwise the part is compared against jig with the part's files removed (leave-one-out).
