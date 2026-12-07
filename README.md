@@ -236,6 +236,6 @@ Adapters exist for Claude Code (the plugin's hooks), Grok Build (it reads the sa
 
 ## Docs
 
-[Hooks and gates](docs/hooks.md) · [Configuration](docs/configuration.md) · [UI proof](docs/ui-proof.md) · [Review](docs/review.md) · [Review cycle](docs/review-cycle.md) · [Flows, skills and agents](docs/flows.md) · [Commands](docs/commands.md) · [Agents](docs/agents.md) · [Factory roles](docs/factory.md) · [Evals and benchmarks](docs/evals.md) · [Issues](docs/issues.md) · [Changelog](CHANGELOG.md)
+[Hooks and gates](docs/hooks.md) · [Configuration](docs/configuration.md) · [UI proof](docs/ui-proof.md) · [Review](docs/review.md) · [Review cycle](docs/review-cycle.md) · [Flows, skills and agents](docs/flows.md) · [Commands](docs/commands.md) · [Agents](docs/agents.md) · [Factory roles](docs/factory.md) · [Project rules](docs/project-rules.md) · [Evals and benchmarks](docs/evals.md) · [Issues](docs/issues.md) · [Changelog](CHANGELOG.md)
 
 MIT © Artem Petukhov

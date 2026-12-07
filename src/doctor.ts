@@ -9,6 +9,7 @@ import { jigPaths, resolvePluginRoot, resolveProjectRoot } from './core/paths'
 import { resolveTools, type PlanTools } from './core/plan'
 import { findInPath, findUnresolvedShim, isLockAbandoned, readLock } from './core/proc'
 import { discover, type Discovery } from './init/discover'
+import { loadRules, RULES_DIR } from './policy/policy'
 import { detectAgent, isUserMapped, loadUserConfig, resolveTiers, tierEntries, UNKNOWN_AGENT } from './tiers/tiers'
 
 type Command = (args: string[]) => number | Promise<number>
@@ -150,6 +151,20 @@ const checkLock = (path: string): Check => {
   return ok(`lock: ${path} held${holder === undefined ? '' : ` by pid ${holder.pid}`}`)
 }
 
+const checkRules = (projectRoot: string): Check[] => {
+  const set = loadRules(projectRoot)
+  if (set.rules.length === 0 && set.problems.length === 0) return []
+  const count = (source: string): number => set.rules.filter((rule) => rule.source === source).length
+  return [
+    ok(`rules: ${count('team')} team, ${count('personal')} personal in ${RULES_DIR}`),
+    ...set.rules
+      .filter((rule) => rule.missingEvidence.length > 0)
+      .map((rule) => warn(`rule ${rule.id}: stale, evidence ${rule.missingEvidence.join(', ')} is gone; policy leaves it out until ${rule.fileFromRoot} cites code that exists`)),
+    ...set.conflicts.map((conflict) => warn(`rule ${conflict.id}: personal ${conflict.personal} conflicts with team ${conflict.team}, the team rule applies`)),
+    ...set.problems.map((problem) => warn(`rule ${problem}, skipped`)),
+  ]
+}
+
 const formatCheck = (check: Check): string => {
   const line = `${check.status.padEnd(STATUS_WIDTH)} ${check.text}`
   return check.block === undefined ? line : `${line}\n${check.block}`
@@ -173,6 +188,7 @@ export const doctorChecks = (projectRoot: string, pluginRoot: string): Check[] =
     ...checkCustom(config),
     checkGitignore(projectRoot),
     ...(denyApplies(detectAgent(undefined)) ? [checkDeny(projectRoot)] : []),
+    ...checkRules(projectRoot),
     checkJournal(projectRoot),
     checkLock(paths.heavyLock),
     checkLock(join(paths.cache, 'slot.lock')),

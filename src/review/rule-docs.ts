@@ -4,6 +4,7 @@ import { git } from '../core/git'
 import { createMatcher } from '../core/glob'
 import { parseJsonc } from '../core/jsonc'
 import { jigPaths } from '../core/paths'
+import { policyFor } from '../policy/policy'
 import { listWorktrees } from '../worktree/list'
 
 export const PROJECT_CONFIG = 'review.jsonc'
@@ -113,9 +114,13 @@ export const ruleDocuments = (root: string, changed: readonly string[], env: Nod
   const isNamedStandard = (path: string): boolean => !reviewRules && STANDARD_NAME.test(path)
   const isExcluded = createMatcher(discover.exclude)
   const isIndex = (path: string): boolean => discover.rules.includes(posix.basename(path))
-  const standards = sorted(
-    documents.filter((path) => path.toLowerCase().endsWith('.md') && !isIndex(path) && (isStandard(path) || isNamedStandard(path)) && !isExcluded(path)),
-  )
+  const projectRules = policyFor(root, 'all', changed)
+    .rules.map((rule) => rule.fileFromRoot)
+    .filter((path) => existsSync(join(root, path)))
+  const standards = sorted([
+    ...documents.filter((path) => path.toLowerCase().endsWith('.md') && !isIndex(path) && (isStandard(path) || isNamedStandard(path)) && !isExcluded(path)),
+    ...projectRules,
+  ])
   const glossaries = glossariesOf(root, indexes, documents, dirs)
   const scopes = {
     ...Object.fromEntries([...indexes, ...glossaries].map((path) => [path, dirOf(path)])),

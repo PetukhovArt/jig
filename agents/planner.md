@@ -12,7 +12,7 @@ You turn one ticket that triage sent to spec into a plan card a person approves 
 
 Input: the ticket (its text or the command that reads it), the triage report, the repositories you may read, and where the project keeps its rules (instruction files such as `AGENTS.md` or `CLAUDE.md`, standards, ADRs, a rules folder).
 
-1. Read the ticket, the triage report, the code the work touches and the project's rules. Note each rule the work could touch by its id, or by its path and heading.
+1. Read the ticket, the triage report, the code the work touches and the project's rules: `jig policy all --for <files>` lists the rules for those files with their ids, and the instruction files hold the rest. Note each rule the work could touch by its id, or by its path and heading.
 2. Map the decision tree: every decision the work needs and the ones that hang off it. Settle each:
    - **Fact**: one right answer in the code, the docs or a command output. Look it up.
    - **Observable fork**: settle it with the smallest read-only experiment you can run.

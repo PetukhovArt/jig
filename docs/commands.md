@@ -52,7 +52,9 @@ Run as `node "<plugin root>/bin/jig.mjs" <command>`.
 | `tiers [--agent <id>] [--json]` | the models of each tier for the agent: `--agent`, else `JIG_AGENT`, else the agent whose environment variables are set |
 | `loop [--days 7]` | aggregates the journal into improvement candidates |
 | `correct inputs [--days 14]` | the reverts and fixups in git and the user's follow-up messages in this repository's host sessions (Claude Code transcripts), into `.jig/runs/correct/<date>/inputs.md`, for skill `correct` |
-| `doctor` | diagnostics: Node, config, each catalog tool, deny block (in Claude Code or a plain terminal), journal size, locks |
+| `doctor` | diagnostics: Node, config, each catalog tool, deny block (in Claude Code or a plain terminal), project rules (stale ones, conflicts, unreadable files), journal size, locks |
+| `policy <decision\|ui\|architecture\|all> --for <file>... [--json]` | the [project rules](project-rules.md) that apply to the files, with id and source, the conflicts as questions and the stale rules left out: for a role's brief |
+| `rules sync` | writes the team rules for each host: `.claude/rules/`, `.cursor/rules/` and a block in the root `AGENTS.md`; a second run with no change writes nothing |
 | `version` | plugin version |
 
 `hook <name>` is the entry point for `hooks/hooks.json`, not for people.

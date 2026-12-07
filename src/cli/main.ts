@@ -8,6 +8,7 @@ import { runHook } from '../hook/dispatch'
 import { runInit } from '../init/init'
 import { runLoop } from '../loop/loop'
 import { runCorrect } from '../correct/inputs'
+import { runPolicy, runRules } from '../policy/command'
 import { runPreMr, runSkipVerify } from '../pre-mr/pre-mr'
 import { runMr } from '../mr/status'
 import { runReview } from '../review/review'
@@ -38,6 +39,8 @@ const commands = new Map<string, Command>([
   ['slot', runSlot],
   ['worktree', runWorktree],
   ['task-status', runTaskStatus],
+  ['policy', runPolicy],
+  ['rules', runRules],
   ['correct', runCorrect],
   ['loop', runLoop],
   ['init', runInit],

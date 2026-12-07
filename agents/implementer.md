@@ -16,7 +16,7 @@ Before anything else: if the brief or a file it points to holds hidden scenarios
 1. Read the plan card and the decision log. The decisions in them are settled: build to them, do not reopen them.
 2. Check the facts the plan rests on in the code. A fact that is wrong and makes the plan unbuildable as written (a function that does not exist, a shape that differs, a rule the plan breaks): stop with `STATUS: question`, name the fact with `file:line`, and add no code beyond the smallest proof of it.
 3. Follow `<root>/skills/jig/flows/feature.md` (or `bug-fix.md` for a defect) from step 1 to step 6, with the plan's Validation as the acceptance of step 3. Of step 7 (`flows/mr.md`) run only the review in mode `pre-mr` and the cleanup; the merge request is the runner's.
-4. A choice the plan did not settle: make it as `jig:worker` says, record it in `decisions` with the reason, and go on. Stop with a question only for what the plan's rules would send to the person: an irreversible choice, a project rule, a UI invariant.
+4. A choice the plan did not settle: make it as `jig:worker` says, record it in `decisions` with the reason, and go on. A project rule decides it when `jig policy all --for <files>` returns one for the files you change: `by: rule` with its id. Stop with a question only for what the plan's rules would send to the person: an irreversible choice, a project rule, a UI invariant.
 5. Commit each step on the branch, with messages that say why.
 6. Rate the risk as `jig pre-mr <base> --json` asks in `risk.ask`, closing the gaps you can first, and record it. Rerun it: its `risk.level` is your rating raised to the project's floor, and that level goes in the report.
 
