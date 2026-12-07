@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/splitter.schema.json",
+  "title": "jig splitter report",
+  "description": "The report block of agent jig:splitter, which splits one task into tickets with skill to-tickets in its role mode. The runner creates the tickets.",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["done", "question", "blocked"], "description": "question: the task cannot be cut into slices that each verify alone, with the reason" },
+        "slices": {
+          "type": "array",
+          "description": "The tickets in dependency order, blockers first",
+          "items": {
+            "type": "object",
+            "required": ["n", "title", "body", "acceptance", "blockedBy", "for"],
+            "properties": {
+              "n": { "type": "integer", "description": "The slice number, 1 for the first; blockedBy cites it" },
+              "title": { "type": "string", "minLength": 1, "description": "The ticket title, in the glossary's terms" },
+              "body": { "type": "string", "minLength": 1, "description": "The ticket text from the to-tickets template: Parent, What to build and Acceptance; the runner adds Blocked by with real references" },
+              "acceptance": {
+                "type": "array",
+                "minItems": 1,
+                "description": "The Acceptance items of body, each one a verifier can run",
+                "items": {
+                  "type": "object",
+                  "required": ["kind", "id", "scenario"],
+                  "properties": {
+                    "kind": { "enum": ["HP", "ALT", "EXC"] },
+                    "id": { "type": "string", "minLength": 1, "description": "<kind>-<n>, as HP-1" },
+                    "scenario": { "type": "string", "minLength": 1 }
+                  }
+                }
+              },
+              "blockedBy": { "type": "array", "items": { "type": "integer" }, "description": "The n of each earlier slice this one needs; empty when it can start now" },
+              "for": { "enum": ["factory", "person"], "description": "factory: an agent can build and verify it alone; person: it needs a person (a product or taste call, access, a manual step)" },
+              "why": { "type": "string", "minLength": 1, "description": "Why a person, for for person" }
+            }
+          }
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["slices"], "properties": { "slices": { "minItems": 2 } } }
+    }
+  ]
+}

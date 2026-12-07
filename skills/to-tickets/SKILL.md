@@ -1,7 +1,6 @@
 ---
 name: to-tickets
-description: "Split a decided plan or spec into tickets on the project's tracker, one vertical slice each, in dependency order."
-disable-model-invocation: true
+description: "Split a plan or epic into vertical-slice tickets."
 argument-hint: "<plan or spec: the conversation, a file, an issue link>"
 ---
 
@@ -10,6 +9,8 @@ argument-hint: "<plan or spec: the conversation, a file, an issue link>"
 `<root>` is `${CLAUDE_PLUGIN_ROOT}`, else two directories above this file.
 
 Split a decided plan into tickets an agent can pick up one at a time. Each ticket is a **vertical slice**: a thin path through every layer, done and checkable on its own. A plan with open decisions goes to `/grill` first.
+
+**Role mode**: you run as a role (agent `jig:splitter`, or a session the runner started with a role) and no person answers. Do steps 1 to 3, skip 4 and 5: the runner creates the tickets after the owner approves. In the report, each slice in dependency order with `n`, `title`, `body` (the template below without Blocked by), `acceptance` (`kind`, `id`, `scenario`), `blockedBy` (the `n` of earlier slices) and `for`: `factory` when an agent can build and verify it alone, `person` with `why` otherwise. A task that cannot be cut into slices that each verify alone: STATUS `question` with the reason and the cut you recommend.
 
 ## 1. Gather the plan
 

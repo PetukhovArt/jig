@@ -144,7 +144,7 @@ The model can start some of them on its own, because a flow, an agent or a sched
 | [`/jig-visual-mr`](skills/jig-visual-mr/SKILL.md) | you or the model | Write and publish the current branch's merge request description from the jig template (goal, reviewer notes, diagrams, evidence). |
 | [`/to-gherkin`](skills/to-gherkin/SKILL.md) | you or the model | Writing acceptance: Gherkin scenarios or an HP/ALT/EXC list. |
 | [`/to-spec`](skills/to-spec/SKILL.md) | you | Turn the current conversation and the code into a spec (a PRD), without interviewing the user. |
-| [`/to-tickets`](skills/to-tickets/SKILL.md) | you | Split a decided plan or spec into tickets on the project's tracker, one vertical slice each, in dependency order. |
+| [`/to-tickets`](skills/to-tickets/SKILL.md) | you or the model | Split a plan or epic into vertical-slice tickets. |
 
 </details>
 
@@ -199,7 +199,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 
 <!-- roles:start -->
 
-<details><summary><b>All 21 agents</b></summary>
+<details><summary><b>All 22 agents</b></summary>
 
 | agent | model / effort | when |
 | --- | --- | --- |
@@ -220,6 +220,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:referee](agents/referee.md) | opus/high | jig coliseum only: cross-judges candidates. |
 | [jig:review-cycle-pass](agents/review-cycle-pass.md) | sonnet/high | jig-review-cycle only: runs one pass. |
 | [jig:review-runner](agents/review-runner.md) | sonnet/medium | jig-review only: runs one review end to end. |
+| [jig:splitter](agents/splitter.md) | opus/high | jig factory only: splits a task. |
 | [jig:test-reviewer](agents/test-reviewer.md) | sonnet/medium | jig-review only: finds wrong or redundant tests. |
 | [jig:triage](agents/triage.md) | opus/high | jig factory only: routes a ticket. |
 | [jig:ui-reviewer](agents/ui-reviewer.md) | opus/high | jig ui flow only: reviews UI against its reference. |
