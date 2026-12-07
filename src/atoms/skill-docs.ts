@@ -62,6 +62,10 @@ const listSkillMarkdown = (pluginRoot: string): string[] => {
   }
 }
 
+const RUNNER_DOC = 'docs/factory.md'
+
+const runnerDocs = (pluginRoot: string): string[] => (existsSync(join(pluginRoot, RUNNER_DOC)) ? [RUNNER_DOC] : [])
+
 const checkDescription = (description: FrontmatterValue | undefined): string[] => {
   if (typeof description !== 'string' || description.trim() === '') return ['description is missing']
   if (/[\r\n]/.test(description)) return ['description must be one line']
@@ -126,7 +130,7 @@ const reportSchemaErrors = (pluginRoot: string, agents: ReadonlySet<string>): st
 
 export const validateSkillDocs = (pluginRoot: string): string[] => {
   const flows = new Set(flowNames(pluginRoot))
-  const mentions = listSkillMarkdown(pluginRoot).map((file) => findMentions(file, readText(join(pluginRoot, file)).replace(/\r\n/g, '\n')))
+  const mentions = [...listSkillMarkdown(pluginRoot), ...runnerDocs(pluginRoot)].map((file) => findMentions(file, readText(join(pluginRoot, file)).replace(/\r\n/g, '\n')))
   const flowErrors = [...flows].flatMap((name) => {
     const path = `${FLOWS_DIR}/${name}.md`
     return checkFlow(pluginRoot, path).map((problem) => `${path}: ${problem}`)

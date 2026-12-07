@@ -3419,6 +3419,8 @@ var listSkillMarkdown = (pluginRoot) => {
     return [];
   }
 };
+var RUNNER_DOC = "docs/factory.md";
+var runnerDocs = (pluginRoot) => existsSync8(join15(pluginRoot, RUNNER_DOC)) ? [RUNNER_DOC] : [];
 var checkDescription = (description) => {
   if (typeof description !== "string" || description.trim() === "") return ["description is missing"];
   if (/[\r\n]/.test(description)) return ["description must be one line"];
@@ -3476,7 +3478,7 @@ var reportSchemaErrors = (pluginRoot, agents) => {
 };
 var validateSkillDocs = (pluginRoot) => {
   const flows = new Set(flowNames(pluginRoot));
-  const mentions2 = listSkillMarkdown(pluginRoot).map((file) => findMentions(file, readText2(join15(pluginRoot, file)).replace(/\r\n/g, "\n")));
+  const mentions2 = [...listSkillMarkdown(pluginRoot), ...runnerDocs(pluginRoot)].map((file) => findMentions(file, readText2(join15(pluginRoot, file)).replace(/\r\n/g, "\n")));
   const flowErrors = [...flows].flatMap((name) => {
     const path2 = `${FLOWS_DIR2}/${name}.md`;
     return checkFlow(pluginRoot, path2).map((problem) => `${path2}: ${problem}`);

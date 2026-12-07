@@ -199,7 +199,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 
 <!-- roles:start -->
 
-<details><summary><b>All 17 agents</b></summary>
+<details><summary><b>All 18 agents</b></summary>
 
 | agent | model / effort | when |
 | --- | --- | --- |
@@ -218,6 +218,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:review-cycle-pass](agents/review-cycle-pass.md) | sonnet/high | jig-review-cycle only: runs one pass. |
 | [jig:review-runner](agents/review-runner.md) | sonnet/medium | jig-review only: runs one review end to end. |
 | [jig:test-reviewer](agents/test-reviewer.md) | sonnet/medium | jig-review only: finds wrong or redundant tests. |
+| [jig:triage](agents/triage.md) | opus/high | jig factory only: routes a ticket. |
 | [jig:ui-reviewer](agents/ui-reviewer.md) | opus/high | jig ui flow only: reviews UI against its reference. |
 | [jig:verifier](agents/verifier.md) | sonnet/high | jig mr step only: runs the acceptance checks, records a verdict. |
 
@@ -231,6 +232,6 @@ Adapters exist for Claude Code (the plugin's hooks), Grok Build (it reads the sa
 
 ## Docs
 
-[Hooks and gates](docs/hooks.md) · [Configuration](docs/configuration.md) · [UI proof](docs/ui-proof.md) · [Review](docs/review.md) · [Review cycle](docs/review-cycle.md) · [Flows, skills and agents](docs/flows.md) · [Commands](docs/commands.md) · [Agents](docs/agents.md) · [Evals and benchmarks](docs/evals.md) · [Issues](docs/issues.md) · [Changelog](CHANGELOG.md)
+[Hooks and gates](docs/hooks.md) · [Configuration](docs/configuration.md) · [UI proof](docs/ui-proof.md) · [Review](docs/review.md) · [Review cycle](docs/review-cycle.md) · [Flows, skills and agents](docs/flows.md) · [Commands](docs/commands.md) · [Agents](docs/agents.md) · [Factory roles](docs/factory.md) · [Evals and benchmarks](docs/evals.md) · [Issues](docs/issues.md) · [Changelog](CHANGELOG.md)
 
 MIT © Artem Petukhov

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/triage.schema.json",
+  "title": "jig triage report",
+  "description": "The report block of agent jig:triage, which decides what one ticket is and where it goes.",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["done", "blocked"], "description": "triage never asks a person: open choices go into exit spec" },
+        "exit": { "enum": ["implement", "spec", "answer", "close", "split"] },
+        "goal": { "type": "string", "minLength": 1, "description": "The goal in one line" },
+        "doneWhen": { "type": "string", "minLength": 1, "description": "The check that proves the goal met" },
+        "repositories": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The repositories the work touches" },
+        "found": {
+          "type": "array",
+          "description": "Earlier tickets, merged work or code with the same goal",
+          "items": {
+            "type": "object",
+            "required": ["kind", "ref", "note"],
+            "properties": {
+              "kind": { "enum": ["duplicate", "done", "related"] },
+              "ref": { "type": "string", "minLength": 1, "description": "A ticket, commit or file:line" },
+              "note": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "designDepth": { "enum": ["none", "module", "architecture"] },
+        "openDecisions": {
+          "type": "array",
+          "description": "The choices a person makes before code, for exit spec",
+          "items": {
+            "type": "object",
+            "required": ["decision", "options", "why"],
+            "properties": {
+              "decision": { "type": "string", "minLength": 1 },
+              "options": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 } },
+              "why": { "type": "string", "minLength": 1, "description": "Why the code cannot settle it" }
+            }
+          }
+        },
+        "answer": { "type": "string", "minLength": 1, "description": "The answer that goes back to the ticket, for exit answer" },
+        "closeReason": { "type": "string", "minLength": 1, "description": "Duplicate, already done or not ours, with the evidence, for exit close" },
+        "duplicateOf": { "type": "string", "minLength": 1, "description": "The earlier ticket, when the reason is a duplicate" },
+        "parts": {
+          "type": "array",
+          "description": "The parts of the work in one line each, for exit split",
+          "items": {
+            "type": "object",
+            "required": ["title", "goal"],
+            "properties": {
+              "title": { "type": "string", "minLength": 1 },
+              "goal": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["exit", "goal", "doneWhen", "repositories", "found", "designDepth"] }
+    },
+    {
+      "if": { "required": ["exit"], "properties": { "exit": { "const": "implement" } } },
+      "then": { "properties": { "repositories": { "minItems": 1 } } }
+    },
+    {
+      "if": { "required": ["exit"], "properties": { "exit": { "const": "spec" } } },
+      "then": { "required": ["openDecisions"], "properties": { "openDecisions": { "minItems": 1 } } }
+    },
+    {
+      "if": { "required": ["exit"], "properties": { "exit": { "const": "answer" } } },
+      "then": { "required": ["answer"] }
+    },
+    {
+      "if": { "required": ["exit"], "properties": { "exit": { "const": "close" } } },
+      "then": { "required": ["closeReason"] }
+    },
+    {
+      "if": { "required": ["exit"], "properties": { "exit": { "const": "split" } } },
+      "then": { "required": ["parts"], "properties": { "parts": { "minItems": 2 } } }
+    },
+    {
+      "if": { "required": ["status"], "properties": { "status": { "const": "blocked" } } },
+      "then": { "properties": { "exit": { "enum": [] } } }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ A jig agent runs one brief from a flow: the brief names the goal, the scope and 
 
 Your last message is the report: `STATUS: done | issues | blocked | question`, your role's output, then one ```` ```json ```` block matching `schema/reports/<role>.schema.json`; a jig hook sends a bad one back once.
 
-- `status` (as STATUS), `summary` (with `file:line`), `evidence[]` (commands and output), `notChecked[]`, `decisions[]` (`decision`, `why`, `reversible`, `by`: `agent`, `human` or `rule`), `questions[]` (with `STATUS: question`: `question`, `options`, `recommendation`, `why`), and your role's fields.
+- `status` (as STATUS), `summary` (with `file:line`), `evidence[]` (strings: a command and its output), `notChecked[]`, `decisions[]` (`decision`, `why`, `reversible`, `by`: `agent`, `human` or `rule`), `questions[]` (with `STATUS: question`: `question`, `options`, `recommendation`, `why`), and your role's fields.
 - `issues`: done, but something in scope is still wrong. Claim only what `evidence` shows.
 
 ## Autonomy
