@@ -16,7 +16,7 @@ Give the reviewer two things: why the change is needed and how the implementatio
    - Several match the branch: ask which one before touching any of them.
    - None: read `git status --short --branch` and the branch's commits, then create one (forge "Create"). Ask which merge request to take only when the current branch holds no work that belongs to it.
 
-4. Gather only what explains the change: the diff against the target branch with enough surrounding code to understand behaviour and ownership, and the ticket when the branch, the commits or the task name one. Past about 50 files, do not read the diff whole: build the views from contracts and module boundaries (glossary, ADR, public entry files, files that grew or vanished) and read the diff only where the story needs a detail.
+4. Gather only what explains the change: the diff against the target branch with enough surrounding code to understand behaviour and ownership, and the ticket when the branch, the commits or the task name one, and `jig pre-mr <target> --json` for `evidence`, `notChecked` and `risk`. Past about 50 files, do not read the diff whole: build the views from contracts and module boundaries (glossary, ADR, public entry files, files that grew or vanished) and read the diff only where the story needs a detail.
 
 5. Write the description in the form of the template, in the language its rules name; identifiers, paths, commands and names from code stay as they are. Write as one person to another: plain words, no jargon, no filler, domain terms from the project's glossaries.
 

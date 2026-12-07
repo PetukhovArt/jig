@@ -4,7 +4,8 @@
 
 - **Remove a block you have nothing for.** No ticket, no warnings: the block goes entirely, no "n/a", so the reviewer reads nothing extra.
 - **One language for all of it.** Headings, labels (`**Rollback:**`) and diagram node labels use the language of the text: `review.language`, otherwise the language of the repository's recent merge requests.
-- **Only what was done.** The description lists the work done and the checks that ran. A skipped step is not mentioned.
+- **Only what was done.** The description lists the work done and the checks that ran. A skipped step is not mentioned; an acceptance item nobody could prove is, under Not checked.
+- **Evidence comes from the journal.** Evidence and Not checked are built from `evidence` and `notChecked` of `jig pre-mr --json`: proofs bound to the current files, not a retelling. A proof `jig pre-mr` no longer lists (the files changed after it) is not evidence.
 
 ### Budget
 
@@ -31,6 +32,10 @@ Header (optional): the ticket link, then `  |  ` and the link of the plan or des
 
 ````markdown
 {The ticket link in the short form the tracker renders: `#515`, `PROJ-15`.}
+
+## Not checked
+
+- {Each item of `notChecked`: the acceptance item and why it could not be proven. Empty: remove the block.}
 
 ## Goal
 
@@ -67,6 +72,7 @@ flowchart TD
 ## Evidence
 
 - **Verification:** {how the change was checked, in plain words: dev UI, unit tests, a stand}; **environment:** {where: the app and its build, OS, browser, data}.
+- {Each item of `evidence`: the acceptance item, the check run and its result, in plain words.}
 - **Before:** {the screenshot, output or test run that failed}
   **After:** {the screenshot, output or the same test, passing}
 

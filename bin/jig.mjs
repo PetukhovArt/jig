@@ -3679,11 +3679,13 @@ var JOURNAL_MAX_BYTES = 50 * 1024 * 1024;
 var JOURNAL_MESSAGE_MAX = 300;
 var DAY_MS = 24 * 60 * 60 * 1e3;
 var JOURNAL_FILE = /^(\d{4}-\d{2}-\d{2})\.jsonl$/;
-var truncate = (text4) => text4.length <= JOURNAL_MESSAGE_MAX ? text4 : `${text4.slice(0, JOURNAL_MESSAGE_MAX - 1)}\u2026`;
+var EVIDENCE_MESSAGE_MAX = 4e3;
+var EVIDENCE_KINDS = /* @__PURE__ */ new Set(["verdict", "risk", "break-it"]);
+var truncate = (text4, max) => text4.length <= max ? text4 : `${text4.slice(0, max - 1)}\u2026`;
 var appendJournal = (projectRoot, entry) => {
   const record2 = { v: 1, ...entry, ts: entry.ts ?? (/* @__PURE__ */ new Date()).toISOString() };
   if (record2.message !== void 0) {
-    record2.message = truncate(record2.message);
+    record2.message = truncate(record2.message, EVIDENCE_KINDS.has(record2.kind) ? EVIDENCE_MESSAGE_MAX : JOURNAL_MESSAGE_MAX);
   }
   const dir2 = jigPaths(projectRoot).journal;
   mkdirSync8(dir2, { recursive: true });
@@ -9067,6 +9069,32 @@ var formatRisk = (risk) => {
 };
 var riskJson = (risk) => risk.type === "unrated" ? { level: null, floor: risk.floor, ask: RISK_ASK, ...risk.latest === void 0 ? {} : { staleAt: risk.latest.ts } } : { level: risk.level, rated: risk.rated, why: risk.record.message ?? "", at: risk.record.ts, floor: risk.floor };
 
+// src/pre-mr/evidence.ts
+var ITEM = /^([^:]+?):\s*(.*?)\s*->\s*(.*)$/s;
+var NOT_CHECKED = /^not[ -]checked\b[:\s-]*/i;
+var FAILED = /^fail(ed|s)?\b[:\s-]*/i;
+var resultOf = (raw) => {
+  const notChecked = NOT_CHECKED.exec(raw);
+  if (notChecked !== null) return { result: "not checked", detail: raw.slice(notChecked[0].length) };
+  const failed2 = FAILED.exec(raw);
+  if (failed2 !== null) return { result: "failed", detail: raw.slice(failed2[0].length) };
+  return { result: "passed", detail: raw };
+};
+var verdictItems = (evidence) => evidence.split(/;\s+(?=[^;:\s][^;:]*:\s)/).map((part) => part.trim()).filter((part) => part !== "").map((part) => {
+  const match = ITEM.exec(part);
+  if (match === null) return { item: "", check: part, result: "passed", detail: "recorded" };
+  const [, item = "", check2 = "", raw = ""] = match;
+  return { item: item.trim(), check: check2, ...resultOf(raw.trim()) };
+});
+var verifierEvidence = (verdict2) => verdictItems(verdict2.message ?? "").filter((entry) => entry.result !== "not checked").map((entry) => ({
+  source: "verifier",
+  ...entry.item === "" ? {} : { item: entry.item },
+  check: entry.check,
+  result: entry.result === "failed" ? `failed${entry.detail === "" ? "" : `: ${entry.detail}`}` : entry.detail === "" ? "passed" : entry.detail,
+  at: verdict2.ts
+}));
+var verifierNotChecked = (verdict2) => verdictItems(verdict2.message ?? "").filter((entry) => entry.result === "not checked").map((entry) => `${entry.item}: ${entry.detail === "" ? "no reason given" : entry.detail}`);
+
 // src/pre-mr/pre-mr.ts
 var VERIFY_LEVELS = ["unit-test", "type-check", "none"];
 var EXIT_MISSING = 1;
@@ -9280,7 +9308,13 @@ var agentVerdictJson = (verdict2) => {
       return { status: verdict2.status, evidence: verdict2.verdict.message ?? "", at: verdict2.verdict.ts };
   }
 };
+var evidenceOf = (verdict2, agentVerdict) => [
+  ...agentVerdict.type === "missing" ? [] : verifierEvidence(agentVerdict.verdict),
+  ...verdict2.type === "proven" ? [...new Set(verdict2.proofs)].map((entry) => ({ source: "ui", item: ruleOf(entry), check: entry.message ?? "", result: "passed", at: entry.ts })) : [],
+  ...(verdict2.type === "proven" || verdict2.type === "skipped") && verdict2.breakIt !== void 0 ? [{ source: "break-it", check: "break-it", result: verdict2.breakIt.message ?? "", at: verdict2.breakIt.ts }] : []
+];
 var notCheckedOf = (verdict2, agentVerdict) => [
+  ...agentVerdict.type === "given" ? verifierNotChecked(agentVerdict.verdict) : [],
   ...verdict2.type === "no-ui-section" ? ["UI: no ui section in .jig/config.jsonc"] : [],
   ...verdict2.type === "skipped" ? verdict2.gaps.map((gap) => `${gap.rule}: waived at level ${verdict2.skip.rule ?? "none"} (${verdict2.skip.message ?? "no reason given"})`) : [],
   ...agentVerdict.type === "given" ? agentVerdict.skips.map((skip) => `checks waived at level ${skip.rule ?? "none"} (${skip.message ?? "no reason given"})`) : []
@@ -9314,6 +9348,7 @@ var check = (args, ctx) => {
       risk: riskJson(risk),
       ui: uiJson(verdict2),
       breakIt: breakItJson(verdict2),
+      evidence: evidenceOf(verdict2, agentVerdict),
       notChecked: notCheckedOf(verdict2, agentVerdict)
     };
     ctx.io.out(`${JSON.stringify(report, null, 2)}

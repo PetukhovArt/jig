@@ -57,13 +57,16 @@ interface JournalFile {
   size: number
 }
 
-const truncate = (text: string): string =>
-  text.length <= JOURNAL_MESSAGE_MAX ? text : `${text.slice(0, JOURNAL_MESSAGE_MAX - 1)}…`
+const EVIDENCE_MESSAGE_MAX = 4000
+
+const EVIDENCE_KINDS: ReadonlySet<JournalKind> = new Set(['verdict', 'risk', 'break-it'])
+
+const truncate = (text: string, max: number): string => (text.length <= max ? text : `${text.slice(0, max - 1)}…`)
 
 export const appendJournal = (projectRoot: string, entry: JournalEntry): JournalRecord => {
   const record: JournalRecord = { v: 1, ...entry, ts: entry.ts ?? new Date().toISOString() }
   if (record.message !== undefined) {
-    record.message = truncate(record.message)
+    record.message = truncate(record.message, EVIDENCE_KINDS.has(record.kind) ? EVIDENCE_MESSAGE_MAX : JOURNAL_MESSAGE_MAX)
   }
   const dir = jigPaths(projectRoot).journal
   mkdirSync(dir, { recursive: true })

@@ -99,6 +99,22 @@ describe('jig pre-mr', () => {
     })
   })
 
+  it('gives a description the verifier proofs of the current files and the items it could not prove, and drops proofs of older files', () => {
+    write(root, 'src/a.ts', 'export const a = 2\n')
+    const padding = 'x'.repeat(400)
+    expect(run(['verdict', 'PASS+NOTES', `HP-1: node --test test/a.test.js -> passed, 3 tests; ${padding}; EXC-1: unit test of the error path -> not checked: needs a full disk; a proxy gave exit 1`])).toBe(0)
+    out = []
+    run(['main', '--json'])
+    const report = JSON.parse(stdout())
+    expect(report.evidence).toEqual([{ source: 'verifier', item: 'HP-1', check: 'node --test test/a.test.js', result: `passed, 3 tests; ${padding}`, at: expect.any(String) }])
+    expect(report.notChecked[0]).toBe('EXC-1: needs a full disk; a proxy gave exit 1')
+
+    write(root, 'src/a.ts', 'export const a = 3\n')
+    out = []
+    run(['main', '--json'])
+    expect(JSON.parse(stdout())).toMatchObject({ verdict: { status: 'missing' }, evidence: [] })
+  })
+
   it('keeps a change on a sensitive path at medium risk whatever the rating, and leaves a plain one low', () => {
     write(root, 'src/a.ts', 'export const a = 2\n')
     expect(run(['risk', 'low', 'alignment low, impact low, verification low, rollback low, detection low'])).toBe(0)

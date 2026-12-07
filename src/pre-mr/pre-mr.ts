@@ -12,6 +12,7 @@ import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths, type Fil
 import { logToActiveJournal } from '../task-status/task-status'
 import { listWorktrees } from '../worktree/list'
 import { formatRisk, isRiskLevel, RISK_HINT, riskFloor, riskJson, riskVerdict, type RiskVerdict } from './risk'
+import { type Evidence, verifierEvidence, verifierNotChecked } from './evidence'
 import { breakItMinutes, scopeOf, SCOPE_HINT, uiRequirements } from './ui-requirements'
 
 export const VERIFY_LEVELS = ['unit-test', 'type-check', 'none'] as const
@@ -314,7 +315,16 @@ const agentVerdictJson = (verdict: AgentVerdict) => {
   }
 }
 
+const evidenceOf = (verdict: Verdict, agentVerdict: AgentVerdict): Evidence[] => [
+  ...(agentVerdict.type === 'missing' ? [] : verifierEvidence(agentVerdict.verdict)),
+  ...(verdict.type === 'proven' ? [...new Set(verdict.proofs)].map((entry): Evidence => ({ source: 'ui', item: ruleOf(entry), check: entry.message ?? '', result: 'passed', at: entry.ts })) : []),
+  ...((verdict.type === 'proven' || verdict.type === 'skipped') && verdict.breakIt !== undefined
+    ? [{ source: 'break-it' as const, check: 'break-it', result: verdict.breakIt.message ?? '', at: verdict.breakIt.ts }]
+    : []),
+]
+
 const notCheckedOf = (verdict: Verdict, agentVerdict: AgentVerdict): string[] => [
+  ...(agentVerdict.type === 'given' ? verifierNotChecked(agentVerdict.verdict) : []),
   ...(verdict.type === 'no-ui-section' ? ['UI: no ui section in .jig/config.jsonc'] : []),
   ...(verdict.type === 'skipped' ? verdict.gaps.map((gap) => `${gap.rule}: waived at level ${verdict.skip.rule ?? 'none'} (${verdict.skip.message ?? 'no reason given'})`) : []),
   ...(agentVerdict.type === 'given' ? agentVerdict.skips.map((skip) => `checks waived at level ${skip.rule ?? 'none'} (${skip.message ?? 'no reason given'})`) : []),
@@ -350,6 +360,7 @@ const check = (args: string[], ctx: PreMrContext): number => {
       risk: riskJson(risk),
       ui: uiJson(verdict),
       breakIt: breakItJson(verdict),
+      evidence: evidenceOf(verdict, agentVerdict),
       notChecked: notCheckedOf(verdict, agentVerdict),
     }
     ctx.io.out(`${JSON.stringify(report, null, 2)}\n`)
