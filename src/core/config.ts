@@ -70,6 +70,18 @@ export interface SlotsConfig {
   slotEnv?: SlotEnvConfig
   instance?: Record<string, unknown>
   clearCache?: string[]
+  stand?: StandConfig
+}
+
+export interface RemoteStandConfig {
+  host: string
+  dir: string
+}
+
+export interface StandConfig {
+  idleMinutes?: number
+  leaseMinutes?: number
+  remote?: Record<string, RemoteStandConfig>
 }
 
 export interface DepsPoolConfig {
@@ -262,8 +274,44 @@ const SLOT_KEYS = [
   'slotEnv',
   'instance',
   'clearCache',
+  'stand',
 ] as const
 const SLOT_ROOT_KEYS: readonly string[] = [...SLOT_KEYS, ...Object.keys(DEPRECATED_SLOT_KEYS)]
+
+const readRemoteStands = (validator: Validator, value: unknown, path: string): Record<string, RemoteStandConfig> | undefined => {
+  const object = validator.object(value, path, undefined)
+  if (object === undefined) return undefined
+  const remote: Record<string, RemoteStandConfig> = {}
+  for (const [slot, raw] of Object.entries(object)) {
+    const at = childPath(path, slot)
+    if (!/^[1-9]\d*$/.test(slot)) {
+      validator.report(at, 'is not a slot number')
+      continue
+    }
+    const stand = validator.object(raw, at, ['host', 'dir'])
+    if (stand === undefined || !required(validator, stand, at, ['host', 'dir'])) continue
+    const host = validator.string(stand['host'], childPath(at, 'host'))
+    const dir = validator.string(stand['dir'], childPath(at, 'dir'))
+    if (host !== undefined && dir !== undefined) remote[slot] = { host, dir }
+  }
+  return remote
+}
+
+const readStand = (validator: Validator, value: unknown, path: string): StandConfig | undefined => {
+  const object = validator.object(value, path, ['idleMinutes', 'leaseMinutes', 'remote'])
+  if (object === undefined) return undefined
+  const stand: StandConfig = {}
+  for (const key of ['idleMinutes', 'leaseMinutes'] as const) {
+    if (object[key] === undefined) continue
+    const minutes = validator.integer(object[key], childPath(path, key), 1)
+    if (minutes !== undefined) stand[key] = minutes
+  }
+  if (object['remote'] !== undefined) {
+    const remote = readRemoteStands(validator, object['remote'], childPath(path, 'remote'))
+    if (remote !== undefined) stand.remote = remote
+  }
+  return stand
+}
 
 const readSlots = (validator: Validator, value: unknown): SlotsConfig | undefined => {
   const path = '$.slots'
@@ -282,6 +330,7 @@ const readSlots = (validator: Validator, value: unknown): SlotsConfig | undefine
     slotEnv: (raw) => readSlotEnv(validator, raw, at('slotEnv')),
     instance: (raw) => validator.object(raw, at('instance'), undefined),
     clearCache: (raw) => validator.strings(raw, at('clearCache')),
+    stand: (raw) => readStand(validator, raw, at('stand')),
   }
   for (const [key, read] of Object.entries(readers)) {
     if (!Object.hasOwn(object, key)) continue

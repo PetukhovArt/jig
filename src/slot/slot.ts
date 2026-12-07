@@ -7,6 +7,7 @@ import { git } from '../core/git'
 import { ensureJigDir, resolveProjectRoot, toSlash } from '../core/paths'
 import { acquireLock } from '../core/proc'
 import { clearOwner, ownerIdOf, refusalOf, writeOwner } from './guard'
+import { releaseLease, standAcquire, standServe, type StandOps } from './stand'
 import { listWorktrees, type Worktree } from '../worktree/list'
 import { installSteps } from '../worktree/lockfiles'
 import { formatDeps, hasIgnoredLockKeyChange, provideDeps, type DepsOutcome } from '../worktree/deps-pool'
@@ -346,12 +347,32 @@ const slotRelease = (args: string[]): number => {
   const { positionals } = parseArgs({ args, options: {}, allowPositionals: true, strict: true })
   const slot = parseSlotNumber(positionals[0])
   if (positionals.length !== 1 || slot === undefined) return fail('usage: slot release <N>', 2)
-  const worktree = findSlot(loadContext(), slot)
-  if (typeof worktree === 'string') return fail(worktree, 1)
-  clearOwner(worktree.path)
+  const context = loadContext()
+  const isRemoteStand = context.slots?.stand?.remote?.[String(slot)] !== undefined
+  const worktree = findSlot(context, slot)
+  if (typeof worktree === 'string' && !isRemoteStand) return fail(worktree, 1)
+  if (typeof worktree !== 'string') clearOwner(worktree.path)
+  if (context.slots?.stand !== undefined) releaseLease(context.mainRoot, slot)
   print(`slot ${slot} released`)
   return 0
 }
+
+const standOps = (context: SlotContext, slots: SlotsConfig): StandOps => ({
+  mainRoot: context.mainRoot,
+  projectRoot: context.projectRoot,
+  slots,
+  localSlots: () => new Map(slotWorktrees(listWorktrees(context.projectRoot), context.repo).map((worktree) => [worktree.slot, worktree.path])),
+  ports: (slot) => slotPorts(slots, slot),
+  show: (slot, ref, owner) => slotShow([String(slot), ref, '--force', '--owner', owner]),
+})
+
+const withStand =
+  (command: (args: string[], ops: StandOps) => number | Promise<number>): Command =>
+  (args) => {
+    const context = loadContext()
+    if (context.slots === undefined) return fail('no slots section in .jig/config.jsonc', 2)
+    return command(args, standOps(context, context.slots))
+  }
 
 const slotShow = (args: string[]): number => {
   const { values, positionals } = parseArgs({
@@ -402,6 +423,8 @@ const subcommands = new Map<string, Command>([
   ['show', slotShow],
   ['ready', slotReady],
   ['release', slotRelease],
+  ['acquire', withStand(standAcquire)],
+  ['serve', withStand(standServe)],
   ['ls', slotLs],
   ['rm', slotRm],
 ])

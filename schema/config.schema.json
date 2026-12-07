@@ -77,7 +77,29 @@
           "properties": { "key": { "type": "string", "pattern": "^[A-Za-z_]\\w*$" }, "target": { "type": "string", "default": ".env" } }
         },
         "instance": { "type": "object" },
-        "clearCache": { "type": "array", "items": { "type": "string" } }
+        "clearCache": { "type": "array", "items": { "type": "string" } },
+        "stand": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The slots become shared stands held by a lease (jig slot acquire, jig slot release); jig runs slots.dev in them and stops an idle one",
+          "properties": {
+            "idleMinutes": { "type": "integer", "minimum": 1, "description": "Minutes without a lease after which a stand stops (default 30)" },
+            "leaseMinutes": { "type": "integer", "minimum": 1, "description": "How long a lease lasts unless renewed by another acquire (default 60)" },
+            "remote": {
+              "type": "object",
+              "description": "Stands on another host over SSH, by slot number; an unreachable host falls back to the local slot",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["host", "dir"],
+                "properties": {
+                  "host": { "type": "string", "description": "An SSH host, as ssh and git take it" },
+                  "dir": { "type": "string", "description": "A git checkout on the host that runs slots.dev" }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "worktree": {

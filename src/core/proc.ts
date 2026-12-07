@@ -193,7 +193,7 @@ const lowerPriority = (pid: number | undefined): void => {
 const isWindows = process.platform === 'win32'
 
 /** Ends the child with everything it started: a grandchild that inherited the pipes would keep `close` from firing. */
-const killTree = (child: ChildProcess, signal: NodeJS.Signals): void => {
+export const killTree = (child: Pick<ChildProcess, 'pid' | 'kill'>, signal: NodeJS.Signals): void => {
   if (child.pid === undefined) return
   if (isWindows) {
     spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
