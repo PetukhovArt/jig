@@ -160,7 +160,11 @@ describe('a jig role report ends with STATUS and a json block that matches its s
   const roleEnv = (role?: string): NodeJS.ProcessEnv => ({ ...env(), CLAUDE_PLUGIN_ROOT: REPO, ...(role === undefined ? {} : { JIG_ROLE: role }) })
   const block = (data: Record<string, unknown>): string => `\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``
   const COMMON = { status: 'done', summary: 'fixed src/a.ts:3', evidence: ['npm test: 12 passed'], notChecked: [], decisions: [], questions: [] }
-  const FIXER = { ...COMMON, threads: [{ thread: 'd1', decision: 'fix', detail: 'guarded the null at src/a.ts:3' }] }
+  const FIXER = {
+    ...COMMON,
+    mr: { forge: 'gitlab', project: 'group/app', iid: 12 },
+    threads: [{ thread: 'd1', decision: 'fix', detail: 'guarded the null at src/a.ts:3', reply: 'Fixed: the null is guarded at src/a.ts:3.', draft: false }],
+  }
   const GOOD = `STATUS: done\n| thread | decision |\n| d1 | fix |\n\n${block(FIXER)}`
   const reasonOf = async (raw: string, name = 'subagent-stop', role?: string): Promise<string> => {
     const output = await handleHook(name, raw, roleEnv(role))

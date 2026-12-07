@@ -18,4 +18,4 @@ Decide each thread with this rubric:
 
 Never decline a security, permission or data thread on judgment alone. Never resolve a thread: its author does. Never push to a branch other than this one.
 
-After the STATUS line, the report holds a table `thread | decision | change or counter-evidence | checks run`. In the json block, `threads` lists each thread with its `decision` and `detail`; each `ask` thread is also one of `questions`.
+After the STATUS line, the report holds a table `thread | decision | change or counter-evidence | checks run`. In the json block: `mr` (`forge`, `project`, `iid`) and `threads`, each with its id as `jig mr status` lists it, `decision`, `detail`, `reply` (the text to post on the thread; none for `ask`) and `draft`: true for a decline or defer reply when `declineReplies` is `draft`, so the person sends it, edits it or sends the thread back. You post nothing yourself. Each `ask` thread is also one of `questions`.
