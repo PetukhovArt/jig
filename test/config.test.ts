@@ -101,6 +101,7 @@ describe('validateConfig', () => {
       { checks: [{ name: 'a', files: ['**'], on: 'stop', run: 'x {files}' }, { name: 'a', files: ['**'], on: 'edit', run: 'y {files}' }] },
       ['$.checks[1].name: duplicate check a'],
     ],
+    ['architecture context without {file}', { architecture: { context: 'layer-tool --explain' } }, ['$.architecture.context: must hold {file}, the planned file it is asked about']],
     ['missing worktreesDir', { slots: {} }, ['$.slots.worktreesDir: is required']],
     ['unknown slots key', { slots: { worktreesDir: '..', extra: 1 } }, ['$.slots.extra: unknown key']],
     ['wrong runtime', { slots: { worktreesDir: '..', runtime: 'deno' } }, ['$.slots.runtime: expected one of electron, tauri, browser, none']],

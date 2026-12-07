@@ -49,6 +49,45 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "description": "The open choices behind needs-discussion"
+        },
+        "design": {
+          "type": "object",
+          "description": "The module design, when triage gave designDepth module or architecture",
+          "required": ["chosen", "rejected", "architectureTool"],
+          "properties": {
+            "chosen": {
+              "type": "object",
+              "required": ["shape", "files"],
+              "properties": {
+                "shape": { "type": "string", "minLength": 1, "description": "The interface in a few lines: the modules and what each hides" },
+                "files": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": ["path", "imports"],
+                    "properties": {
+                      "path": { "type": "string", "minLength": 1 },
+                      "imports": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "What the file imports" }
+                    }
+                  }
+                }
+              }
+            },
+            "rejected": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "required": ["shape", "why"],
+                "properties": {
+                  "shape": { "type": "string", "minLength": 1 },
+                  "why": { "type": "string", "minLength": 1, "description": "Why it lost: depth, locality, seam placement or fit with the architecture rules" }
+                }
+              }
+            },
+            "architectureTool": { "enum": ["asked", "none"], "description": "none: no architecture tool is configured, the files were placed from the code" }
+          }
         }
       },
       "if": { "required": ["status"], "properties": { "status": { "enum": ["done", "question"] } } },

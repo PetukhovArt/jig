@@ -94,6 +94,10 @@ export interface WorktreeConfig {
   depsPool?: DepsPoolConfig
 }
 
+export interface ArchitectureConfig {
+  context: string
+}
+
 export interface RiskConfig {
   sensitivePaths?: string[]
   sharedPaths?: string[]
@@ -138,6 +142,7 @@ export interface JigConfig {
   reviewCycle?: ReviewCycleConfig
   ui?: UiConfig
   risk?: RiskConfig
+  architecture?: ArchitectureConfig
 }
 
 export interface LoadedConfig extends JigConfig {
@@ -484,6 +489,16 @@ const readRisk = (validator: Validator, value: unknown): RiskConfig | undefined 
   return risk
 }
 
+const readArchitecture = (validator: Validator, value: unknown): ArchitectureConfig | undefined => {
+  const path = '$.architecture'
+  const object = validator.object(value, path, ['context'])
+  if (object === undefined || !required(validator, object, path, ['context'])) return undefined
+  const context = validator.string(object['context'], childPath(path, 'context'))
+  if (context === undefined) return undefined
+  if (!context.includes('{file}')) return validator.report(childPath(path, 'context'), 'must hold {file}, the planned file it is asked about')
+  return { context }
+}
+
 export const defaultRules =(): Record<JigRuleId, Severity> => {
   const rules = {} as Record<JigRuleId, Severity>
   for (const rule of RULE_IDS) {
@@ -494,7 +509,7 @@ export const defaultRules =(): Record<JigRuleId, Severity> => {
 
 export const defaultConfig = (): JigConfig => ({ rules: defaultRules(), tools: {}, checks: [] })
 
-const SECTION_KEYS = ['$schema', 'rules', 'checks', 'slots', 'worktree', 'reviewCycle', 'ui', 'risk'] as const
+const SECTION_KEYS = ['$schema', 'rules', 'checks', 'slots', 'worktree', 'reviewCycle', 'ui', 'risk', 'architecture'] as const
 
 /** Root keys that earlier versions read and the config still carries: ignored, with a note, so an existing config stays valid. */
 const DEPRECATED_KEYS: Readonly<Record<string, string>> = {
@@ -519,6 +534,7 @@ export const validateConfig = (value: unknown): { config: JigConfig; errors: str
   const reviewCycle = root['reviewCycle'] === undefined ? undefined : readReviewCycle(validator, root['reviewCycle'])
   const ui = root['ui'] === undefined ? undefined : readUi(validator, root['ui'])
   const risk = root['risk'] === undefined ? undefined : readRisk(validator, root['risk'])
+  const architecture = root['architecture'] === undefined ? undefined : readArchitecture(validator, root['architecture'])
   const config: JigConfig = {
     rules,
     tools,
@@ -528,6 +544,7 @@ export const validateConfig = (value: unknown): { config: JigConfig; errors: str
     ...(reviewCycle === undefined ? {} : { reviewCycle }),
     ...(ui === undefined ? {} : { ui }),
     ...(risk === undefined ? {} : { risk }),
+    ...(architecture === undefined ? {} : { architecture }),
   }
   const rawSlots = isObject(root['slots']) ? root['slots'] : {}
   const deprecated = [

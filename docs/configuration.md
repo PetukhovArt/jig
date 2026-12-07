@@ -23,6 +23,7 @@
 - `reviewCycle`: `processAdapter`, or `process` for the built-in Jira or label process on GitLab, and `forge` for the [review cycle](review-cycle.md); `declineReplies` (`post` or `draft`) for flow `mr-watching` on your own merge requests: `draft` keeps a decline or defer reply as a draft in the report for you to approve, a fix reply is posted either way.
 - `ui`: the project's UI profile for `jig ui`, [below](#ui-profile).
 - `risk`: the floor of the risk rating `jig pre-mr` reports. A branch that touches a path matching `sensitivePaths` or `sharedPaths` (globs, relative to the repository), or changes more than `maxLines` lines (tests, fixtures, markdown and lock files left out), is at least `medium` whatever the agent rated, and `jig pre-mr` names each reason. Example: `"risk": { "sensitivePaths": ["src/auth/**", "migrations/**"], "sharedPaths": ["packages/ui/**"], "maxLines": 400 }`.
+- `architecture`: `context`, a command with `{file}` that prints where a planned file belongs: its layer, what it may import, what may import it. Module design asks it for each new file (`jig architecture context <file>...`); without it the step runs from the code and says so. Its rules themselves are checked by the gates (a catalog tool or a custom check), so a skeleton that breaks them fails `jig check edit`.
 
 jig creates only `.jig/` in your project: `config.jsonc` goes to git, `config.local.jsonc`, `journal/`, `runs/`, `cache/` and `ui/` are ignored by `.jig/.gitignore`.
 

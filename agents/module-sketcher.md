@@ -14,6 +14,7 @@ Input: the task, the grounding (paths), your direction if given, your output loc
 Do:
 - Write the caller's usage first: two or three real call sites in the caller's code. Derive the types from them; when they disagree, fix the types.
 - Data structures first. Trace each main access pattern through them; "add a map or a cache later" means the structure is wrong.
+- Place each file: its path, what it imports and what imports it, fitted to the architecture context in your input (the tool's answer per planned file, or its absence).
 - Sketch types, signatures and module boundaries. Bodies throw `not implemented`; tricky logic is pseudocode in a comment. A reader traces data from input to output through the types alone.
 - Small interface, large behavior behind it; wire and framework types stay off it. One owner per piece of state; ask what happens when an operation runs twice or stops halfway.
 - Screen your shape against `references/module-red-flags.md`.
@@ -23,6 +24,8 @@ Output, exactly:
 - <call site> (`path`)
 ## Shape
 - <module>: <interface in one line> (`path` of the sketch file)
+## Files
+- `path`: imports <modules>; imported by <modules>; <layer, from the architecture context>
 ## Hides
 - <what the interface keeps from callers>
 ## Rejected

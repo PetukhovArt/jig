@@ -53,6 +53,7 @@ Run as `node "<plugin root>/bin/jig.mjs" <command>`.
 | `loop [--days 7]` | aggregates the journal into improvement candidates |
 | `correct inputs [--days 14]` | the reverts and fixups in git and the user's follow-up messages in this repository's host sessions (Claude Code transcripts), into `.jig/runs/correct/<date>/inputs.md`, for skill `correct` |
 | `doctor` | diagnostics: Node, config, each catalog tool, deny block (in Claude Code or a plain terminal), project rules (stale ones, conflicts, unreadable files), journal size, locks |
+| `architecture context <file>...` | asks the architecture tool of `architecture.context` where each planned file belongs, for module design; prints that no tool is configured when the key is absent |
 | `policy <decision\|ui\|architecture\|all> --for <file>... [--json]` | the [project rules](project-rules.md) that apply to the files, with id and source, the conflicts as questions and the stale rules left out: for a role's brief |
 | `rules sync` | writes the team rules for each host: `.claude/rules/`, `.cursor/rules/` and a block in the root `AGENTS.md`; a second run with no change writes nothing |
 | `version` | plugin version |

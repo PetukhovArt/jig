@@ -2657,6 +2657,15 @@ var readRisk = (validator, value) => {
   }
   return risk;
 };
+var readArchitecture = (validator, value) => {
+  const path2 = "$.architecture";
+  const object = validator.object(value, path2, ["context"]);
+  if (object === void 0 || !required(validator, object, path2, ["context"])) return void 0;
+  const context = validator.string(object["context"], childPath(path2, "context"));
+  if (context === void 0) return void 0;
+  if (!context.includes("{file}")) return validator.report(childPath(path2, "context"), "must hold {file}, the planned file it is asked about");
+  return { context };
+};
 var defaultRules = () => {
   const rules = {};
   for (const rule of RULE_IDS) {
@@ -2665,7 +2674,7 @@ var defaultRules = () => {
   return rules;
 };
 var defaultConfig = () => ({ rules: defaultRules(), tools: {}, checks: [] });
-var SECTION_KEYS = ["$schema", "rules", "checks", "slots", "worktree", "reviewCycle", "ui", "risk"];
+var SECTION_KEYS = ["$schema", "rules", "checks", "slots", "worktree", "reviewCycle", "ui", "risk", "architecture"];
 var DEPRECATED_KEYS = {
   "agent-view": '"agent-view" is ignored: jig no longer names a UI proof tool; UI proof is the ui section, jig ui prove with ui.driver or --collect'
 };
@@ -2685,6 +2694,7 @@ var validateConfig = (value) => {
   const reviewCycle = root["reviewCycle"] === void 0 ? void 0 : readReviewCycle(validator, root["reviewCycle"]);
   const ui2 = root["ui"] === void 0 ? void 0 : readUi(validator, root["ui"]);
   const risk = root["risk"] === void 0 ? void 0 : readRisk(validator, root["risk"]);
+  const architecture = root["architecture"] === void 0 ? void 0 : readArchitecture(validator, root["architecture"]);
   const config = {
     rules,
     tools,
@@ -2693,7 +2703,8 @@ var validateConfig = (value) => {
     ...worktree === void 0 ? {} : { worktree },
     ...reviewCycle === void 0 ? {} : { reviewCycle },
     ...ui2 === void 0 ? {} : { ui: ui2 },
-    ...risk === void 0 ? {} : { risk }
+    ...risk === void 0 ? {} : { risk },
+    ...architecture === void 0 ? {} : { architecture }
   };
   const rawSlots = isObject(root["slots"]) ? root["slots"] : {};
   const deprecated = [
@@ -9230,6 +9241,38 @@ ${commits.length} rework commits, ${host.messages.length} user messages
   return 0;
 };
 
+// src/architecture/context.ts
+var FILE_TOKEN = "{file}";
+var TIMEOUT_MS = 3e4;
+var NO_TOOL = "no architecture tool configured (architecture.context in .jig/config.jsonc): place each file by the layers and imports of its neighbours, and say in the report that no tool was asked";
+var fileContext = async (projectRoot, template, file) => {
+  const [command = "", ...args] = expandToken(splitCommand(template), FILE_TOKEN, [toSlash(file)]);
+  const result = await run([...resolveBin(projectRoot, [], command) ?? [command], ...args], { cwd: projectRoot, timeoutMs: TIMEOUT_MS });
+  if (result.timedOut) return `failed: timeout after ${TIMEOUT_MS} ms`;
+  if (result.error !== void 0) return `failed: ${result.error}`;
+  const output = (result.stdout || result.stderr).trim();
+  return result.code === 0 ? output || "(no output)" : `failed: exit ${result.code}${output === "" ? "" : `: ${output}`}`;
+};
+var runArchitecture = async (args) => {
+  const [sub, ...files] = args;
+  if (sub !== "context" || files.length === 0) {
+    process.stderr.write("jig: usage: jig architecture context <file>...\n");
+    return 2;
+  }
+  const root = resolveProjectRoot(process.cwd());
+  const template = loadConfig(root).architecture?.context;
+  if (template === void 0) {
+    process.stdout.write(`${NO_TOOL}
+`);
+    return 0;
+  }
+  for (const file of files) process.stdout.write(`## ${toSlash(file)}
+${await fileContext(root, template, file)}
+
+`);
+  return 0;
+};
+
 // src/policy/command.ts
 import { parseArgs as parseArgs5 } from "node:util";
 
@@ -14418,6 +14461,7 @@ var commands = /* @__PURE__ */ new Map([
   ["worktree", runWorktree],
   ["task-status", runTaskStatus],
   ["policy", runPolicy],
+  ["architecture", runArchitecture],
   ["rules", runRules],
   ["correct", runCorrect],
   ["loop", runLoop],

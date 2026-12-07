@@ -126,6 +126,15 @@
         }
       }
     },
+    "architecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["context"],
+      "description": "The project's architecture tool, asked by module design where a new file goes (jig architecture context)",
+      "properties": {
+        "context": { "type": "string", "description": "A command with {file}, a planned file path from the repository root; it prints that file's layer, what it may import and what may import it" }
+      }
+    },
     "risk": {
       "type": "object",
       "additionalProperties": false,
