@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { toSlash } from '../src/core/paths'
 import { adapterCommand, nativePath, parseQueue } from '../src/review-cycle/adapter'
 import type { Exec, ExecResult } from '../src/review-cycle/exec'
 import { legacyStateKey } from '../src/review-cycle/import-state'
@@ -147,6 +148,15 @@ describe('jig review-cycle queue: filter rules', () => {
     const forgeQueue = { mrs: { 2: { approvedBy: [DEV] } }, reviewerQueue: [{ iid: 2, source_branch: 'b', draft: false, web_url: URL(2) }] }
     const result = run(forgeQueue, ['queue'])
     expect(result.out.filter((line) => line.startsWith('SKIP')).map(decisionOf)).toEqual(['SKIP approved'])
+  })
+
+  it('narrows the pass to one merge request named by !n, #n or its URL, and says so when it does not wait on you', () => {
+    const world = { mrs: { 1: {}, 2: {} }, adapter: adapterQueue([row(1), row(2)]) }
+    const only = (ref: string) => run(world, ['queue', '--adapter', adapterPath, '--mr', ref]).out.filter((line) => /^(ACTIONABLE|SKIP|BLOCKED|NOT-WAITING)\t/.test(line))
+    for (const ref of ['!2', '#2', URL(2), `${URL(2)}/diffs?commit_id=abc`]) expect(only(ref).map((line) => line.split('\t').slice(0, 4).join(' '))).toEqual([`ACTIONABLE !2 ${toSlash(root)} 2`])
+    expect(only('!7')).toEqual([`NOT-WAITING\t!7 is not in the review queue (${adapterPath}): it does not wait on you, nothing to do`])
+    expect(only('https://gitlab.example.com/other/app/-/merge_requests/2')[0]).toMatch(/^NOT-WAITING\t/)
+    expect(run(world, ['queue', '--adapter', adapterPath, '--mr', 'review 2 please']).code).toBe(2)
   })
 
   it('warns on the first line when no adapter is configured, and not with one', () => {

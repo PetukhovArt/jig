@@ -10789,7 +10789,7 @@ var applyVerdicts = (adapter, verdicts, dryRun) => {
 // src/review-cycle/review-cycle.ts
 var USAGE7 = [
   "usage: jig review-cycle <subcommand>",
-  "  queue [--adapter <path>] [--json]",
+  "  queue [--adapter <path>] [--mr <!n|#n|url>] [--json]",
   "  state-path <mr> [--repo <dir>]",
   "  import-state [--from <dir>] [--repo <dir>] [--dry-run]",
   "  base-check [--adapter <path>]",
@@ -10935,7 +10935,8 @@ var flagOptions = {
   from: { type: "string" },
   reviewed: { type: "string" },
   note: { type: "string" },
-  "dry-run": { type: "boolean" }
+  "dry-run": { type: "boolean" },
+  mr: { type: "string" }
 };
 var parse2 = (args) => {
   try {
@@ -10949,8 +10950,22 @@ var mrNumber = (value) => {
   if (match?.[1] === void 0) throw new UsageError2(`expected a merge request number, got ${value ?? "nothing"}`);
   return Number(match[1]);
 };
+var MR_URL = /^(https?:\/\/[^?#]+?)\/(?:-\/)?(?:merge_requests|pull)\/(\d+)(?:[/?#].*)?$/i;
+var parseMrRef = (value) => {
+  const short2 = /^[!#](\d+)$/.exec(value);
+  if (short2?.[1] !== void 0) return { iid: Number(short2[1]), project: void 0 };
+  const url = MR_URL.exec(value);
+  if (url?.[1] !== void 0 && url[2] !== void 0) return { iid: Number(url[2]), project: url[1].toLowerCase() };
+  throw new UsageError2(`--mr takes !<n>, #<n> or a merge request URL, got ${value}`);
+};
+var isRow = (ref, home) => (row) => {
+  if (row.iid !== ref.iid) return false;
+  if (ref.project !== void 0) return MR_URL.exec(row.webUrl)?.[1]?.toLowerCase() === ref.project;
+  return toSlash(resolve19(row.repoDir)).toLowerCase() === toSlash(resolve19(home.mainRoot)).toLowerCase();
+};
 var queue = (args, deps) => {
   const { values } = parse2(args);
+  const only = values.mr === void 0 ? void 0 : parseMrRef(values.mr);
   const cache = /* @__PURE__ */ new Map();
   const repos = (dir2) => {
     const key = toSlash(resolve19(dir2)).toLowerCase();
@@ -10963,15 +10978,19 @@ var queue = (args, deps) => {
   const home = repos(deps.cwd);
   const adapter = adapterFor(home, values.adapter, deps);
   const discovered = adapter.queue();
-  const entries = discovered.rows.map((row) => judgeRow(row, adapter, repos));
+  const rows = only === void 0 ? discovered.rows : discovered.rows.filter(isRow(only, home));
+  const notes = only === void 0 ? discovered.notes : [];
+  const notWaiting = only !== void 0 && rows.length === 0 ? `${values.mr ?? ""} is not in the review queue (${adapter.label}): it does not wait on you, nothing to do` : void 0;
+  const entries = rows.map((row) => judgeRow(row, adapter, repos));
   if (values.json === true) {
-    deps.print(JSON.stringify({ adapter: adapter.label, warning: adapter.warning, entries, notes: discovered.notes }, null, 2));
+    deps.print(JSON.stringify({ adapter: adapter.label, warning: adapter.warning, entries, notes, ...notWaiting === void 0 ? {} : { notWaiting } }, null, 2));
     return 0;
   }
   if (adapter.warning !== void 0) deps.print(`WARNING	${adapter.warning}`);
   deps.print(`adapter: ${adapter.label}`);
+  if (notWaiting !== void 0) deps.print(`NOT-WAITING	${notWaiting}`);
   entries.forEach((entry) => deps.print(formatEntry(entry)));
-  discovered.notes.forEach((note) => deps.print(`NOTE	${note.refs}	${note.text}`));
+  notes.forEach((note) => deps.print(`NOTE	${note.refs}	${note.text}`));
   const skipped = skippedLine(entries);
   if (skipped !== void 0) deps.print(skipped);
   return 0;

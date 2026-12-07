@@ -49,7 +49,7 @@ export interface CycleDeps {
 
 const USAGE = [
   'usage: jig review-cycle <subcommand>',
-  '  queue [--adapter <path>] [--json]',
+  '  queue [--adapter <path>] [--mr <!n|#n|url>] [--json]',
   '  state-path <mr> [--repo <dir>]',
   '  import-state [--from <dir>] [--repo <dir>] [--dry-run]',
   '  base-check [--adapter <path>]',
@@ -234,10 +234,11 @@ const flagOptions = {
   reviewed: { type: 'string' },
   note: { type: 'string' },
   'dry-run': { type: 'boolean' },
+  mr: { type: 'string' },
 } as const
 
 interface Parsed {
-  values: { adapter?: string; json?: boolean; repo?: string; from?: string; reviewed?: string; note?: string; 'dry-run'?: boolean }
+  values: { adapter?: string; json?: boolean; repo?: string; from?: string; reviewed?: string; note?: string; 'dry-run'?: boolean; mr?: string }
   positionals: string[]
 }
 
@@ -255,8 +256,30 @@ const mrNumber = (value: string | undefined): number => {
   return Number(match[1])
 }
 
+const MR_URL = /^(https?:\/\/[^?#]+?)\/(?:-\/)?(?:merge_requests|pull)\/(\d+)(?:[/?#].*)?$/i
+
+interface MrRef {
+  iid: number
+  project: string | undefined
+}
+
+const parseMrRef = (value: string): MrRef => {
+  const short = /^[!#](\d+)$/.exec(value)
+  if (short?.[1] !== undefined) return { iid: Number(short[1]), project: undefined }
+  const url = MR_URL.exec(value)
+  if (url?.[1] !== undefined && url[2] !== undefined) return { iid: Number(url[2]), project: url[1].toLowerCase() }
+  throw new UsageError(`--mr takes !<n>, #<n> or a merge request URL, got ${value}`)
+}
+
+const isRow = (ref: MrRef, home: Repo) => (row: QueueRow): boolean => {
+  if (row.iid !== ref.iid) return false
+  if (ref.project !== undefined) return MR_URL.exec(row.webUrl)?.[1]?.toLowerCase() === ref.project
+  return toSlash(resolve(row.repoDir)).toLowerCase() === toSlash(resolve(home.mainRoot)).toLowerCase()
+}
+
 const queue = (args: string[], deps: CycleDeps): number => {
   const { values } = parse(args)
+  const only = values.mr === undefined ? undefined : parseMrRef(values.mr)
   const cache = new Map<string, Repo>()
   const repos = (dir: string): Repo => {
     const key = toSlash(resolve(dir)).toLowerCase()
@@ -269,15 +292,19 @@ const queue = (args: string[], deps: CycleDeps): number => {
   const home = repos(deps.cwd)
   const adapter = adapterFor(home, values.adapter, deps)
   const discovered = adapter.queue()
-  const entries = discovered.rows.map((row) => judgeRow(row, adapter, repos))
+  const rows = only === undefined ? discovered.rows : discovered.rows.filter(isRow(only, home))
+  const notes = only === undefined ? discovered.notes : []
+  const notWaiting = only !== undefined && rows.length === 0 ? `${values.mr ?? ''} is not in the review queue (${adapter.label}): it does not wait on you, nothing to do` : undefined
+  const entries = rows.map((row) => judgeRow(row, adapter, repos))
   if (values.json === true) {
-    deps.print(JSON.stringify({ adapter: adapter.label, warning: adapter.warning, entries, notes: discovered.notes }, null, 2))
+    deps.print(JSON.stringify({ adapter: adapter.label, warning: adapter.warning, entries, notes, ...(notWaiting === undefined ? {} : { notWaiting }) }, null, 2))
     return 0
   }
   if (adapter.warning !== undefined) deps.print(`WARNING\t${adapter.warning}`)
   deps.print(`adapter: ${adapter.label}`)
+  if (notWaiting !== undefined) deps.print(`NOT-WAITING\t${notWaiting}`)
   entries.forEach((entry) => deps.print(formatEntry(entry)))
-  discovered.notes.forEach((note) => deps.print(`NOTE\t${note.refs}\t${note.text}`))
+  notes.forEach((note) => deps.print(`NOTE\t${note.refs}\t${note.text}`))
   const skipped = skippedLine(entries)
   if (skipped !== undefined) deps.print(skipped)
   return 0

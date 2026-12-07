@@ -1,7 +1,7 @@
 ---
 name: jig-review-cycle
-description: "Review every merge request awaiting your review in one pass, post the threads, record the verdict."
-argument-hint: "[<focus note>] [--no-focus]"
+description: "Review every merge request awaiting you, or one of them: post the threads, record the verdict."
+argument-hint: "[!n|url] [<focus>] [--no-focus]"
 ---
 
 # jig-review-cycle
@@ -31,12 +31,13 @@ The link is the full URL, the status is the [summary](#4-summary) status. No lin
 
 ## Arguments
 
-- **focus text**: everything that is not a flag: sets the standing focus note ([focus note](#focus-note)).
+- **merge request**: the first argument, when it is exactly `!<n>`, `#<n>` or a merge request URL: the pass runs for that one merge request (`queue --mr`, [discover](#1-discover-and-filter)), and the arguments after it are focus text. A number inside prose (`check the retry in #12`) is focus text.
+- **focus text**: everything else that is not a flag: sets the standing focus note ([focus note](#focus-note)).
 - **`--no-focus`**: deletes the focus note; every later pass runs unfocused.
 - **`--post`**: accepted and ignored: the pass always posts, through the poster.
 - An interval (`2h`) is focus text like any other word: this skill never schedules.
 
-A single named merge request is jig-review's job directly (`/jig-review <url> <focus>`); this skill's target set is the queue.
+Without a merge request the target set is the queue. With one, the pass is the same (review, post, resolve, verdict) for that merge request only, when it waits on you: an event such as "you were asked to review" starts it so. A review without posting or a verdict is jig-review's job (`/jig-review <url> <focus>`).
 
 ## One pass, never a schedule
 
@@ -77,10 +78,10 @@ Then every bullet `jig review-cycle base-check` prints (the project's own checks
 ## 1. Discover and filter
 
 ```bash
-node "<root>/bin/jig.mjs" review-cycle queue
+node "<root>/bin/jig.mjs" review-cycle queue [--mr <merge request>]
 ```
 
-Run it from inside a repository of the queue. It asks the adapter (or the built-in default) for the triggered merge requests, then applies the filter rules in order and prints one line per merge request, tab-separated. Every `SKIP` line carries `outcome=<outcome>`: the skipped merge request's argument to the [verdict](#3-verdict-last).
+Run it from inside a repository of the queue. `--mr` keeps only that merge request. `NOT-WAITING <text>` means it is not in the queue: the pass ends with that line as its summary, and nothing is reviewed, posted or given a verdict. It asks the adapter (or the built-in default) for the triggered merge requests, then applies the filter rules in order and prints one line per merge request, tab-separated. Every `SKIP` line carries `outcome=<outcome>`: the skipped merge request's argument to the [verdict](#3-verdict-last).
 
 | Line | Meaning |
 | --- | --- |
