@@ -105,10 +105,28 @@ export type ForgeName = (typeof FORGES)[number]
 
 export const DECLINE_REPLIES = ['post', 'draft'] as const
 
+export const JIRA_AUTH = ['bearer', 'basic'] as const
+
+export interface JiraProcess {
+  url: string
+  auth: (typeof JIRA_AUTH)[number]
+  tokenEnv: string
+  userEnv?: string
+  key: string
+  statuses: { review: string; returned: string[]; ready?: string }
+}
+
+export interface TeamProcess {
+  jira?: JiraProcess
+  labels?: { review: string; returned: string }
+  reviewers?: string[]
+}
+
 export interface ReviewCycleConfig {
   processAdapter?: string
   forge?: ForgeName
   declineReplies?: (typeof DECLINE_REPLIES)[number]
+  process?: TeamProcess
 }
 
 export interface JigConfig {
@@ -376,7 +394,7 @@ const readWorktree = (validator: Validator, value: unknown): WorktreeConfig | un
   return worktree
 }
 
-const REVIEW_CYCLE_KEYS = ['processAdapter', 'forge', 'declineReplies'] as const
+const REVIEW_CYCLE_KEYS = ['processAdapter', 'forge', 'declineReplies', 'process'] as const
 
 const readReviewCycle = (validator: Validator, value: unknown): ReviewCycleConfig | undefined => {
   const path = '$.reviewCycle'
@@ -396,7 +414,55 @@ const readReviewCycle = (validator: Validator, value: unknown): ReviewCycleConfi
     const declineReplies = validator.oneOf(object['declineReplies'], childPath(path, 'declineReplies'), DECLINE_REPLIES)
     if (declineReplies !== undefined) reviewCycle.declineReplies = declineReplies
   }
+  if (object['process'] !== undefined) {
+    const team = readTeamProcess(validator, object['process'], childPath(path, 'process'))
+    if (team !== undefined) reviewCycle.process = team
+  }
   return reviewCycle
+}
+
+const readJira = (validator: Validator, value: unknown, path: string): JiraProcess | undefined => {
+  const object = validator.object(value, path, ['url', 'auth', 'tokenEnv', 'userEnv', 'key', 'statuses'])
+  if (object === undefined || !required(validator, object, path, ['url', 'tokenEnv', 'statuses'])) return undefined
+  const at = (key: string): string => childPath(path, key)
+  const statuses = validator.object(object['statuses'], at('statuses'), ['review', 'returned', 'ready'])
+  if (statuses === undefined || !required(validator, statuses, at('statuses'), ['review', 'returned'])) return undefined
+  const url = validator.string(object['url'], at('url'))
+  const tokenEnv = validator.string(object['tokenEnv'], at('tokenEnv'))
+  const auth = object['auth'] === undefined ? 'bearer' : validator.oneOf(object['auth'], at('auth'), JIRA_AUTH)
+  const userEnv = object['userEnv'] === undefined ? undefined : validator.string(object['userEnv'], at('userEnv'))
+  const key = object['key'] === undefined ? '[A-Z][A-Z0-9]+-\\d+' : validator.string(object['key'], at('key'))
+  const review = validator.string(statuses['review'], childPath(at('statuses'), 'review'))
+  const returned = validator.strings(statuses['returned'], childPath(at('statuses'), 'returned'))
+  const ready = statuses['ready'] === undefined ? undefined : validator.string(statuses['ready'], childPath(at('statuses'), 'ready'))
+  if (url === undefined || tokenEnv === undefined || auth === undefined || key === undefined || review === undefined || returned === undefined) return undefined
+  if (auth === 'basic' && userEnv === undefined) return validator.report(at('userEnv'), 'is required with auth basic')
+  return { url, auth, tokenEnv, key, statuses: { review, returned, ...(ready === undefined ? {} : { ready }) }, ...(userEnv === undefined ? {} : { userEnv }) }
+}
+
+const readTeamProcess = (validator: Validator, value: unknown, path: string): TeamProcess | undefined => {
+  const object = validator.object(value, path, ['jira', 'labels', 'reviewers'])
+  if (object === undefined) return undefined
+  const team: TeamProcess = {}
+  if (object['jira'] !== undefined) {
+    const jira = readJira(validator, object['jira'], childPath(path, 'jira'))
+    if (jira !== undefined) team.jira = jira
+  }
+  if (object['labels'] !== undefined) {
+    const at = childPath(path, 'labels')
+    const labels = validator.object(object['labels'], at, ['review', 'returned'])
+    if (labels !== undefined && required(validator, labels, at, ['review', 'returned'])) {
+      const review = validator.string(labels['review'], childPath(at, 'review'))
+      const returned = validator.string(labels['returned'], childPath(at, 'returned'))
+      if (review !== undefined && returned !== undefined) team.labels = { review, returned }
+    }
+  }
+  if (object['reviewers'] !== undefined) {
+    const reviewers = validator.strings(object['reviewers'], childPath(path, 'reviewers'))
+    if (reviewers !== undefined) team.reviewers = reviewers
+  }
+  if (team.jira === undefined && team.labels === undefined) return validator.report(path, 'needs jira or labels')
+  return team
 }
 
 const RISK_PATH_KEYS = ['sensitivePaths', 'sharedPaths'] as const

@@ -147,6 +147,45 @@
           "description": "Executable answering queue, rules, spec, base-check and transition, and for your own merge requests author-queue and handback (skills/jig/references/process-adapter.md). Relative to the project root; ~/ is the home directory. .mjs/.js/.cjs run with node, .sh with bash (Git Bash on Windows), .ps1 with PowerShell. Absent: the forge's open merge requests where you are a reviewer, no tracker transitions."
         },
         "forge": { "enum": ["gitlab", "github"], "description": "Overrides detection by the origin remote (github in the host → github, otherwise gitlab)" },
+        "process": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "The built-in team process on GitLab, used when no processAdapter is set: issue statuses in Jira, or merge request labels (docs/review-cycle.md)",
+          "properties": {
+            "jira": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["url", "tokenEnv", "statuses"],
+              "properties": {
+                "url": { "type": "string", "description": "The Jira base URL" },
+                "auth": { "enum": ["bearer", "basic"], "description": "bearer (default): a personal access token; basic: userEnv plus an API token" },
+                "tokenEnv": { "type": "string", "description": "The environment variable that holds the token" },
+                "userEnv": { "type": "string", "description": "The environment variable that holds the user, for basic auth" },
+                "key": { "type": "string", "description": "A regular expression for an issue key in a merge request title or branch (default [A-Z][A-Z0-9]+-\\d+)" },
+                "statuses": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["review", "returned"],
+                  "properties": {
+                    "review": { "type": "string", "description": "The status that asks for review; handback moves the issue here" },
+                    "returned": { "type": "array", "items": { "type": "string" }, "description": "Statuses that mean the team sent the work back to its author" },
+                    "ready": { "type": "string", "description": "The status for nothing left to fix (transition ready); absent: nothing recorded" }
+                  }
+                }
+              }
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["review", "returned"],
+              "properties": {
+                "review": { "type": "string", "description": "The merge request label that asks for review" },
+                "returned": { "type": "string", "description": "The label that sends the merge request back to its author" }
+              }
+            },
+            "reviewers": { "type": "array", "items": { "type": "string" }, "description": "GitLab usernames handback sets as reviewers" }
+          }
+        },
         "declineReplies": { "enum": ["post", "draft"], "description": "mr-watching on your own merge requests: post (default) posts every reply; draft keeps a decline or defer reply as a draft in the report for you to approve, while a fix reply is posted" }
       }
     },

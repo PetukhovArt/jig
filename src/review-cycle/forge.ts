@@ -69,13 +69,13 @@ export interface Forge {
 /** `github` when the remote is on a GitHub host, `gitlab` otherwise (self-hosted GitLab often has no "gitlab" in its host). */
 export const detectForge = (remote: string): ForgeName => (/github/i.test(remote) ? 'github' : 'gitlab')
 
-type Json = Record<string, unknown>
+export type Json = Record<string, unknown>
 
-const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
 
-const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
+export const text = (value: unknown): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 
-class Cli {
+export class Cli {
   constructor(
     private readonly exec: Exec,
     private readonly bin: string,
@@ -105,7 +105,7 @@ class Cli {
   }
 }
 
-const objects = (values: unknown[]): Json[] => values.filter(isObject)
+export const objects = (values: unknown[]): Json[] => values.filter(isObject)
 
 const gitlabNote = (raw: Json): Note => ({
   id: text(raw['id']),

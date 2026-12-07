@@ -19,6 +19,33 @@ What triggers a review and where the verdict goes is the team's: a **process ada
 { "reviewCycle": { "processAdapter": "~/review/process.mjs" } }
 ```
 
+### Built-in team process: Jira statuses, GitLab review
+
+A team on self-hosted GitLab with statuses in Jira, or on GitLab alone with labels, sets `reviewCycle.process` instead of writing a script:
+
+```jsonc
+{
+  "reviewCycle": {
+    "process": {
+      "jira": {
+        "url": "https://jira.example.com",
+        "auth": "bearer",
+        "tokenEnv": "JIRA_TOKEN",
+        "key": "[A-Z][A-Z0-9]+-\\d+",
+        "statuses": { "review": "Code Review", "returned": ["Reopened"], "ready": "Ready to Merge" }
+      },
+      "reviewers": ["lead-dev"]
+    }
+  }
+}
+```
+
+- The issue of a merge request is each `key` match in its title and source branch; a merge request with none is a `NOTE`.
+- `queue`: merge requests where you are a reviewer whose issue is in `statuses.review`. `author-queue`: yours whose issue is in a `returned` status, or with an open thread that waits on you. `handback <key>`: moves the issue to `statuses.review` and sets `reviewers` on its merge requests. `transition returned` moves it to the first `returned` status, `ready` to `statuses.ready` when set. `spec` writes the issue text to `.jig/cache/specs/`. `stale` is off: the status is the trigger.
+- Each status the config names must exist in Jira: the first call checks and fails with the missing names.
+- `auth`: `bearer` (a personal access token in the variable `tokenEnv` names) or `basic` (`userEnv` and an API token). The token goes to `curl` in a temporary header file, never on its command line.
+- No Jira: `"labels": { "review": "review", "returned": "changes-requested" }` does the same from merge request labels; `handback` swaps them and sets the reviewers.
+
 Without one, the queue is the forge's open merge requests where you are a reviewer, the adapter gives no spec and nothing is recorded in a tracker; `queue` prints a `WARNING built-in adapter: …` line first and the summary repeats it. GitLab through `glab`, GitHub through `gh` (no withdrawal or merge yet); `reviewCycle.forge` overrides the detection by the `origin` remote.
 
 ## Recurrence

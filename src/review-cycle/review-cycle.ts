@@ -7,6 +7,7 @@ import { toSlash } from '../core/paths'
 import { diffHash } from '../review/scope'
 import { listWorktrees, samePath } from '../worktree/list'
 import { defaultAdapter, resolveAdapterPath, scriptAdapter, type ProcessAdapter, type QueueRow } from './adapter'
+import { teamAdapter } from './team-adapter'
 import { BlockedRefError, EnvironmentError, spawnExec, type Exec } from './exec'
 import {
   countUnresolved,
@@ -101,8 +102,13 @@ export const repoContext = (dir: string, exec: Exec): Repo => {
 
 export const adapterFor = (repo: Repo, flag: string | undefined, deps: Pick<CycleDeps, 'cwd' | 'exec'>): ProcessAdapter => {
   if (flag !== undefined) return scriptAdapter(resolveAdapterPath(flag, deps.cwd), deps.exec, repo.mainRoot)
-  const configured = loadConfig(repo.mainRoot).reviewCycle?.processAdapter
+  const reviewCycle = loadConfig(repo.mainRoot).reviewCycle
+  const configured = reviewCycle?.processAdapter
   if (configured !== undefined) return scriptAdapter(resolveAdapterPath(configured, repo.mainRoot), deps.exec, repo.mainRoot)
+  if (reviewCycle?.process !== undefined) {
+    if (repo.forge.name !== 'gitlab') throw new EnvironmentError(`reviewCycle.process needs GitLab; ${repo.forge.name} takes a processAdapter script`)
+    return teamAdapter(reviewCycle.process, repo.forge, deps.exec, repo.mainRoot)
+  }
   return defaultAdapter(repo.forge, repo.mainRoot)
 }
 
