@@ -227,6 +227,12 @@ describe('the implementer role is held to its limits by the hook, not by its pro
     expect(await run('pre-shell', shell('git push origin feat'))).toEqual({})
   })
 
+  it('lets learning-triage read the forge but never commit or post', async () => {
+    expect(await run('pre-shell', shell('gh issue create --title x --body y', 'jig:learning-triage'))).toHaveProperty('hookSpecificOutput.permissionDecision', 'deny')
+    expect(await run('pre-shell', shell('git commit -qm rule'), 'learning-triage')).toHaveProperty('hookSpecificOutput.permissionDecision', 'deny')
+    expect(await run('pre-shell', shell('gh issue list --search "report hook"', 'jig:learning-triage'))).toEqual({})
+  })
+
   it('refuses to start the role on a brief that holds hidden scenarios', async () => {
     const spawn = (prompt: string, type = 'jig:implementer') => ({ tool_name: 'Agent', tool_input: { subagent_type: type, prompt } })
     expect(await run('pre-spawn', spawn('Build the plan. HID-3: an empty title is rejected'))).toHaveProperty('hookSpecificOutput.permissionDecision', 'deny')

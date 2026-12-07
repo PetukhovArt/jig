@@ -5008,11 +5008,16 @@ var weakeningQuestion = (file, changes) => `jig/config-guard: this edit of ${toS
 // src/hook/role-guard.ts
 var HIDDEN_SCENARIOS = /jig:hidden-scenarios|\bHID-\d+\b/;
 var IMPLEMENTER = "implementer";
+var LEARNING_TRIAGE = "learning-triage";
 var holdsHiddenScenarios = (text4) => HIDDEN_SCENARIOS.test(text4);
 var ROLE_SHELL_RULES = {
   [IMPLEMENTER]: [
     { pattern: /\bgit\s+push\b/, reason: "the implementer never pushes: the runner publishes the branch after verification" },
     { pattern: /\b(gh|glab)\s+(pr|mr|issue|release|api)\b/, reason: "the implementer never merges or posts to a forge or a tracker: the runner does" }
+  ],
+  [LEARNING_TRIAGE]: [
+    { pattern: /\bgit\s+(push|commit)\b/, reason: "learning-triage only proposes: the runner applies drop and strengthen, the owner approves the rest" },
+    { pattern: /\b(gh|glab)\s+(issue|pr|mr)\s+(create|new|comment|edit|close|note)\b|\b(gh|glab)\s+api\b.*(-X|--method)\s*(POST|PUT|PATCH|DELETE)/i, reason: "learning-triage never posts: a harness issue is a draft the owner approves before the runner posts it" }
   ]
 };
 var roleShellDenial = (role, command) => {

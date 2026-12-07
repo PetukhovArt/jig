@@ -1,6 +1,7 @@
 const HIDDEN_SCENARIOS = /jig:hidden-scenarios|\bHID-\d+\b/
 
 export const IMPLEMENTER = 'implementer'
+export const LEARNING_TRIAGE = 'learning-triage'
 
 export const holdsHiddenScenarios = (text: string): boolean => HIDDEN_SCENARIOS.test(text)
 
@@ -13,6 +14,10 @@ const ROLE_SHELL_RULES: Readonly<Record<string, readonly ShellRule[]>> = {
   [IMPLEMENTER]: [
     { pattern: /\bgit\s+push\b/, reason: 'the implementer never pushes: the runner publishes the branch after verification' },
     { pattern: /\b(gh|glab)\s+(pr|mr|issue|release|api)\b/, reason: 'the implementer never merges or posts to a forge or a tracker: the runner does' },
+  ],
+  [LEARNING_TRIAGE]: [
+    { pattern: /\bgit\s+(push|commit)\b/, reason: 'learning-triage only proposes: the runner applies drop and strengthen, the owner approves the rest' },
+    { pattern: /\b(gh|glab)\s+(issue|pr|mr)\s+(create|new|comment|edit|close|note)\b|\b(gh|glab)\s+api\b.*(-X|--method)\s*(POST|PUT|PATCH|DELETE)/i, reason: 'learning-triage never posts: a harness issue is a draft the owner approves before the runner posts it' },
   ],
 }
 

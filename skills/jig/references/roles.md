@@ -10,6 +10,7 @@
 - agent `jig:implementer` (`agents/implementer.md`, opus/high): jig factory only: builds an approved plan.
 - agent `jig:journal-auditor` (`agents/journal-auditor.md`, sonnet/medium): jig afk-mode only: audits an unattended run.
 - agent `jig:judge` (`agents/judge.md`, opus/medium): jig-review only: judges candidates.
+- agent `jig:learning-triage` (`agents/learning-triage.md`, opus/high): jig factory only: sorts one improvement note.
 - agent `jig:module-sketcher` (`agents/module-sketcher.md`, opus/high): jig module-design only: sketches one interface.
 - agent `jig:outcome-checker` (`agents/outcome-checker.md`, opus/medium): jig-review only: rechecks earlier findings.
 - agent `jig:planner` (`agents/planner.md`, opus/high): jig factory only: plans a ticket.

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/learning-triage.schema.json",
+  "title": "jig learning-triage report",
+  "description": "The report block of agent jig:learning-triage, which sorts one improvement note into an exit. Only drop and strengthen go ahead without the owner.",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "status": { "enum": ["done", "blocked"] },
+        "criteria": {
+          "type": "object",
+          "description": "The criteria in order; when the evidence does not reproduce, the walk stops at reproduced",
+          "required": ["reproduced"],
+          "if": { "required": ["reproduced"], "properties": { "reproduced": { "const": true } } },
+          "then": { "required": ["known", "owner", "kind", "machineCheckable", "audience", "scope"] },
+          "properties": {
+            "reproduced": { "type": "boolean", "description": "The evidence reproduced" },
+            "known": { "type": "string", "description": "The rule, check, issue or note that already says it, or empty" },
+            "owner": { "enum": ["harness", "tool", "project", "taste"] },
+            "kind": { "enum": ["rule", "knowledge"] },
+            "machineCheckable": { "type": "boolean" },
+            "audience": { "enum": ["team", "personal"] },
+            "scope": { "type": "string", "minLength": 1, "description": "The paths, role or tool it applies to" }
+          }
+        },
+        "exit": { "enum": ["drop", "strengthen", "knowledge", "rule", "check", "standard", "harness-issue", "tooling-fix"] },
+        "needsApproval": { "type": "boolean", "description": "false only for drop and strengthen" },
+        "dropReason": { "type": "string", "minLength": 1 },
+        "strengthen": {
+          "type": "object",
+          "required": ["rule", "change"],
+          "properties": { "rule": { "type": "string", "minLength": 1 }, "change": { "type": "string", "minLength": 1 } }
+        },
+        "knowledge": {
+          "type": "object",
+          "required": ["text", "where"],
+          "properties": { "text": { "type": "string", "minLength": 1 }, "where": { "type": "string", "minLength": 1 } }
+        },
+        "rule": {
+          "type": "object",
+          "required": ["id", "kind", "paths", "why", "evidence", "text", "audience"],
+          "properties": {
+            "id": { "type": "string", "minLength": 1 },
+            "kind": { "enum": ["decision", "ui", "architecture"] },
+            "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "why": { "type": "string", "minLength": 1 },
+            "evidence": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+            "text": { "type": "string", "minLength": 1 },
+            "audience": { "enum": ["team", "personal"] }
+          }
+        },
+        "check": { "$ref": "#/$defs/draft" },
+        "standard": { "$ref": "#/$defs/draft" },
+        "issueDraft": { "$ref": "#/$defs/draft" },
+        "toolingFix": {
+          "type": "object",
+          "required": ["tool", "change"],
+          "properties": { "tool": { "type": "string", "minLength": 1 }, "change": { "type": "string", "minLength": 1 } }
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["criteria", "exit", "needsApproval"] }
+    },
+    { "if": { "required": ["exit"], "properties": { "exit": { "enum": ["drop", "strengthen"] } } }, "then": { "properties": { "needsApproval": { "const": false } } } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "enum": ["knowledge", "rule", "check", "standard", "harness-issue", "tooling-fix"] } } }, "then": { "properties": { "needsApproval": { "const": true } } } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "drop" } } }, "then": { "required": ["dropReason"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "strengthen" } } }, "then": { "required": ["strengthen"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "knowledge" } } }, "then": { "required": ["knowledge"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "rule" } } }, "then": { "required": ["rule"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "check" } } }, "then": { "required": ["check"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "standard" } } }, "then": { "required": ["standard"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "harness-issue" } } }, "then": { "required": ["issueDraft"] } },
+    { "if": { "required": ["exit"], "properties": { "exit": { "const": "tooling-fix" } } }, "then": { "required": ["toolingFix"] } },
+    { "if": { "required": ["status"], "properties": { "status": { "const": "blocked" } } }, "then": { "properties": { "exit": { "enum": [] } } } }
+  ],
+  "$defs": {
+    "draft": {
+      "type": "object",
+      "required": ["title", "body"],
+      "properties": { "title": { "type": "string", "minLength": 1 }, "body": { "type": "string", "minLength": 1 } }
+    }
+  }
+}
