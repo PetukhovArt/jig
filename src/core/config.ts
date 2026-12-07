@@ -103,9 +103,12 @@ export interface RiskConfig {
 export const FORGES = ['gitlab', 'github'] as const
 export type ForgeName = (typeof FORGES)[number]
 
+export const DECLINE_REPLIES = ['post', 'draft'] as const
+
 export interface ReviewCycleConfig {
   processAdapter?: string
   forge?: ForgeName
+  declineReplies?: (typeof DECLINE_REPLIES)[number]
 }
 
 export interface JigConfig {
@@ -373,7 +376,7 @@ const readWorktree = (validator: Validator, value: unknown): WorktreeConfig | un
   return worktree
 }
 
-const REVIEW_CYCLE_KEYS = ['processAdapter', 'forge'] as const
+const REVIEW_CYCLE_KEYS = ['processAdapter', 'forge', 'declineReplies'] as const
 
 const readReviewCycle = (validator: Validator, value: unknown): ReviewCycleConfig | undefined => {
   const path = '$.reviewCycle'
@@ -388,6 +391,10 @@ const readReviewCycle = (validator: Validator, value: unknown): ReviewCycleConfi
   if (object['forge'] !== undefined) {
     const forge = validator.oneOf(object['forge'], childPath(path, 'forge'), FORGES)
     if (forge !== undefined) reviewCycle.forge = forge
+  }
+  if (object['declineReplies'] !== undefined) {
+    const declineReplies = validator.oneOf(object['declineReplies'], childPath(path, 'declineReplies'), DECLINE_REPLIES)
+    if (declineReplies !== undefined) reviewCycle.declineReplies = declineReplies
   }
   return reviewCycle
 }

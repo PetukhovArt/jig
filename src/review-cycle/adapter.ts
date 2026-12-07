@@ -41,7 +41,11 @@ export interface ProcessAdapter {
   baseCheck(): string[]
   /** Lines to print; throws BlockedRefError (exit 4) or EnvironmentError (exit 3). */
   transition(ref: string, target: Transition): string[]
+  authorQueue(): Queue | undefined
+  handback(ref: string): string[] | undefined
 }
+
+const UNSUPPORTED_OP = 2
 
 /** Git Bash's paths (`/c/Users/...`) as Windows paths, so node can open them. */
 export const nativePath = (path: string, platform: NodeJS.Platform = process.platform): string => {
@@ -127,15 +131,26 @@ export const scriptAdapter = (path: string, exec: Exec, cwd: string): ProcessAda
   if (!existsSync(path)) throw new EnvironmentError(`process adapter not found: ${path}`)
   const [command, ...prefix] = adapterCommand(path)
   if (command === undefined) throw new EnvironmentError(`process adapter: cannot run ${path}`)
-  const op = (args: string[]): string => {
+  const run = (args: string[], isOptional: boolean): string | undefined => {
     const result = exec(command, [...prefix, ...args], cwd)
     const reason = result.error ?? (firstLine(result.stderr).replace(/^ERROR\s+/, '') || `exit ${String(result.code)}`)
     if (result.code === 0) return result.stdout
     if (result.code === 4) throw new BlockedRefError(reason)
+    if (result.code === UNSUPPORTED_OP && isOptional) return undefined
     throw new EnvironmentError(`adapter ${args[0] ?? ''}: ${reason}`)
   }
+  const op = (args: string[]): string => run(args, false) ?? ''
+  const optional = (args: string[]): string | undefined => run(args, true)
   return {
     label: path,
+    authorQueue: () => {
+      const output = optional(['author-queue'])
+      return output === undefined ? undefined : parseQueue(output)
+    },
+    handback: (ref) => {
+      const output = optional(['handback', ref])
+      return output === undefined ? undefined : lines(output)
+    },
     queue: () => parseQueue(op(['queue'])),
     rules: (refs) => parseRules(op(['rules', refs])),
     spec: (refs) => lines(op(['spec', refs]))[0]?.trim(),
@@ -164,4 +179,6 @@ export const defaultAdapter = (forge: Forge, repoDir: string): ProcessAdapter =>
   spec: () => undefined,
   baseCheck: () => [],
   transition: (ref, target) => [`${ref} → ${target}: no process adapter, nothing recorded`],
+  authorQueue: () => undefined,
+  handback: () => undefined,
 })

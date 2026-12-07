@@ -67,7 +67,7 @@ class UsageError extends Error {}
 
 const DEFAULT_WORKTREES_DIR = '..'
 
-interface Repo {
+export interface Repo {
   mainRoot: string
   remote: string
   forge: Forge
@@ -82,7 +82,7 @@ const worktreesOf = (dir: string): ReturnType<typeof listWorktrees> => {
   }
 }
 
-const repoContext = (dir: string, exec: Exec): Repo => {
+export const repoContext = (dir: string, exec: Exec): Repo => {
   const remote = git(['remote', 'get-url', 'origin'], dir)
   if (!remote.ok) throw new EnvironmentError(`no origin remote in ${toSlash(dir)}`)
   const mainRoot = worktreesOf(dir)[0]?.path
@@ -99,7 +99,7 @@ const repoContext = (dir: string, exec: Exec): Repo => {
   }
 }
 
-const adapterFor = (repo: Repo, flag: string | undefined, deps: CycleDeps): ProcessAdapter => {
+export const adapterFor = (repo: Repo, flag: string | undefined, deps: Pick<CycleDeps, 'cwd' | 'exec'>): ProcessAdapter => {
   if (flag !== undefined) return scriptAdapter(resolveAdapterPath(flag, deps.cwd), deps.exec, repo.mainRoot)
   const configured = loadConfig(repo.mainRoot).reviewCycle?.processAdapter
   if (configured !== undefined) return scriptAdapter(resolveAdapterPath(configured, repo.mainRoot), deps.exec, repo.mainRoot)

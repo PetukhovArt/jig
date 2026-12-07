@@ -13,7 +13,7 @@ The verdict folds one outcome per merge request: `returned`, `ready`, `approved`
 
 ## Process adapter
 
-What triggers a review and where the verdict goes is the team's: a **process adapter**, any executable answering `queue`, `rules`, `spec`, `base-check` and `transition` ([contract](../skills/jig/references/process-adapter.md)), named in `.jig/config.local.jsonc`:
+What triggers a review and where the verdict goes is the team's: a **process adapter**, any executable answering `queue`, `rules`, `spec`, `base-check` and `transition`, and for your own merge requests optionally `author-queue` and `handback` ([contract](../skills/jig/references/process-adapter.md)), named in `.jig/config.local.jsonc`:
 
 ```jsonc
 { "reviewCycle": { "processAdapter": "~/review/process.mjs" } }

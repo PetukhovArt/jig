@@ -2346,6 +2346,7 @@ var VERIFY_RUNTIMES = ["electron", "tauri", "browser"];
 var DEFAULT_PORT_TARGET = ".env";
 var MAX_PORT = 65535;
 var FORGES = ["gitlab", "github"];
+var DECLINE_REPLIES = ["post", "draft"];
 var TOOL_KEYS = ["level", "command", "ignoreRules", "timeout"];
 var MAX_TIMEOUT_S = 110;
 var readTimeout = (validator, value, path2) => validator.integer(value, path2, 1, MAX_TIMEOUT_S);
@@ -2571,7 +2572,7 @@ var readWorktree = (validator, value) => {
   }
   return worktree;
 };
-var REVIEW_CYCLE_KEYS = ["processAdapter", "forge"];
+var REVIEW_CYCLE_KEYS = ["processAdapter", "forge", "declineReplies"];
 var readReviewCycle = (validator, value) => {
   const path2 = "$.reviewCycle";
   const object = validator.object(value, path2, REVIEW_CYCLE_KEYS);
@@ -2585,6 +2586,10 @@ var readReviewCycle = (validator, value) => {
   if (object["forge"] !== void 0) {
     const forge = validator.oneOf(object["forge"], childPath(path2, "forge"), FORGES);
     if (forge !== void 0) reviewCycle.forge = forge;
+  }
+  if (object["declineReplies"] !== void 0) {
+    const declineReplies = validator.oneOf(object["declineReplies"], childPath(path2, "declineReplies"), DECLINE_REPLIES);
+    if (declineReplies !== void 0) reviewCycle.declineReplies = declineReplies;
   }
   return reviewCycle;
 };
@@ -9495,7 +9500,7 @@ var runPreMr = (args) => preMr(args, { cwd: process.cwd(), io: processIo });
 var runSkipVerify = (args) => skipVerify(args, { cwd: process.cwd(), io: processIo });
 
 // src/mr/status.ts
-import { parseArgs as parseArgs6 } from "node:util";
+import { parseArgs as parseArgs7 } from "node:util";
 
 // src/review-cycle/exec.ts
 import { spawnSync as spawnSync6 } from "node:child_process";
@@ -9540,10 +9545,202 @@ var parseJsonPages = (text4) => {
   return values.flatMap((value) => Array.isArray(value) ? value : [value]);
 };
 
+// src/review-cycle/review-cycle.ts
+import { existsSync as existsSync30, readdirSync as readdirSync18, readFileSync as readFileSync39 } from "node:fs";
+import { basename as basename9, relative as relative8, resolve as resolve19 } from "node:path";
+import { parseArgs as parseArgs6 } from "node:util";
+
+// src/review-cycle/adapter.ts
+import { existsSync as existsSync27 } from "node:fs";
+import { homedir as homedir4 } from "node:os";
+import { dirname as dirname18, extname as extname4, isAbsolute as isAbsolute9, join as join43, resolve as resolve18 } from "node:path";
+var UNSUPPORTED_OP = 2;
+var nativePath2 = (path2, platform = process.platform) => {
+  if (platform !== "win32") return path2;
+  const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(path2);
+  return drive?.[1] === void 0 ? path2 : `${drive[1].toUpperCase()}:${drive[2] ?? "/"}`;
+};
+var truthy = (value) => /^(true|1|yes)$/i.test(value.trim());
+var parseQueue = (output, platform = process.platform) => {
+  const queue2 = { rows: [], notes: [] };
+  for (const line of output.split(/\r?\n/)) {
+    const [kind, ...cells] = line.split("	");
+    if (kind === "NOTE") {
+      queue2.notes.push({ refs: cells[0] ?? "", text: cells.slice(1).join("	") });
+      continue;
+    }
+    if (kind !== "ROW") continue;
+    const [refs, repoDir, iid, sourceBranch, draft, approval, webUrl] = cells;
+    if (refs === void 0 || repoDir === void 0 || webUrl === void 0 || !/^\d+$/.test(iid ?? "")) {
+      throw new EnvironmentError(`adapter queue: malformed row: ${line}`);
+    }
+    queue2.rows.push({
+      refs,
+      repoDir: nativePath2(repoDir, platform),
+      iid: Number(iid),
+      sourceBranch: sourceBranch ?? "",
+      draft: truthy(draft ?? ""),
+      approved: approval === "APPROVED",
+      webUrl
+    });
+  }
+  return queue2;
+};
+var parseRules = (output) => new Map(
+  output.split(/\r?\n/).map((line) => /^([\w-]+)=(.*)$/.exec(line.trim())).flatMap((match) => match?.[1] === void 0 ? [] : [[match[1], (match[2] ?? "").trim()]])
+);
+var lines = (output) => output.split(/\r?\n/).filter((line) => line.trim() !== "");
+var findBash = (env = process.env, platform = process.platform) => {
+  const fromEnv = env["JIG_BASH"];
+  if (fromEnv) return fromEnv;
+  if (platform !== "win32") return findInPath("bash", env);
+  const git2 = findInPath("git.exe", env);
+  if (git2 !== void 0) {
+    for (const root of [dirname18(dirname18(git2)), dirname18(dirname18(dirname18(git2)))]) {
+      const candidate = join43(root, "bin", "bash.exe");
+      if (existsSync27(candidate)) return candidate;
+    }
+  }
+  const bash = findInPath("bash", env);
+  return bash !== void 0 && !/system32/i.test(bash) ? bash : void 0;
+};
+var adapterCommand = (path2, env = process.env, platform = process.platform) => {
+  const extension = extname4(path2).toLowerCase();
+  if ([".mjs", ".js", ".cjs"].includes(extension)) return [process.execPath, path2];
+  if (extension === ".sh") {
+    const bash = findBash(env, platform);
+    if (bash === void 0) throw new EnvironmentError(`no bash to run ${path2}: install Git for Windows or set JIG_BASH`);
+    return [bash, path2];
+  }
+  if (extension === ".ps1") return [platform === "win32" ? "powershell" : "pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path2];
+  return [path2];
+};
+var resolveAdapterPath = (path2, base) => {
+  if (path2 === "~" || path2.startsWith("~/")) return join43(homedir4(), path2.slice(1));
+  return isAbsolute9(path2) ? path2 : resolve18(base, path2);
+};
+var scriptAdapter = (path2, exec, cwd) => {
+  if (!existsSync27(path2)) throw new EnvironmentError(`process adapter not found: ${path2}`);
+  const [command, ...prefix] = adapterCommand(path2);
+  if (command === void 0) throw new EnvironmentError(`process adapter: cannot run ${path2}`);
+  const run3 = (args, isOptional) => {
+    const result = exec(command, [...prefix, ...args], cwd);
+    const reason = result.error ?? (firstLine4(result.stderr).replace(/^ERROR\s+/, "") || `exit ${String(result.code)}`);
+    if (result.code === 0) return result.stdout;
+    if (result.code === 4) throw new BlockedRefError(reason);
+    if (result.code === UNSUPPORTED_OP && isOptional) return void 0;
+    throw new EnvironmentError(`adapter ${args[0] ?? ""}: ${reason}`);
+  };
+  const op = (args) => run3(args, false) ?? "";
+  const optional = (args) => run3(args, true);
+  return {
+    label: path2,
+    authorQueue: () => {
+      const output = optional(["author-queue"]);
+      return output === void 0 ? void 0 : parseQueue(output);
+    },
+    handback: (ref) => {
+      const output = optional(["handback", ref]);
+      return output === void 0 ? void 0 : lines(output);
+    },
+    queue: () => parseQueue(op(["queue"])),
+    rules: (refs) => parseRules(op(["rules", refs])),
+    spec: (refs) => lines(op(["spec", refs]))[0]?.trim(),
+    baseCheck: () => lines(op(["base-check"])).filter((line) => line.startsWith("- ")),
+    transition: (ref, target) => lines(op(["transition", ref, target]))
+  };
+};
+var defaultAdapter = (forge, repoDir) => ({
+  label: `built-in (${forge.name} reviewer queue)`,
+  warning: `built-in adapter: ${forge.name} reviewer queue, no tracker spec, verdicts not recorded; set reviewCycle.processAdapter for the team's queue`,
+  queue: () => ({
+    rows: forge.reviewQueue().map((request) => ({
+      refs: `!${request.iid}`,
+      repoDir,
+      iid: request.iid,
+      sourceBranch: request.sourceBranch,
+      draft: request.draft,
+      approved: forge.approved(request.iid),
+      webUrl: request.webUrl
+    })),
+    notes: []
+  }),
+  rules: () => /* @__PURE__ */ new Map([["stale", "on"]]),
+  spec: () => void 0,
+  baseCheck: () => [],
+  transition: (ref, target) => [`${ref} \u2192 ${target}: no process adapter, nothing recorded`],
+  authorQueue: () => void 0,
+  handback: () => void 0
+});
+
+// src/review-cycle/filter.ts
+var OPTIONAL_OPENING = /^\*\*(\[[^\]]*(Nit|Pre-existing|Deepening)|(Улучшения|Упрощения) — по желанию)/;
+var isOptionalNote = (note) => OPTIONAL_OPENING.test(note.body.trim());
+var FYI_MARKER = "<!-- review-fyi -->";
+var isFyiNote = (note) => note.body.includes(FYI_MARKER);
+var humanNotes = (discussion) => discussion.notes.filter((note) => !note.system);
+var isOpen = (discussion) => discussion.notes.some((note) => note.resolvable && !note.resolved);
+var time = (iso) => {
+  const parsed = Date.parse(iso);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+var latest = (stamps) => stamps.reduce((best, stamp) => best === void 0 || time(stamp) > time(best) ? stamp : best, void 0);
+var countUnresolved = (discussions) => discussions.filter((discussion) => {
+  const [opening] = humanNotes(discussion);
+  return opening !== void 0 && !isOptionalNote(opening) && isOpen(discussion);
+}).length;
+var threadFacts = (discussions, me) => {
+  const isMine = (note) => note.author === me && !note.system;
+  let myLastNote;
+  let myUnresolved = 0;
+  let unanswered = 0;
+  for (const discussion of discussions) {
+    const mine = discussion.notes.filter(isMine);
+    const [myFirst] = mine;
+    if (myFirst === void 0) continue;
+    const open = isOpen(discussion);
+    if (open && !isOptionalNote(myFirst)) myUnresolved++;
+    const myLastHere = latest(mine.map((note) => note.createdAt)) ?? "";
+    myLastNote = latest(myLastNote === void 0 ? [myLastHere] : [myLastNote, myLastHere]);
+    const [opening] = discussion.notes;
+    const ownsThread = opening !== void 0 && isMine(opening);
+    const answeredAfter = discussion.notes.some((note) => !note.system && !isMine(note) && time(note.createdAt) > time(myLastHere));
+    const awaitsAnswer = open || opening !== void 0 && isFyiNote(opening);
+    if (awaitsAnswer && ownsThread && answeredAfter) unanswered++;
+  }
+  return { myLastNote, myUnresolved, unanswered };
+};
+var standingBlocking = (findings, discussions) => {
+  const open = new Set(discussions.filter(isOpen).map((discussion) => discussion.id));
+  return findings.filter((finding) => finding.discussionId !== void 0 && open.has(finding.discussionId)).length;
+};
+var lastCommit = (commitDates) => latest(commitDates);
+var SKIP_REASONS = ["approved", "draft", "busy", "unchanged", "stale"];
+var skipOutcome = (reason, blocking) => {
+  if (reason === "approved") return "approved";
+  if ((reason === "unchanged" || reason === "stale") && blocking > 0) return "returned";
+  return "held";
+};
+var preDecision = (row) => {
+  if (row.approved) return { kind: "skip", reason: "approved" };
+  if (row.draft) return { kind: "skip", reason: "draft" };
+  if (row.busy) return { kind: "skip", reason: "busy" };
+  return void 0;
+};
+var needsHeadSha = (threads, reviewedSha) => reviewedSha !== void 0 && threads.unanswered === 0;
+var reviewDecision = (facts2) => {
+  const { threads } = facts2;
+  const isUnchanged = threads.unanswered === 0 && facts2.reviewedSha !== void 0 && facts2.headSha !== void 0 && (facts2.reviewedSha === facts2.headSha || facts2.reviewedDiff);
+  if (isUnchanged) return { kind: "skip", reason: "unchanged" };
+  const isStale = threads.myUnresolved > 0 && threads.unanswered === 0 && threads.myLastNote !== void 0 && facts2.lastCommit !== void 0 && time(facts2.lastCommit) <= time(threads.myLastNote);
+  if (isStale && facts2.staleRule) return { kind: "skip", reason: "stale" };
+  return { kind: "actionable" };
+};
+
 // src/review-cycle/forge.ts
 import { mkdtempSync as mkdtempSync2, rmSync as rmSync11, writeFileSync as writeFileSync14 } from "node:fs";
 import { tmpdir as tmpdir4 } from "node:os";
-import { join as join43 } from "node:path";
+import { join as join44 } from "node:path";
 var detectForge = (remote) => /github/i.test(remote) ? "github" : "gitlab";
 var isObject4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text2 = (value) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
@@ -9680,9 +9877,9 @@ var gitlabForge = (exec, cwd) => {
     },
     reply(iid, discussionId, body) {
       const path2 = `${mr(iid)}/discussions/${discussionId}/notes`;
-      const dir2 = mkdtempSync2(join43(tmpdir4(), "jig-note-"));
+      const dir2 = mkdtempSync2(join44(tmpdir4(), "jig-note-"));
       try {
-        const payload = join43(dir2, "payload.json");
+        const payload = join44(dir2, "payload.json");
         writeFileSync14(payload, JSON.stringify({ body }));
         cli.run(["api", "--method", "POST", path2, "-H", "Content-Type: application/json", "--input", payload], `api POST ${path2}`);
       } finally {
@@ -9796,497 +9993,22 @@ var githubForge = (exec, cwd) => {
 };
 var createForge = (name, exec, cwd) => name === "github" ? githubForge(exec, cwd) : gitlabForge(exec, cwd);
 
-// src/mr/status.ts
-var openThreads = (discussions) => discussions.filter((discussion) => {
-  const notes = discussion.notes.filter((note) => !note.system);
-  return notes.length > 0 && notes.some((note) => note.resolvable) && !notes.some((note) => note.resolved);
-});
-var lastAuthor = (discussion) => discussion.notes.filter((note) => !note.system).at(-1)?.author ?? "";
-var requestStatus = (request, discussions, me) => {
-  const open = openThreads(discussions);
-  const threadsForYou = open.filter((thread) => lastAuthor(thread) !== me).map((thread) => thread.id);
-  const threadsForReviewer = open.filter((thread) => lastAuthor(thread) === me).map((thread) => thread.id);
-  const blockers = [
-    ...request.conflict ? [{ kind: "conflict" }] : [],
-    ...threadsForYou.length > 0 ? [{ kind: "threads", ids: threadsForYou }] : [],
-    ...request.ci === "failing" ? [{ kind: "ci-failing" }] : [],
-    ...request.ci === "pending" ? [{ kind: "ci-pending" }] : []
-  ];
-  const yours = blockers.some((blocker) => blocker.kind !== "ci-pending");
-  const next = yours ? "you" : request.ci === "pending" ? "ci" : threadsForReviewer.length > 0 ? "reviewer" : "merge";
-  const { iid, title, webUrl, sourceBranch, targetBranch, draft, ci, conflict } = request;
-  return { iid, title, webUrl, sourceBranch, targetBranch, draft, ci, conflict, threadsForYou, threadsForReviewer, blockers, next };
-};
-var BLOCKER_TEXT = {
-  conflict: () => "conflict with the target branch",
-  threads: (blocker) => `${blocker.kind === "threads" ? blocker.ids.length : 0} thread(s) wait for you`,
-  "ci-failing": () => "CI failed",
-  "ci-pending": () => "CI is running"
-};
-var formatStatus = (statuses) => statuses.length === 0 ? "no open merge requests of yours\n" : statuses.map((status) => {
-  const head = `!${status.iid} ${status.title}${status.draft ? " (draft)" : ""} -> ${status.targetBranch}: next ${status.next}`;
-  const lines2 = status.blockers.map((blocker) => `  - ${BLOCKER_TEXT[blocker.kind](blocker)}`);
-  const waiting = status.threadsForReviewer.length > 0 ? [`  - ${status.threadsForReviewer.length} answered thread(s) wait for the reviewer`] : [];
-  return [head, ...lines2, ...waiting, `  ${status.webUrl}`].join("\n");
-}).join("\n") + "\n";
-var forgeOf = (cwd, exec) => {
-  const remote = git(["remote", "get-url", "origin"], cwd);
-  if (!remote.ok) throw new EnvironmentError(`no origin remote in ${toSlash(cwd)}`);
-  const name = loadConfig(cwd).reviewCycle?.forge ?? detectForge(remote.stdout.trim());
-  return createForge(name, exec, cwd);
-};
-var mrStatus = (forge) => {
-  const me = forge.me();
-  return forge.ownRequests().map((request) => requestStatus(request, forge.discussions(request.iid), me));
-};
-var USAGE7 = "usage: jig mr status [--json]";
-var runMr = (args, exec = spawnExec) => {
-  const [sub, ...rest] = args;
-  if (sub !== "status") {
-    process.stderr.write(`jig: ${USAGE7}
-`);
-    return 2;
-  }
-  const { values } = parseArgs6({ args: rest, options: { json: { type: "boolean" } }, strict: true });
-  try {
-    const statuses = mrStatus(forgeOf(process.cwd(), exec));
-    process.stdout.write(values.json === true ? `${JSON.stringify(statuses, null, 2)}
-` : formatStatus(statuses));
-    return 0;
-  } catch (error) {
-    if (!(error instanceof EnvironmentError)) throw error;
-    process.stderr.write(`jig: ${error.message}
-`);
-    return error.exitCode;
-  }
-};
-
-// src/review/route.ts
-import { readFileSync as readFileSync37 } from "node:fs";
-import { parseArgs as parseArgs7 } from "node:util";
-var FORGE_CONTEXT_LINES = 3;
-var gitOut2 = (root, args) => {
-  const result = git(args, root);
-  if (!result.ok) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
-  return result.stdout;
-};
-var parseDiff = (patch) => {
-  const files = /* @__PURE__ */ new Map();
-  let current;
-  for (const line of patch.split("\n")) {
-    const header = /^\+\+\+ (?:b\/)?(.*)$/.exec(line);
-    if (header !== null) {
-      const path2 = header[1] ?? "";
-      current = path2 === "/dev/null" ? void 0 : { shown: /* @__PURE__ */ new Set(), changed: /* @__PURE__ */ new Set() };
-      if (current !== void 0) files.set(path2, current);
-      continue;
-    }
-    if (current === void 0 || line.startsWith("--- ")) continue;
-    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
-    if (hunk !== null) {
-      const start = Number(hunk[1]);
-      const length = hunk[2] === void 0 ? 1 : Number(hunk[2]);
-      for (let offset = 0; offset < length; offset++) current.shown.add(start + offset);
-    } else if (line.startsWith("+") || line.startsWith("-")) {
-      current.changed.add(line.slice(1).trim());
-    }
-  }
-  return files;
-};
-var fileAt = (root, sha, path2) => {
-  const result = git(["show", `${sha}:${path2}`], root);
-  return result.ok ? result.stdout.split("\n").map((line) => line.trim()) : void 0;
-};
-var hasUnpostedDeepening = (state) => state.deepening !== void 0 && state.deepening !== null && (state.deepening.discussion_id ?? void 0) === void 0;
-var isPostable = (finding, held) => !held.has(finding.id ?? "") && (finding.status === "optional" || finding.status === "open" && (finding.discussion_id ?? void 0) === void 0);
-var routeFindings = (root, state, base, head, hold = []) => {
-  const diff = parseDiff(gitOut2(root, ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M", `-U${FORGE_CONTEXT_LINES}`, `${base}...${head}`]));
-  const held = new Set(hold);
-  const isProvenCause = (finding, cause) => {
-    const causeFile = cause.file === void 0 ? void 0 : diff.get(cause.file);
-    if (causeFile === void 0 || cause.diff_line === void 0 || cause.victim_line === void 0 || finding.file === void 0) return false;
-    return causeFile.changed.has(cause.diff_line.trim()) && (fileAt(root, head, finding.file)?.includes(cause.victim_line.trim()) ?? false);
-  };
-  const routeOf = (finding) => {
-    const severity = finding.status === "optional" ? "optional" : finding.severity ?? "?";
-    const at = `${finding.file ?? "?"}:${finding.line ?? "?"}`;
-    const item = { id: finding.id ?? at, severity, at };
-    if (finding.status === "optional") return { route: "fyi", ...item };
-    const file = finding.file === void 0 ? void 0 : diff.get(finding.file);
-    if (file !== void 0) return { route: finding.line !== void 0 && file.shown.has(finding.line) ? "thread" : "discussion", ...item };
-    const cause = finding.caused_by ?? void 0;
-    if (cause !== void 0 && isProvenCause(finding, cause)) return { route: "promoted", ...item, at: `${cause.file}:${cause.line ?? "?"}`, victim: at };
-    return { route: finding.severity === "Important" ? "discussion" : "fyi", ...item };
-  };
-  const findings = state.findings ?? [];
-  const postable = findings.filter((finding) => isPostable(finding, held));
-  const isSpec = (finding) => finding.category === "spec" && finding.status !== "optional";
-  const routed = postable.filter((finding) => !isSpec(finding)).map(routeOf);
-  const spec2 = postable.filter(isSpec).map(routeOf);
-  if (spec2.length > 0) {
-    const openThread = findings.find((finding) => isSpec(finding) && finding.status === "open" && (finding.discussion_id ?? void 0) !== void 0);
-    const ordered = [...spec2].sort((a, b) => Number(b.severity === "Important") - Number(a.severity === "Important"));
-    const lead = openThread === void 0 ? ordered.find((item) => item.route === "thread") ?? ordered[0] : void 0;
-    const leadId = openThread?.id ?? lead?.id ?? "";
-    for (const item of lead === void 0 ? ordered : [lead, ...ordered.filter((other) => other !== lead)]) {
-      if (item === lead) {
-        const heaviest = spec2.some((other) => other.severity === "Important") ? "Important" : item.severity;
-        routed.push({ route: item.route === "thread" ? "thread" : "discussion", id: item.id, severity: heaviest, at: item.victim ?? item.at });
-      } else {
-        routed.push({ route: "spec-item", id: item.id, severity: item.severity, at: item.at, lead: leadId });
-      }
-    }
-  }
-  return hasUnpostedDeepening(state) ? [...routed, { route: "discussion", id: "deepening", severity: "deepening", at: "" }] : routed;
-};
-var ROUTES = ["thread", "promoted", "discussion", "spec-item", "fyi"];
-var formatRoutes = (routed) => [
-  ...routed.map(
-    (item) => [item.route, item.id, item.severity, item.at, ...item.victim === void 0 ? [] : [`victim ${item.victim}`], ...item.lead === void 0 ? [] : [`lead ${item.lead}`]].join("	")
-  ),
-  `routes: ${ROUTES.map((route2) => `${routed.filter((item) => item.route === route2).length} ${route2}`).join(" \xB7 ")}`
-];
-var USAGE8 = "usage: jig review route <state file> <base_sha> <head_sha> [--hold <id>]...";
-var runReviewRoute = (args) => {
-  const { values, positionals } = parseArgs7({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
-  const [path2, base, head] = positionals;
-  if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE8);
-  const state = JSON.parse(readFileSync37(path2, "utf8"));
-  process.stdout.write(`${formatRoutes(routeFindings(process.cwd(), state, base, head, values.hold ?? [])).join("\n")}
-`);
-  return 0;
-};
-
-// src/review/glossary-avoid.ts
-import { readFileSync as readFileSync38 } from "node:fs";
-import { join as join44 } from "node:path";
-var AVOID_MARKER = /(?:^|[\s(|>*_-])[_*]{0,2}(?:avoid|не\s+использовать|избегать)[_*]{0,2}\s*:\s*[_*]{0,2}/iu;
-var isMarkdown2 = createMatcher(["**/*.md"]);
-var wordsOf = (text4) => (text4.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((token) => token.split(new RegExp("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})", "u"))).map((word) => word.toLowerCase());
-var cleanTerm = (raw) => raw.replace(/\([^)]*\)/g, "").replace(/[`"'«»“”*_]/g, " ").replace(/\s+/g, " ").replace(/[.:]+$/, "").trim();
-var avoidTerms = (text4) => text4.split(/\r?\n/).flatMap((source, index) => {
-  const marker = AVOID_MARKER.exec(source);
-  if (marker === null) return [];
-  return source.slice(marker.index + marker[0].length).split(/[,;/]/).map(cleanTerm).filter((word) => word !== "").map((word) => ({ word, words: wordsOf(word), line: index + 1, quote: source.trim() })).filter((term) => term.words.length > 0);
-});
-var holds = (haystack, needle) => haystack.some((_, start) => needle.every((word, offset) => haystack[start + offset] === word));
-var addedLines = (root, mergeBase, paths) => {
-  const result = git(["-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", mergeBase, ...paths.length > 0 ? ["--", ...paths] : []], root);
-  if (!result.ok) throw new Error(`git diff ${mergeBase} failed: ${result.stderr.trim()}`);
-  const lines2 = [];
-  let file;
-  let next = 0;
-  for (const raw of result.stdout.split("\n")) {
-    const line = raw.replace(/\r$/, "");
-    if (line.startsWith("+++ ")) {
-      const path2 = line.slice(4);
-      file = path2 === "/dev/null" ? void 0 : path2.replace(/^b\//, "");
-    } else if (line.startsWith("@@")) {
-      next = Number(/\+(\d+)/.exec(line)?.[1] ?? 0);
-    } else if (line.startsWith("+") && file !== void 0) {
-      lines2.push({ file, line: next, text: line.slice(1) });
-      next += 1;
-    }
-  }
-  return lines2;
-};
-var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
-var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
-  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync38(join44(root, path2), "utf8")) }));
-  if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
-  const hits2 = /* @__PURE__ */ new Map();
-  for (const added of addedLines(root, mergeBase, paths)) {
-    if (isMarkdown2(added.file) || isUnreviewed(added.file)) continue;
-    const words = wordsOf(added.text);
-    for (const glossary of glossaries) {
-      if (!covers3(glossary.scope, added.file)) continue;
-      for (const term of glossary.terms) {
-        if (!holds(words, term.words)) continue;
-        const key = `${added.file}\0${glossary.path}\0${term.line}\0${term.word}`;
-        const hit = hits2.get(key);
-        if (hit === void 0) hits2.set(key, { file: added.file, line: added.line, lines: 1, word: term.word, glossary: glossary.path, glossaryLine: term.line, quote: term.quote });
-        else hit.lines += 1;
-      }
-    }
-  }
-  return [...hits2.values()];
-};
-
-// src/review/rules.ts
-var reviewInputs = (root, base, paths, env) => {
-  const { mergeBase } = resolveBase(root, base, "review rules", paths);
-  const inputs = ruleDocuments(root, changedPaths(root, mergeBase, paths), env);
-  return { ...inputs, avoid: glossaryAvoidHits(root, mergeBase, paths, inputs) };
-};
-var avoidLine = (hit) => `avoid ${hit.file}:${hit.line} ${hit.word}${hit.lines > 1 ? ` (${hit.lines} lines)` : ""} \xB7 ${hit.glossary}:${hit.glossaryLine} ${hit.quote}`;
-var USAGE9 = "usage: jig review rules [<base>] [-- <pathspec>...]";
-var runReviewRules = (args) => {
-  const split = splitPathspec(args);
-  if (split.options.length > 1) throw new Error(USAGE9);
-  const root = gitToplevel(process.cwd());
-  if (root === void 0) throw new Error("not inside a git repository");
-  const paths = toRootPaths(root, process.cwd(), split.paths ?? []);
-  const inputs = reviewInputs(root, split.options[0] ?? "", paths, process.env);
-  const scope2 = (path2) => inputs.scopes[path2] === "" ? "" : ` \xB7 scope ${inputs.scopes[path2]}/`;
-  const output = [
-    ...inputs.indexes.map((path2) => `index ${path2}${scope2(path2)}`),
-    ...inputs.standards.map((path2) => `standard ${path2}${scope2(path2)}`),
-    ...inputs.glossaries.map((path2) => `glossary ${path2}${scope2(path2)}`),
-    ...inputs.avoid.map(avoidLine)
-  ];
-  process.stdout.write(`${output.join("\n")}
-`);
-  return 0;
-};
-
-// src/review/state-summary.ts
-import { readFileSync as readFileSync39 } from "node:fs";
-var SUMMARY_WIDTH = 100;
-var SHA_WIDTH = 12;
-var short = (value, width) => {
-  if (value === void 0) return "-";
-  return value.length > width ? `${value.slice(0, width - 1)}\u2026` : value;
-};
-var deepeningWord = (state) => {
-  if (state.deepening === void 0 || state.deepening === null) return "no";
-  return hasUnpostedDeepening(state) ? "yes" : "posted";
-};
-var postableLine = (findings, deepening) => {
-  const unposted = findings.filter((finding) => finding.status === "open" && finding.discussion_id === void 0).length;
-  const optional = findings.filter((finding) => finding.status === "optional").length;
-  return `postable: ${unposted} open without a thread \xB7 ${optional} optional \xB7 deepening ${deepening}`;
-};
-var summarizeState = (state) => {
-  const findings = state.findings ?? [];
-  const byStatus = /* @__PURE__ */ new Map();
-  findings.forEach((finding) => byStatus.set(finding.status ?? "?", (byStatus.get(finding.status ?? "?") ?? 0) + 1));
-  const tally = Object.entries(state.tally ?? {}).filter(([, count]) => count > 0).map(([name, count]) => `${name} ${count}`).join(", ");
-  return [
-    `key ${state.key ?? "-"} \xB7 target ${state.target ?? "-"} \xB7 runs ${state.runs ?? 0} \xB7 base ${short(state.base_sha, SHA_WIDTH)} \xB7 last reviewed ${short(state.last_reviewed_sha, SHA_WIDTH)} \xB7 diff hash ${short(state.diff_hash, SHA_WIDTH)}`,
-    `tally: ${tally === "" ? "all zero" : tally}`,
-    postableLine(findings, deepeningWord(state)),
-    `findings: ${findings.length}${byStatus.size > 0 ? ` (${[...byStatus.entries()].map(([status, count]) => `${status} ${count}`).join(", ")})` : ""} \xB7 deepening ${state.deepening === void 0 ? "no" : "yes"}`,
-    ...findings.map(
-      (finding) => `  ${finding.status ?? "?"} \xB7 ${finding.severity ?? "?"} \xB7 angle ${finding.angle ?? "?"} \xB7 ${finding.file ?? "?"}:${finding.line ?? "?"} \xB7 thread ${short(finding.discussion_id, SHA_WIDTH)} \xB7 ${finding.id ?? "?"} \xB7 ${short(finding.summary, SUMMARY_WIDTH)}`
-    )
-  ].join("\n");
-};
-var runReviewState = (args) => {
-  const [path2] = args;
-  if (path2 === void 0 || args.length > 1) throw new Error("usage: jig review state <state file>");
-  process.stdout.write(`${summarizeState(JSON.parse(readFileSync39(path2, "utf8")))}
-`);
-  return 0;
-};
-
-// src/review/review.ts
-var SUBCOMMANDS = /* @__PURE__ */ new Map([
-  ["cost", runReviewCost],
-  ["route", runReviewRoute],
-  ["rules", runReviewRules],
-  ["state", runReviewState]
-]);
-var runReview = (args) => {
-  const [sub, ...rest] = args;
-  const command = sub === void 0 ? void 0 : SUBCOMMANDS.get(sub);
-  if (command === void 0) throw new Error(`usage: jig review <${[...SUBCOMMANDS.keys()].join("|")}> ...`);
-  return command(rest);
-};
-
-// src/review-cycle/review-cycle.ts
-import { existsSync as existsSync30, readdirSync as readdirSync18, readFileSync as readFileSync42 } from "node:fs";
-import { basename as basename9, relative as relative8, resolve as resolve19 } from "node:path";
-import { parseArgs as parseArgs8 } from "node:util";
-
-// src/review-cycle/adapter.ts
-import { existsSync as existsSync27 } from "node:fs";
-import { homedir as homedir4 } from "node:os";
-import { dirname as dirname18, extname as extname4, isAbsolute as isAbsolute9, join as join45, resolve as resolve18 } from "node:path";
-var nativePath2 = (path2, platform = process.platform) => {
-  if (platform !== "win32") return path2;
-  const drive = /^\/([a-zA-Z])(\/.*)?$/.exec(path2);
-  return drive?.[1] === void 0 ? path2 : `${drive[1].toUpperCase()}:${drive[2] ?? "/"}`;
-};
-var truthy = (value) => /^(true|1|yes)$/i.test(value.trim());
-var parseQueue = (output, platform = process.platform) => {
-  const queue2 = { rows: [], notes: [] };
-  for (const line of output.split(/\r?\n/)) {
-    const [kind, ...cells] = line.split("	");
-    if (kind === "NOTE") {
-      queue2.notes.push({ refs: cells[0] ?? "", text: cells.slice(1).join("	") });
-      continue;
-    }
-    if (kind !== "ROW") continue;
-    const [refs, repoDir, iid, sourceBranch, draft, approval, webUrl] = cells;
-    if (refs === void 0 || repoDir === void 0 || webUrl === void 0 || !/^\d+$/.test(iid ?? "")) {
-      throw new EnvironmentError(`adapter queue: malformed row: ${line}`);
-    }
-    queue2.rows.push({
-      refs,
-      repoDir: nativePath2(repoDir, platform),
-      iid: Number(iid),
-      sourceBranch: sourceBranch ?? "",
-      draft: truthy(draft ?? ""),
-      approved: approval === "APPROVED",
-      webUrl
-    });
-  }
-  return queue2;
-};
-var parseRules = (output) => new Map(
-  output.split(/\r?\n/).map((line) => /^([\w-]+)=(.*)$/.exec(line.trim())).flatMap((match) => match?.[1] === void 0 ? [] : [[match[1], (match[2] ?? "").trim()]])
-);
-var lines = (output) => output.split(/\r?\n/).filter((line) => line.trim() !== "");
-var findBash = (env = process.env, platform = process.platform) => {
-  const fromEnv = env["JIG_BASH"];
-  if (fromEnv) return fromEnv;
-  if (platform !== "win32") return findInPath("bash", env);
-  const git2 = findInPath("git.exe", env);
-  if (git2 !== void 0) {
-    for (const root of [dirname18(dirname18(git2)), dirname18(dirname18(dirname18(git2)))]) {
-      const candidate = join45(root, "bin", "bash.exe");
-      if (existsSync27(candidate)) return candidate;
-    }
-  }
-  const bash = findInPath("bash", env);
-  return bash !== void 0 && !/system32/i.test(bash) ? bash : void 0;
-};
-var adapterCommand = (path2, env = process.env, platform = process.platform) => {
-  const extension = extname4(path2).toLowerCase();
-  if ([".mjs", ".js", ".cjs"].includes(extension)) return [process.execPath, path2];
-  if (extension === ".sh") {
-    const bash = findBash(env, platform);
-    if (bash === void 0) throw new EnvironmentError(`no bash to run ${path2}: install Git for Windows or set JIG_BASH`);
-    return [bash, path2];
-  }
-  if (extension === ".ps1") return [platform === "win32" ? "powershell" : "pwsh", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path2];
-  return [path2];
-};
-var resolveAdapterPath = (path2, base) => {
-  if (path2 === "~" || path2.startsWith("~/")) return join45(homedir4(), path2.slice(1));
-  return isAbsolute9(path2) ? path2 : resolve18(base, path2);
-};
-var scriptAdapter = (path2, exec, cwd) => {
-  if (!existsSync27(path2)) throw new EnvironmentError(`process adapter not found: ${path2}`);
-  const [command, ...prefix] = adapterCommand(path2);
-  if (command === void 0) throw new EnvironmentError(`process adapter: cannot run ${path2}`);
-  const op = (args) => {
-    const result = exec(command, [...prefix, ...args], cwd);
-    const reason = result.error ?? (firstLine4(result.stderr).replace(/^ERROR\s+/, "") || `exit ${String(result.code)}`);
-    if (result.code === 0) return result.stdout;
-    if (result.code === 4) throw new BlockedRefError(reason);
-    throw new EnvironmentError(`adapter ${args[0] ?? ""}: ${reason}`);
-  };
-  return {
-    label: path2,
-    queue: () => parseQueue(op(["queue"])),
-    rules: (refs) => parseRules(op(["rules", refs])),
-    spec: (refs) => lines(op(["spec", refs]))[0]?.trim(),
-    baseCheck: () => lines(op(["base-check"])).filter((line) => line.startsWith("- ")),
-    transition: (ref, target) => lines(op(["transition", ref, target]))
-  };
-};
-var defaultAdapter = (forge, repoDir) => ({
-  label: `built-in (${forge.name} reviewer queue)`,
-  warning: `built-in adapter: ${forge.name} reviewer queue, no tracker spec, verdicts not recorded; set reviewCycle.processAdapter for the team's queue`,
-  queue: () => ({
-    rows: forge.reviewQueue().map((request) => ({
-      refs: `!${request.iid}`,
-      repoDir,
-      iid: request.iid,
-      sourceBranch: request.sourceBranch,
-      draft: request.draft,
-      approved: forge.approved(request.iid),
-      webUrl: request.webUrl
-    })),
-    notes: []
-  }),
-  rules: () => /* @__PURE__ */ new Map([["stale", "on"]]),
-  spec: () => void 0,
-  baseCheck: () => [],
-  transition: (ref, target) => [`${ref} \u2192 ${target}: no process adapter, nothing recorded`]
-});
-
-// src/review-cycle/filter.ts
-var OPTIONAL_OPENING = /^\*\*(\[[^\]]*(Nit|Pre-existing|Deepening)|(Улучшения|Упрощения) — по желанию)/;
-var isOptionalNote = (note) => OPTIONAL_OPENING.test(note.body.trim());
-var FYI_MARKER = "<!-- review-fyi -->";
-var isFyiNote = (note) => note.body.includes(FYI_MARKER);
-var humanNotes = (discussion) => discussion.notes.filter((note) => !note.system);
-var isOpen = (discussion) => discussion.notes.some((note) => note.resolvable && !note.resolved);
-var time = (iso) => {
-  const parsed = Date.parse(iso);
-  return Number.isNaN(parsed) ? 0 : parsed;
-};
-var latest = (stamps) => stamps.reduce((best, stamp) => best === void 0 || time(stamp) > time(best) ? stamp : best, void 0);
-var countUnresolved = (discussions) => discussions.filter((discussion) => {
-  const [opening] = humanNotes(discussion);
-  return opening !== void 0 && !isOptionalNote(opening) && isOpen(discussion);
-}).length;
-var threadFacts = (discussions, me) => {
-  const isMine = (note) => note.author === me && !note.system;
-  let myLastNote;
-  let myUnresolved = 0;
-  let unanswered = 0;
-  for (const discussion of discussions) {
-    const mine = discussion.notes.filter(isMine);
-    const [myFirst] = mine;
-    if (myFirst === void 0) continue;
-    const open = isOpen(discussion);
-    if (open && !isOptionalNote(myFirst)) myUnresolved++;
-    const myLastHere = latest(mine.map((note) => note.createdAt)) ?? "";
-    myLastNote = latest(myLastNote === void 0 ? [myLastHere] : [myLastNote, myLastHere]);
-    const [opening] = discussion.notes;
-    const ownsThread = opening !== void 0 && isMine(opening);
-    const answeredAfter = discussion.notes.some((note) => !note.system && !isMine(note) && time(note.createdAt) > time(myLastHere));
-    const awaitsAnswer = open || opening !== void 0 && isFyiNote(opening);
-    if (awaitsAnswer && ownsThread && answeredAfter) unanswered++;
-  }
-  return { myLastNote, myUnresolved, unanswered };
-};
-var standingBlocking = (findings, discussions) => {
-  const open = new Set(discussions.filter(isOpen).map((discussion) => discussion.id));
-  return findings.filter((finding) => finding.discussionId !== void 0 && open.has(finding.discussionId)).length;
-};
-var lastCommit = (commitDates) => latest(commitDates);
-var SKIP_REASONS = ["approved", "draft", "busy", "unchanged", "stale"];
-var skipOutcome = (reason, blocking) => {
-  if (reason === "approved") return "approved";
-  if ((reason === "unchanged" || reason === "stale") && blocking > 0) return "returned";
-  return "held";
-};
-var preDecision = (row) => {
-  if (row.approved) return { kind: "skip", reason: "approved" };
-  if (row.draft) return { kind: "skip", reason: "draft" };
-  if (row.busy) return { kind: "skip", reason: "busy" };
-  return void 0;
-};
-var needsHeadSha = (threads, reviewedSha) => reviewedSha !== void 0 && threads.unanswered === 0;
-var reviewDecision = (facts2) => {
-  const { threads } = facts2;
-  const isUnchanged = threads.unanswered === 0 && facts2.reviewedSha !== void 0 && facts2.headSha !== void 0 && (facts2.reviewedSha === facts2.headSha || facts2.reviewedDiff);
-  if (isUnchanged) return { kind: "skip", reason: "unchanged" };
-  const isStale = threads.myUnresolved > 0 && threads.unanswered === 0 && threads.myLastNote !== void 0 && facts2.lastCommit !== void 0 && time(facts2.lastCommit) <= time(threads.myLastNote);
-  if (isStale && facts2.staleRule) return { kind: "skip", reason: "stale" };
-  return { kind: "actionable" };
-};
-
 // src/review-cycle/import-state.ts
 import { createHash as createHash9 } from "node:crypto";
-import { copyFileSync as copyFileSync7, existsSync as existsSync29, mkdirSync as mkdirSync20, readdirSync as readdirSync17, readFileSync as readFileSync41, statSync as statSync16, writeFileSync as writeFileSync16 } from "node:fs";
+import { copyFileSync as copyFileSync7, existsSync as existsSync29, mkdirSync as mkdirSync20, readdirSync as readdirSync17, readFileSync as readFileSync38, statSync as statSync16, writeFileSync as writeFileSync16 } from "node:fs";
 import { tmpdir as tmpdir5 } from "node:os";
-import { basename as basename8, dirname as dirname19, join as join47 } from "node:path";
+import { basename as basename8, dirname as dirname19, join as join46 } from "node:path";
 
 // src/review-cycle/state.ts
 import { createHash as createHash8 } from "node:crypto";
-import { copyFileSync as copyFileSync6, existsSync as existsSync28, readFileSync as readFileSync40, writeFileSync as writeFileSync15 } from "node:fs";
-import { join as join46 } from "node:path";
+import { copyFileSync as copyFileSync6, existsSync as existsSync28, readFileSync as readFileSync37, writeFileSync as writeFileSync15 } from "node:fs";
+import { join as join45 } from "node:path";
 var FINDING_STATUSES = ["open", "fixed", "skipped", "unverified", "no_change_needed", "optional"];
 var reviewStateKey = (remote, target) => {
   const content = Buffer.from(`${remote}:${target}`, "utf8");
   return createHash8("sha1").update(`blob ${content.length}\0`).update(content).digest("hex").slice(0, 12);
 };
-var reviewStatePath = (mainRoot, remote, target) => join46(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
+var reviewStatePath = (mainRoot, remote, target) => join45(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
 var isObject5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var optionalText = (value) => typeof value === "string" && value !== "" ? value : void 0;
 var isStatus = (value) => typeof value === "string" && FINDING_STATUSES.includes(value);
@@ -10324,7 +10046,7 @@ var readReviewState = (path2) => {
   if (!existsSync28(path2)) return void 0;
   let text4;
   try {
-    text4 = readFileSync40(path2, "utf8");
+    text4 = readFileSync37(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -10369,7 +10091,7 @@ var specHold = (state, spec2) => {
 };
 var updateFindings = (path2, ids, backup, change, now) => {
   if (ids.length === 0 || !existsSync28(path2)) return 0;
-  const raw = JSON.parse(readFileSync40(path2, "utf8"));
+  const raw = JSON.parse(readFileSync37(path2, "utf8"));
   if (!isObject5(raw) || !Array.isArray(raw["findings"])) throw new EnvironmentError(`${path2}: no findings array`);
   const hits2 = raw["findings"].filter(
     (finding) => isObject5(finding) && typeof finding["discussion_id"] === "string" && ids.includes(finding["discussion_id"])
@@ -10391,7 +10113,7 @@ var withdrawFromState = (path2, gone, now = /* @__PURE__ */ new Date()) => updat
 
 // src/review-cycle/import-state.ts
 var LEGACY_STATE_DIR = "claude-review";
-var defaultImportDir = () => join47(tmpdir5(), LEGACY_STATE_DIR);
+var defaultImportDir = () => join46(tmpdir5(), LEGACY_STATE_DIR);
 var legacyStateKey = (remote, iid) => createHash9("sha1").update(`${remote}:${iid}`).digest("hex").slice(0, 12);
 var LEGACY_FILE = /^(.+)-([0-9a-f]{12})\.json$/;
 var MAX_IID = 99999;
@@ -10474,7 +10196,7 @@ var finishedAt = (raw, path2) => {
 };
 var readJson = (path2) => {
   try {
-    return JSON.parse(readFileSync41(path2, "utf8"));
+    return JSON.parse(readFileSync38(path2, "utf8"));
   } catch {
     return void 0;
   }
@@ -10494,7 +10216,7 @@ var importLegacyStates = (options) => {
   for (const name of readdirSync17(from).sort()) {
     const fileKey = LEGACY_FILE.exec(name)?.[2];
     if (fileKey === void 0) continue;
-    const source = join47(from, name);
+    const source = join46(from, name);
     const raw = readJson(source);
     if (!isObject6(raw) || raw["remote"] !== remote) {
       other++;
@@ -10581,7 +10303,7 @@ var applyVerdicts = (adapter, verdicts, dryRun) => {
 };
 
 // src/review-cycle/review-cycle.ts
-var USAGE10 = [
+var USAGE7 = [
   "usage: jig review-cycle <subcommand>",
   "  queue [--adapter <path>] [--json]",
   "  state-path <mr> [--repo <dir>]",
@@ -10728,7 +10450,7 @@ var flagOptions = {
 };
 var parse2 = (args) => {
   try {
-    return parseArgs8({ args, options: flagOptions, allowPositionals: true, strict: true });
+    return parseArgs6({ args, options: flagOptions, allowPositionals: true, strict: true });
   } catch (error) {
     throw new UsageError2(error instanceof Error ? error.message : String(error));
   }
@@ -10799,7 +10521,7 @@ var spec = (args, deps) => {
 };
 var readText5 = (path2) => {
   try {
-    return readFileSync42(path2, "utf8");
+    return readFileSync39(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -10982,7 +10704,7 @@ var runReviewCycleWith = (args, deps) => {
   const [name, ...rest] = args;
   const subcommand = name === void 0 ? void 0 : subcommands.get(name);
   if (subcommand === void 0) {
-    process.stderr.write(`${USAGE10}
+    process.stderr.write(`${USAGE7}
 `);
     return 2;
   }
@@ -10991,7 +10713,7 @@ var runReviewCycleWith = (args, deps) => {
   } catch (error) {
     if (error instanceof UsageError2) {
       process.stderr.write(`jig review-cycle ${name}: ${error.message}
-${USAGE10}
+${USAGE7}
 `);
       return 2;
     }
@@ -11005,6 +10727,333 @@ ${USAGE10}
 };
 var runReviewCycle = (args) => runReviewCycleWith(args, { exec: spawnExec, cwd: process.cwd(), print: (line) => process.stdout.write(`${line}
 `) });
+
+// src/mr/status.ts
+var openThreads = (discussions) => discussions.filter((discussion) => {
+  const notes = discussion.notes.filter((note) => !note.system);
+  return notes.length > 0 && notes.some((note) => note.resolvable) && !notes.some((note) => note.resolved);
+});
+var lastAuthor = (discussion) => discussion.notes.filter((note) => !note.system).at(-1)?.author ?? "";
+var requestStatus = (request, discussions, me) => {
+  const open = openThreads(discussions);
+  const threadsForYou = open.filter((thread) => lastAuthor(thread) !== me).map((thread) => thread.id);
+  const threadsForReviewer = open.filter((thread) => lastAuthor(thread) === me).map((thread) => thread.id);
+  const blockers = [
+    ...request.conflict ? [{ kind: "conflict" }] : [],
+    ...threadsForYou.length > 0 ? [{ kind: "threads", ids: threadsForYou }] : [],
+    ...request.ci === "failing" ? [{ kind: "ci-failing" }] : [],
+    ...request.ci === "pending" ? [{ kind: "ci-pending" }] : []
+  ];
+  const yours = blockers.some((blocker) => blocker.kind !== "ci-pending");
+  const next = yours ? "you" : request.ci === "pending" ? "ci" : threadsForReviewer.length > 0 ? "reviewer" : "merge";
+  const { iid, title, webUrl, sourceBranch, targetBranch, draft, ci, conflict } = request;
+  return { iid, title, webUrl, sourceBranch, targetBranch, draft, ci, conflict, threadsForYou, threadsForReviewer, blockers, next };
+};
+var BLOCKER_TEXT = {
+  conflict: () => "conflict with the target branch",
+  threads: (blocker) => `${blocker.kind === "threads" ? blocker.ids.length : 0} thread(s) wait for you`,
+  "ci-failing": () => "CI failed",
+  "ci-pending": () => "CI is running"
+};
+var MAX_ROUNDS = 3;
+var formatStatus = (statuses) => statuses.length === 0 ? "no open merge requests of yours\n" : statuses.map((status) => {
+  const head = `!${status.iid} ${status.title}${status.draft ? " (draft)" : ""} -> ${status.targetBranch}: next ${status.next}`;
+  const returned = status.returned === true ? [`  - returned to you (${status.refs}), round ${status.rounds + 1} of ${MAX_ROUNDS}`] : [];
+  const lines2 = status.blockers.map((blocker) => `  - ${BLOCKER_TEXT[blocker.kind](blocker)}`);
+  const waiting = status.threadsForReviewer.length > 0 ? [`  - ${status.threadsForReviewer.length} answered thread(s) wait for the reviewer`] : [];
+  return [head, ...returned, ...lines2, ...waiting, `  ${status.webUrl}`].join("\n");
+}).join("\n") + "\n";
+var roundsOf = (mainRoot, iid) => readJournal(mainRoot).filter((entry) => entry.kind === "handback" && entry.rule === String(iid)).length;
+var sameDir = (a, b) => toSlash(a).toLowerCase() === toSlash(b).toLowerCase();
+var returnedRows = (adapter, mainRoot) => adapter.authorQueue()?.rows.filter((row) => sameDir(row.repoDir, mainRoot));
+var mrStatus = (repo, adapter) => {
+  const me = repo.forge.me();
+  const returned = returnedRows(adapter, repo.mainRoot);
+  const declineReplies = loadConfig(repo.mainRoot).reviewCycle?.declineReplies ?? "post";
+  return repo.forge.ownRequests().map((request) => {
+    const row = returned?.find((candidate) => candidate.iid === request.iid);
+    return {
+      ...requestStatus(request, repo.forge.discussions(request.iid), me),
+      refs: row?.refs ?? `!${request.iid}`,
+      returned: returned === void 0 ? null : row !== void 0,
+      rounds: roundsOf(repo.mainRoot, request.iid),
+      declineReplies
+    };
+  });
+};
+var handBack = (repo, adapter, iid) => {
+  const refs = returnedRows(adapter, repo.mainRoot)?.find((row) => row.iid === iid)?.refs ?? `!${iid}`;
+  const results = refs.split(",").map((ref) => adapter.handback(ref.trim()));
+  const isConfigured = results.every((lines3) => lines3 !== void 0);
+  const round = roundsOf(repo.mainRoot, iid) + 1;
+  const lines2 = isConfigured ? results.flatMap((result) => result ?? []) : [`handback is not configured: the process adapter (${adapter.label}) has no handback op, so the reviewers of !${iid} are not told; say so in the reply`];
+  appendJournal(repo.mainRoot, { session: "cli", agent: MAIN_AGENT, kind: "handback", tool: "jig", rule: String(iid), message: `round ${round}: ${lines2.join("; ")}` });
+  const next = round >= MAX_ROUNDS ? `if !${iid} comes back again, stop and ask the person instead of fixing` : `!${iid} may come back ${MAX_ROUNDS - round} more time(s)`;
+  return [...lines2, `round ${round} of ${MAX_ROUNDS}: ${next}`];
+};
+var USAGE8 = "usage: jig mr status [--json] | jig mr handback <iid>";
+var runMr = (args, exec = spawnExec) => {
+  const [sub, ...rest] = args;
+  const { values, positionals } = parseArgs7({ args: rest, options: { json: { type: "boolean" } }, allowPositionals: true, strict: true });
+  const iid = Number(positionals[0]);
+  const isUsage = sub === "handback" ? positionals.length !== 1 || !(Number.isInteger(iid) && iid > 0) : sub !== "status" || positionals.length > 0;
+  if (isUsage) {
+    process.stderr.write(`jig: ${USAGE8}
+`);
+    return 2;
+  }
+  try {
+    const cwd = process.cwd();
+    const repo = repoContext(cwd, exec);
+    const adapter = adapterFor(repo, void 0, { cwd, exec });
+    if (sub === "handback") {
+      process.stdout.write(`${handBack(repo, adapter, iid).join("\n")}
+`);
+      return 0;
+    }
+    const statuses = mrStatus(repo, adapter);
+    process.stdout.write(values.json === true ? `${JSON.stringify(statuses, null, 2)}
+` : formatStatus(statuses));
+    return 0;
+  } catch (error) {
+    if (!(error instanceof EnvironmentError) && !(error instanceof BlockedRefError)) throw error;
+    process.stderr.write(`jig: ${error.message}
+`);
+    return error.exitCode;
+  }
+};
+
+// src/review/route.ts
+import { readFileSync as readFileSync40 } from "node:fs";
+import { parseArgs as parseArgs8 } from "node:util";
+var FORGE_CONTEXT_LINES = 3;
+var gitOut2 = (root, args) => {
+  const result = git(args, root);
+  if (!result.ok) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
+  return result.stdout;
+};
+var parseDiff = (patch) => {
+  const files = /* @__PURE__ */ new Map();
+  let current;
+  for (const line of patch.split("\n")) {
+    const header = /^\+\+\+ (?:b\/)?(.*)$/.exec(line);
+    if (header !== null) {
+      const path2 = header[1] ?? "";
+      current = path2 === "/dev/null" ? void 0 : { shown: /* @__PURE__ */ new Set(), changed: /* @__PURE__ */ new Set() };
+      if (current !== void 0) files.set(path2, current);
+      continue;
+    }
+    if (current === void 0 || line.startsWith("--- ")) continue;
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(line);
+    if (hunk !== null) {
+      const start = Number(hunk[1]);
+      const length = hunk[2] === void 0 ? 1 : Number(hunk[2]);
+      for (let offset = 0; offset < length; offset++) current.shown.add(start + offset);
+    } else if (line.startsWith("+") || line.startsWith("-")) {
+      current.changed.add(line.slice(1).trim());
+    }
+  }
+  return files;
+};
+var fileAt = (root, sha, path2) => {
+  const result = git(["show", `${sha}:${path2}`], root);
+  return result.ok ? result.stdout.split("\n").map((line) => line.trim()) : void 0;
+};
+var hasUnpostedDeepening = (state) => state.deepening !== void 0 && state.deepening !== null && (state.deepening.discussion_id ?? void 0) === void 0;
+var isPostable = (finding, held) => !held.has(finding.id ?? "") && (finding.status === "optional" || finding.status === "open" && (finding.discussion_id ?? void 0) === void 0);
+var routeFindings = (root, state, base, head, hold = []) => {
+  const diff = parseDiff(gitOut2(root, ["-c", "core.quotePath=false", "diff", "--no-color", "--no-ext-diff", "-M", `-U${FORGE_CONTEXT_LINES}`, `${base}...${head}`]));
+  const held = new Set(hold);
+  const isProvenCause = (finding, cause) => {
+    const causeFile = cause.file === void 0 ? void 0 : diff.get(cause.file);
+    if (causeFile === void 0 || cause.diff_line === void 0 || cause.victim_line === void 0 || finding.file === void 0) return false;
+    return causeFile.changed.has(cause.diff_line.trim()) && (fileAt(root, head, finding.file)?.includes(cause.victim_line.trim()) ?? false);
+  };
+  const routeOf = (finding) => {
+    const severity = finding.status === "optional" ? "optional" : finding.severity ?? "?";
+    const at = `${finding.file ?? "?"}:${finding.line ?? "?"}`;
+    const item = { id: finding.id ?? at, severity, at };
+    if (finding.status === "optional") return { route: "fyi", ...item };
+    const file = finding.file === void 0 ? void 0 : diff.get(finding.file);
+    if (file !== void 0) return { route: finding.line !== void 0 && file.shown.has(finding.line) ? "thread" : "discussion", ...item };
+    const cause = finding.caused_by ?? void 0;
+    if (cause !== void 0 && isProvenCause(finding, cause)) return { route: "promoted", ...item, at: `${cause.file}:${cause.line ?? "?"}`, victim: at };
+    return { route: finding.severity === "Important" ? "discussion" : "fyi", ...item };
+  };
+  const findings = state.findings ?? [];
+  const postable = findings.filter((finding) => isPostable(finding, held));
+  const isSpec = (finding) => finding.category === "spec" && finding.status !== "optional";
+  const routed = postable.filter((finding) => !isSpec(finding)).map(routeOf);
+  const spec2 = postable.filter(isSpec).map(routeOf);
+  if (spec2.length > 0) {
+    const openThread = findings.find((finding) => isSpec(finding) && finding.status === "open" && (finding.discussion_id ?? void 0) !== void 0);
+    const ordered = [...spec2].sort((a, b) => Number(b.severity === "Important") - Number(a.severity === "Important"));
+    const lead = openThread === void 0 ? ordered.find((item) => item.route === "thread") ?? ordered[0] : void 0;
+    const leadId = openThread?.id ?? lead?.id ?? "";
+    for (const item of lead === void 0 ? ordered : [lead, ...ordered.filter((other) => other !== lead)]) {
+      if (item === lead) {
+        const heaviest = spec2.some((other) => other.severity === "Important") ? "Important" : item.severity;
+        routed.push({ route: item.route === "thread" ? "thread" : "discussion", id: item.id, severity: heaviest, at: item.victim ?? item.at });
+      } else {
+        routed.push({ route: "spec-item", id: item.id, severity: item.severity, at: item.at, lead: leadId });
+      }
+    }
+  }
+  return hasUnpostedDeepening(state) ? [...routed, { route: "discussion", id: "deepening", severity: "deepening", at: "" }] : routed;
+};
+var ROUTES = ["thread", "promoted", "discussion", "spec-item", "fyi"];
+var formatRoutes = (routed) => [
+  ...routed.map(
+    (item) => [item.route, item.id, item.severity, item.at, ...item.victim === void 0 ? [] : [`victim ${item.victim}`], ...item.lead === void 0 ? [] : [`lead ${item.lead}`]].join("	")
+  ),
+  `routes: ${ROUTES.map((route2) => `${routed.filter((item) => item.route === route2).length} ${route2}`).join(" \xB7 ")}`
+];
+var USAGE9 = "usage: jig review route <state file> <base_sha> <head_sha> [--hold <id>]...";
+var runReviewRoute = (args) => {
+  const { values, positionals } = parseArgs8({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
+  const [path2, base, head] = positionals;
+  if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE9);
+  const state = JSON.parse(readFileSync40(path2, "utf8"));
+  process.stdout.write(`${formatRoutes(routeFindings(process.cwd(), state, base, head, values.hold ?? [])).join("\n")}
+`);
+  return 0;
+};
+
+// src/review/glossary-avoid.ts
+import { readFileSync as readFileSync41 } from "node:fs";
+import { join as join47 } from "node:path";
+var AVOID_MARKER = /(?:^|[\s(|>*_-])[_*]{0,2}(?:avoid|не\s+использовать|избегать)[_*]{0,2}\s*:\s*[_*]{0,2}/iu;
+var isMarkdown2 = createMatcher(["**/*.md"]);
+var wordsOf = (text4) => (text4.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((token) => token.split(new RegExp("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})", "u"))).map((word) => word.toLowerCase());
+var cleanTerm = (raw) => raw.replace(/\([^)]*\)/g, "").replace(/[`"'«»“”*_]/g, " ").replace(/\s+/g, " ").replace(/[.:]+$/, "").trim();
+var avoidTerms = (text4) => text4.split(/\r?\n/).flatMap((source, index) => {
+  const marker = AVOID_MARKER.exec(source);
+  if (marker === null) return [];
+  return source.slice(marker.index + marker[0].length).split(/[,;/]/).map(cleanTerm).filter((word) => word !== "").map((word) => ({ word, words: wordsOf(word), line: index + 1, quote: source.trim() })).filter((term) => term.words.length > 0);
+});
+var holds = (haystack, needle) => haystack.some((_, start) => needle.every((word, offset) => haystack[start + offset] === word));
+var addedLines = (root, mergeBase, paths) => {
+  const result = git(["-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", mergeBase, ...paths.length > 0 ? ["--", ...paths] : []], root);
+  if (!result.ok) throw new Error(`git diff ${mergeBase} failed: ${result.stderr.trim()}`);
+  const lines2 = [];
+  let file;
+  let next = 0;
+  for (const raw of result.stdout.split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    if (line.startsWith("+++ ")) {
+      const path2 = line.slice(4);
+      file = path2 === "/dev/null" ? void 0 : path2.replace(/^b\//, "");
+    } else if (line.startsWith("@@")) {
+      next = Number(/\+(\d+)/.exec(line)?.[1] ?? 0);
+    } else if (line.startsWith("+") && file !== void 0) {
+      lines2.push({ file, line: next, text: line.slice(1) });
+      next += 1;
+    }
+  }
+  return lines2;
+};
+var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
+var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
+  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync41(join47(root, path2), "utf8")) }));
+  if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
+  const hits2 = /* @__PURE__ */ new Map();
+  for (const added of addedLines(root, mergeBase, paths)) {
+    if (isMarkdown2(added.file) || isUnreviewed(added.file)) continue;
+    const words = wordsOf(added.text);
+    for (const glossary of glossaries) {
+      if (!covers3(glossary.scope, added.file)) continue;
+      for (const term of glossary.terms) {
+        if (!holds(words, term.words)) continue;
+        const key = `${added.file}\0${glossary.path}\0${term.line}\0${term.word}`;
+        const hit = hits2.get(key);
+        if (hit === void 0) hits2.set(key, { file: added.file, line: added.line, lines: 1, word: term.word, glossary: glossary.path, glossaryLine: term.line, quote: term.quote });
+        else hit.lines += 1;
+      }
+    }
+  }
+  return [...hits2.values()];
+};
+
+// src/review/rules.ts
+var reviewInputs = (root, base, paths, env) => {
+  const { mergeBase } = resolveBase(root, base, "review rules", paths);
+  const inputs = ruleDocuments(root, changedPaths(root, mergeBase, paths), env);
+  return { ...inputs, avoid: glossaryAvoidHits(root, mergeBase, paths, inputs) };
+};
+var avoidLine = (hit) => `avoid ${hit.file}:${hit.line} ${hit.word}${hit.lines > 1 ? ` (${hit.lines} lines)` : ""} \xB7 ${hit.glossary}:${hit.glossaryLine} ${hit.quote}`;
+var USAGE10 = "usage: jig review rules [<base>] [-- <pathspec>...]";
+var runReviewRules = (args) => {
+  const split = splitPathspec(args);
+  if (split.options.length > 1) throw new Error(USAGE10);
+  const root = gitToplevel(process.cwd());
+  if (root === void 0) throw new Error("not inside a git repository");
+  const paths = toRootPaths(root, process.cwd(), split.paths ?? []);
+  const inputs = reviewInputs(root, split.options[0] ?? "", paths, process.env);
+  const scope2 = (path2) => inputs.scopes[path2] === "" ? "" : ` \xB7 scope ${inputs.scopes[path2]}/`;
+  const output = [
+    ...inputs.indexes.map((path2) => `index ${path2}${scope2(path2)}`),
+    ...inputs.standards.map((path2) => `standard ${path2}${scope2(path2)}`),
+    ...inputs.glossaries.map((path2) => `glossary ${path2}${scope2(path2)}`),
+    ...inputs.avoid.map(avoidLine)
+  ];
+  process.stdout.write(`${output.join("\n")}
+`);
+  return 0;
+};
+
+// src/review/state-summary.ts
+import { readFileSync as readFileSync42 } from "node:fs";
+var SUMMARY_WIDTH = 100;
+var SHA_WIDTH = 12;
+var short = (value, width) => {
+  if (value === void 0) return "-";
+  return value.length > width ? `${value.slice(0, width - 1)}\u2026` : value;
+};
+var deepeningWord = (state) => {
+  if (state.deepening === void 0 || state.deepening === null) return "no";
+  return hasUnpostedDeepening(state) ? "yes" : "posted";
+};
+var postableLine = (findings, deepening) => {
+  const unposted = findings.filter((finding) => finding.status === "open" && finding.discussion_id === void 0).length;
+  const optional = findings.filter((finding) => finding.status === "optional").length;
+  return `postable: ${unposted} open without a thread \xB7 ${optional} optional \xB7 deepening ${deepening}`;
+};
+var summarizeState = (state) => {
+  const findings = state.findings ?? [];
+  const byStatus = /* @__PURE__ */ new Map();
+  findings.forEach((finding) => byStatus.set(finding.status ?? "?", (byStatus.get(finding.status ?? "?") ?? 0) + 1));
+  const tally = Object.entries(state.tally ?? {}).filter(([, count]) => count > 0).map(([name, count]) => `${name} ${count}`).join(", ");
+  return [
+    `key ${state.key ?? "-"} \xB7 target ${state.target ?? "-"} \xB7 runs ${state.runs ?? 0} \xB7 base ${short(state.base_sha, SHA_WIDTH)} \xB7 last reviewed ${short(state.last_reviewed_sha, SHA_WIDTH)} \xB7 diff hash ${short(state.diff_hash, SHA_WIDTH)}`,
+    `tally: ${tally === "" ? "all zero" : tally}`,
+    postableLine(findings, deepeningWord(state)),
+    `findings: ${findings.length}${byStatus.size > 0 ? ` (${[...byStatus.entries()].map(([status, count]) => `${status} ${count}`).join(", ")})` : ""} \xB7 deepening ${state.deepening === void 0 ? "no" : "yes"}`,
+    ...findings.map(
+      (finding) => `  ${finding.status ?? "?"} \xB7 ${finding.severity ?? "?"} \xB7 angle ${finding.angle ?? "?"} \xB7 ${finding.file ?? "?"}:${finding.line ?? "?"} \xB7 thread ${short(finding.discussion_id, SHA_WIDTH)} \xB7 ${finding.id ?? "?"} \xB7 ${short(finding.summary, SUMMARY_WIDTH)}`
+    )
+  ].join("\n");
+};
+var runReviewState = (args) => {
+  const [path2] = args;
+  if (path2 === void 0 || args.length > 1) throw new Error("usage: jig review state <state file>");
+  process.stdout.write(`${summarizeState(JSON.parse(readFileSync42(path2, "utf8")))}
+`);
+  return 0;
+};
+
+// src/review/review.ts
+var SUBCOMMANDS = /* @__PURE__ */ new Map([
+  ["cost", runReviewCost],
+  ["route", runReviewRoute],
+  ["rules", runReviewRules],
+  ["state", runReviewState]
+]);
+var runReview = (args) => {
+  const [sub, ...rest] = args;
+  const command = sub === void 0 ? void 0 : SUBCOMMANDS.get(sub);
+  if (command === void 0) throw new Error(`usage: jig review <${[...SUBCOMMANDS.keys()].join("|")}> ...`);
+  return command(rest);
+};
 
 // src/slot/slot.ts
 import { spawnSync as spawnSync9 } from "node:child_process";

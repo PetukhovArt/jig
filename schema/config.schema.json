@@ -144,9 +144,10 @@
         "processAdapter": {
           "type": "string",
           "minLength": 1,
-          "description": "Executable answering queue, rules, spec, base-check and transition (skills/jig/references/process-adapter.md). Relative to the project root; ~/ is the home directory. .mjs/.js/.cjs run with node, .sh with bash (Git Bash on Windows), .ps1 with PowerShell. Absent: the forge's open merge requests where you are a reviewer, no tracker transitions."
+          "description": "Executable answering queue, rules, spec, base-check and transition, and for your own merge requests author-queue and handback (skills/jig/references/process-adapter.md). Relative to the project root; ~/ is the home directory. .mjs/.js/.cjs run with node, .sh with bash (Git Bash on Windows), .ps1 with PowerShell. Absent: the forge's open merge requests where you are a reviewer, no tracker transitions."
         },
-        "forge": { "enum": ["gitlab", "github"], "description": "Overrides detection by the origin remote (github in the host → github, otherwise gitlab)" }
+        "forge": { "enum": ["gitlab", "github"], "description": "Overrides detection by the origin remote (github in the host → github, otherwise gitlab)" },
+        "declineReplies": { "enum": ["post", "draft"], "description": "mr-watching on your own merge requests: post (default) posts every reply; draft keeps a decline or defer reply as a draft in the report for you to approve, while a fix reply is posted" }
       }
     },
     "ui": {

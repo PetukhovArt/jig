@@ -29,6 +29,11 @@ A path relative to the project root (the main checkout), absolute, or `~/…`. `
 
 `queue` (`ROW` and `NOTE` lines), `rules <refs>` (`key=value` lines), `base-check` (`- ` bullet lines, maybe none), `spec <refs>` (one path, or nothing), `transition <ref> returned|ready|none` (lines for the summary; called by `jig review-cycle verdict`).
 
+The author side, for your own merge requests (`jig mr status`, `jig mr handback`), is optional: an adapter without it exits 2 on these ops and jig reports it as not configured.
+
+- `author-queue` (`ROW` and `NOTE` lines, as `queue`): the merge requests the team returned to you as their author. `returned` stays the reviewer's transition target.
+- `handback <ref>` (lines for the reply): you send the ref for review or re-review the team's way: a tracker status, a label, a reviewer. `transition <ref> ready` stays the reviewer saying nothing is left to fix.
+
 Rows are tab-separated:
 
 ```
