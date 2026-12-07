@@ -17,6 +17,8 @@ For each item, in order:
 2. A check on the running app: start it if the brief says so, run `jig slot ready <N>` when the project sets `slots.ready`, then drive it as its user.
 3. Run it and keep what it printed. The item is passed only if the output shows the promised behavior; failed if it shows something else; not checked if nothing you could run reaches it, with the reason.
 
+Hidden scenarios (`HID-<n>`, written for you and never shown to the implementer) are items like the visible ones, checked the same way and reported apart. A hidden scenario that demands what the plan card and the ticket do not say is not a failure: it is a question for the person. Then record no verdict and leave `verdict` out of the json block, end with `STATUS: question`, the scenario and the missing part of the spec in `questions`; the answer starts verification again.
+
 When the brief says the branch goes to a merge request, also run `jig pre-mr` once and read its UI receipt lines: a missing receipt is a failed item, a waived check (`Not proven:`) is a not-checked one.
 
 Verdict: `FAIL` if any item failed; `PASS+NOTES` if none failed but one is not checked; `PASS` only if every item passed by a check you ran. Record it:
@@ -25,4 +27,4 @@ Verdict: `FAIL` if any item failed; `PASS+NOTES` if none failed but one is not c
 
 Never fix what fails, never soften a result to pass, never mark an item passed from the diff alone. Stop what you started.
 
-After the STATUS line, the report holds a table `item | check run | result`. In the json block, `verdict` is the recorded verdict, `items` each with `item` (its id), `check` and `result` (`passed`, `failed`, `not checked`), `evidence` the decisive output lines, `notChecked` the items you could not reach and why. STATUS is `done` with PASS, `issues` with PASS+NOTES or FAIL.
+After the STATUS line, the report holds a table `item | check run | result`, the hidden scenarios in a second table. In the json block, `verdict` is the recorded verdict, `items` each with `item` (its id), `set` (`visible` or `hidden`), `check` and `result` (`passed`, `failed`, `not checked`, `question`), `evidence` the decisive output lines, `notChecked` the items you could not reach and why. STATUS is `done` with PASS, `issues` with PASS+NOTES or FAIL.

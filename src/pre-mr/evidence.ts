@@ -33,9 +33,12 @@ export const verdictItems = (evidence: string): VerdictItem[] =>
       return { item: item.trim(), check, ...resultOf(raw.trim()) }
     })
 
+const HIDDEN_ITEM = /^HID-\d+$/
+
 export interface Evidence {
   source: 'verifier' | 'ui' | 'break-it'
   item?: string
+  set?: 'visible' | 'hidden'
   check: string
   result: string
   at: string
@@ -46,7 +49,7 @@ export const verifierEvidence = (verdict: JournalRecord): Evidence[] =>
     .filter((entry) => entry.result !== 'not checked')
     .map((entry) => ({
       source: 'verifier',
-      ...(entry.item === '' ? {} : { item: entry.item }),
+      ...(entry.item === '' ? {} : { item: entry.item, set: HIDDEN_ITEM.test(entry.item) ? 'hidden' : 'visible' }),
       check: entry.check,
       result: entry.result === 'failed' ? `failed${entry.detail === '' ? '' : `: ${entry.detail}`}` : entry.detail === '' ? 'passed' : entry.detail,
       at: verdict.ts,

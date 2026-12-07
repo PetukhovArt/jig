@@ -3396,6 +3396,7 @@ var reportProblems = (report, schemaFile) => {
   }
   return problems;
 };
+var roleReportContract = (role, schemaFile) => `jig: this session runs role ${role}. Your last message is the report: first line \`STATUS: ${REPORT_STATUSES.join("|")}\`, the role's output, then one \`\`\`json block that matches ${schemaFile.replace(/\\/g, "/")}: \`status\` (as STATUS), \`summary\`, \`evidence\` (strings: a command and its output), \`notChecked\` (strings), \`decisions\` (objects: \`decision\`, \`why\`, \`reversible\`, \`by\` agent|human|rule), \`questions\` (objects: \`question\`, \`options\`, \`recommendation\`, \`why\`), then the role's own fields. The Stop hook sends a report that does not match back once.`;
 var reportBlock = (problems, schemaFile) => `jig/report: ${problems.join("; ")}. Send the report again: first line \`STATUS: ${REPORT_STATUSES.join("|")}\`, the role's output, then one \`\`\`json block that matches ${schemaFile.replace(/\\/g, "/")} (status, summary, evidence, notChecked, decisions, questions and the role's own fields).`;
 
 // src/atoms/skill-docs.ts
@@ -6232,6 +6233,7 @@ var sessionStart = (event, ctx) => {
     }
   }
   parts.push(...noteOf(ctx, () => cwdWorktreeNote(ctx, state)));
+  if (ctx.role !== void 0 && ctx.agent === MAIN_AGENT) parts.push(roleReportContract(ctx.role, reportSchemaFile(ctx.pluginRoot, ctx.role)));
   writeState(ctx.projectRoot, state);
   const driftLine = configDriftLine(plan);
   if (driftLine !== void 0) {
@@ -9086,9 +9088,10 @@ var verdictItems = (evidence) => evidence.split(/;\s+(?=[^;:\s][^;:]*:\s)/).map(
   const [, item = "", check2 = "", raw = ""] = match;
   return { item: item.trim(), check: check2, ...resultOf(raw.trim()) };
 });
+var HIDDEN_ITEM = /^HID-\d+$/;
 var verifierEvidence = (verdict2) => verdictItems(verdict2.message ?? "").filter((entry) => entry.result !== "not checked").map((entry) => ({
   source: "verifier",
-  ...entry.item === "" ? {} : { item: entry.item },
+  ...entry.item === "" ? {} : { item: entry.item, set: HIDDEN_ITEM.test(entry.item) ? "hidden" : "visible" },
   check: entry.check,
   result: entry.result === "failed" ? `failed${entry.detail === "" ? "" : `: ${entry.detail}`}` : entry.detail === "" ? "passed" : entry.detail,
   at: verdict2.ts

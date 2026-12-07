@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/examiner.schema.json",
+  "title": "jig examiner report",
+  "description": "The report block of agent jig:examiner: hidden acceptance scenarios that only the verifier sees.",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "scenarios": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "required": ["id", "scenario", "basis"],
+            "properties": {
+              "id": { "type": "string", "minLength": 5, "description": "HID-<n>: the marking a jig hook refuses on the way to the implementer" },
+              "scenario": { "type": "string", "minLength": 1, "description": "One behavior a verifier can run: given, when, then" },
+              "basis": { "type": "string", "minLength": 1, "description": "What it follows from: the plan card, the ticket, a project rule, or the behavior the code already has" }
+            }
+          }
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["scenarios"], "properties": { "scenarios": { "minItems": 1 } } }
+    }
+  ]
+}

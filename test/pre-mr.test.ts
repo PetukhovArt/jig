@@ -102,11 +102,14 @@ describe('jig pre-mr', () => {
   it('gives a description the verifier proofs of the current files and the items it could not prove, and drops proofs of older files', () => {
     write(root, 'src/a.ts', 'export const a = 2\n')
     const padding = 'x'.repeat(400)
-    expect(run(['verdict', 'PASS+NOTES', `HP-1: node --test test/a.test.js -> passed, 3 tests; ${padding}; EXC-1: unit test of the error path -> not checked: needs a full disk; a proxy gave exit 1`])).toBe(0)
+    expect(run(['verdict', 'PASS+NOTES', `HP-1: node --test test/a.test.js -> passed, 3 tests; ${padding}; HID-2: notes rm twice -> passed, second exits 1; EXC-1: unit test of the error path -> not checked: needs a full disk; a proxy gave exit 1`])).toBe(0)
     out = []
     run(['main', '--json'])
     const report = JSON.parse(stdout())
-    expect(report.evidence).toEqual([{ source: 'verifier', item: 'HP-1', check: 'node --test test/a.test.js', result: `passed, 3 tests; ${padding}`, at: expect.any(String) }])
+    expect(report.evidence).toEqual([
+      { source: 'verifier', item: 'HP-1', set: 'visible', check: 'node --test test/a.test.js', result: `passed, 3 tests; ${padding}`, at: expect.any(String) },
+      { source: 'verifier', item: 'HID-2', set: 'hidden', check: 'notes rm twice', result: 'passed, second exits 1', at: expect.any(String) },
+    ])
     expect(report.notChecked[0]).toBe('EXC-1: needs a full disk; a proxy gave exit 1')
 
     write(root, 'src/a.ts', 'export const a = 3\n')

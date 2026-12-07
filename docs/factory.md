@@ -37,3 +37,11 @@ The hook holds the role to its limits, for the subagent `jig:implementer` and fo
 
 - `git push` and `gh`/`glab` `pr`, `mr`, `issue`, `release` and `api` commands are denied.
 - A brief that holds hidden scenarios is refused: the spawn of the agent is denied, and the first prompt of a role session is blocked. Hidden scenarios carry the line `jig:hidden-scenarios` or ids `HID-<n>`; whoever writes them keeps that marking, so they can never reach the implementer.
+
+## Hidden scenarios
+
+Agent `jig:examiner` (Opus, medium, read-only) runs once the plan card is approved. It reads the card, the ticket, the code and the project's rules and writes up to 8 scenarios `HID-<n>` that the visible Validation leaves out: edge inputs, failures of what the change depends on, repeats and order, rules the change must keep. Each names its `basis` (the card, the ticket, a rule, or behavior the code already has); a scenario with no basis is a new requirement and is dropped. The report starts with the line `jig:hidden-scenarios` and adds `scenarios` (`id`, `scenario`, `basis`). Schema: `schema/reports/examiner.schema.json`.
+
+The runner keeps the scenarios outside the implementer's worktree and gives them only to the verifier. The implementer's hook refuses any brief that carries them (above); it is not a sandbox, so the store must be where the implementer's tools do not reach.
+
+Agent `jig:verifier` checks the visible and the hidden scenarios the same way and reports them apart: each item has `set` `visible` or `hidden`, and `jig pre-mr --json` marks each item of `evidence` with its `set`. A hidden scenario that demands what the card and the ticket do not say is a question, not a failure: the verifier records no verdict and ends with `STATUS: question`, and the person's answer starts verification again. Schema: `schema/reports/verifier.schema.json`.
