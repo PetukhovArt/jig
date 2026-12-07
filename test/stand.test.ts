@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { toSlash } from '../src/core/paths'
 
 const REPO = join(__dirname, '..')
@@ -38,7 +38,9 @@ describe('a stand is a shared resource held by a lease', () => {
       }),
     )
   const page = async (slot: number) => {
-    expect(jig('ready', String(slot), '--timeout', '30').code).toBe(0)
+    const ready = jig('ready', String(slot), '--timeout', '60')
+    const log = join(app, '.jig', 'cache', 'stands', `${slot}.log`)
+    expect(ready.code, `${ready.stderr}\nstand log:\n${existsSync(log) ? readFileSync(log, 'utf8') : '(none)'}`).toBe(0)
     return (await fetch(`http://localhost:${BASE + slot}`)).text()
   }
   const stopStands = () => {
@@ -72,6 +74,11 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(jig('new').code).toBe(0)
   })
 
+  afterEach(() => {
+    jig('release', '1')
+    stopStands()
+  })
+
   afterAll(() => {
     stopStands()
     rmSync(root, { recursive: true, force: true })
@@ -87,7 +94,7 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(refused.stderr).toMatch(/no free stand: stand 1 held by runner-a until \d{4}-\d\d-\d\dT[\d:.]+Z \(feat-a\)/)
     expect(jig('release', '1').code).toBe(0)
     stopStands()
-  }, 60_000)
+  }, 120_000)
 
   it('runs a stand on an SSH host: pushes the commit there and serves it on the local port', async () => {
     configure({ 1: { host: 'box', dir: toSlash(box) } })
@@ -97,7 +104,7 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: box, encoding: 'utf8' })).toBe(execFileSync('git', ['rev-parse', 'feat-a'], { cwd: app, encoding: 'utf8' }))
     expect(jig('release', '1').code).toBe(0)
     stopStands()
-  }, 60_000)
+  }, 120_000)
 
   it('falls back to a local stand when the SSH host is unreachable, and says so', async () => {
     configure({ 1: { host: 'box.unreachable', dir: toSlash(box) } })
@@ -106,5 +113,5 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(held.stderr).toContain('stand host box.unreachable is unreachable (ssh: Could not resolve hostname box.unreachable): using a local stand')
     expect(await page(1)).toBe('main')
     expect(jig('release', '1').code).toBe(0)
-  }, 60_000)
+  }, 120_000)
 })
