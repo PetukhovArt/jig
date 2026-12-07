@@ -1,0 +1,227 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
+import { SchemaChecker, unsupportedKeywords } from '../core/json-schema'
+import { resolvePluginRoot } from '../core/paths'
+import { childPath, isObject, type Json } from '../core/validator'
+
+type Command = (args: string[]) => number
+
+export const BLUEPRINT_SCHEMA = join('schema', 'blueprint.schema.json')
+export const FACTORY_BLUEPRINT = join('blueprints', 'factory.json')
+const ROLE = /^jig:([\w-]+)$/
+const FIXED_INPUTS = new Set(['ticket', 'decisions', 'answers', 'worktree', 'rules', 'mr'])
+const DONE = 'done'
+
+interface When {
+  stage?: string
+  field: string
+  in: string[]
+}
+
+interface Exit {
+  when?: When
+  to?: string
+  ask?: true
+  stay?: true
+  post?: string
+  rounds?: number
+}
+
+interface Stage {
+  id: string
+  state?: string
+  role: string
+  report: string
+  inputs: string[]
+  readers?: string[]
+  exits: Exit[]
+}
+
+interface Blueprint {
+  states: { id: string; kind: 'work' | 'human' | 'end' }[]
+  stages: Stage[]
+  gates: { state: string; shows: string[]; approve: string; reject: string; skip?: When }[]
+  events: { on: string; in?: string[]; to?: string; stage?: string; ask?: string }[]
+}
+
+interface FieldInfo {
+  found: boolean
+  values: string[] | undefined
+}
+
+const loadJson = (file: string): Json => {
+  const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+  if (!isObject(parsed)) throw new Error(`${file} is not a JSON object`)
+  return parsed
+}
+
+const branches = (schema: Json, file: string): { schema: Json; file: string }[] => {
+  const own = [{ schema, file }]
+  const ref = schema['$ref']
+  const viaRef = typeof ref === 'string' && !ref.startsWith('#') ? branches(loadJson(join(dirname(file), ref)), join(dirname(file), ref)) : []
+  const viaAllOf = Array.isArray(schema['allOf']) ? schema['allOf'].filter(isObject).flatMap((sub) => branches(sub, file)) : []
+  return [...own, ...viaRef, ...viaAllOf]
+}
+
+const valuesOf = (schema: Json): string[] | undefined => {
+  if (Array.isArray(schema['enum'])) return schema['enum'].map(String)
+  if ('const' in schema) return [String(schema['const'])]
+  return undefined
+}
+
+export const reportField = (schemaFile: string, path: string): FieldInfo => {
+  let level = branches(loadJson(schemaFile), schemaFile)
+  for (const segment of path.split('.')) {
+    level = level.flatMap(({ schema, file }) => {
+      const sub = isObject(schema['properties']) ? schema['properties'][segment] : undefined
+      return isObject(sub) ? branches(sub, file) : []
+    })
+    if (level.length === 0) return { found: false, values: undefined }
+  }
+  const lists = level.map(({ schema }) => valuesOf(schema)).filter((list): list is string[] => list !== undefined)
+  const values = lists.reduce<string[] | undefined>((kept, list) => (kept === undefined ? list : kept.filter((value) => list.includes(value))), undefined)
+  return { found: true, values }
+}
+
+const at = (...parts: (string | number)[]): string => parts.reduce<string>((path, part) => childPath(path, part), '$')
+
+export const blueprintProblems = (pluginRoot: string, file: string): string[] => {
+  const outside = unsupportedKeywords(loadJson(join(pluginRoot, BLUEPRINT_SCHEMA)))
+  if (outside.length > 0) return outside.map((path) => `${BLUEPRINT_SCHEMA.replaceAll('\\', '/')}: ${path} is outside the JSON Schema subset jig checks`)
+  const shape = new SchemaChecker().violations(join(pluginRoot, BLUEPRINT_SCHEMA), loadJson(file))
+  if (shape.length > 0) return shape
+  const blueprint = loadJson(file) as unknown as Blueprint
+  const problems: string[] = []
+  const states = new Map(blueprint.states.map((state) => [state.id, state.kind]))
+  const stages = new Map(blueprint.stages.map((stage) => [stage.id, stage]))
+  const state = (id: string | undefined, path: string): void => {
+    if (id !== undefined && !states.has(id)) problems.push(`${path}: unknown state "${id}"`)
+  }
+  const stage = (id: string | undefined, path: string): void => {
+    if (id !== undefined && !stages.has(id)) problems.push(`${path}: unknown stage "${id}"`)
+  }
+  const duplicates = (ids: string[], path: string): void => {
+    ids.forEach((id, index) => {
+      if (ids.indexOf(id) !== index) problems.push(`${at(path, index)}: duplicate id "${id}"`)
+    })
+  }
+  duplicates(blueprint.states.map((entry) => entry.id), 'states')
+  duplicates(blueprint.stages.map((entry) => entry.id), 'stages')
+  const schemaOf = new Map<string, string>()
+
+  blueprint.stages.forEach((entry, index) => {
+    const path = at('stages', index)
+    state(entry.state, `${path}.state`)
+    const role = ROLE.exec(entry.role)?.[1]
+    if (role === undefined || !existsSync(join(pluginRoot, 'agents', `${role}.md`))) {
+      problems.push(`${path}.role: unknown role "${entry.role}": no agents/${role ?? entry.role}.md`)
+      return
+    }
+    const expected = `schema/reports/${role}.schema.json`
+    if (entry.report !== expected || !existsSync(join(pluginRoot, expected))) {
+      problems.push(`${path}.report: expected "${expected}", the report schema of ${entry.role}`)
+      return
+    }
+    schemaOf.set(entry.id, join(pluginRoot, expected))
+  })
+
+  const checkWhen = (when: When, own: string, path: string): FieldInfo | undefined => {
+    stage(when.stage, `${path}.stage`)
+    const schemaFile = schemaOf.get(when.stage ?? own)
+    if (schemaFile === undefined) return undefined
+    const info = reportField(schemaFile, when.field)
+    if (!info.found) {
+      problems.push(`${path}.field: "${when.field}" is not in ${relative(pluginRoot, schemaFile).replaceAll('\\', '/')}`)
+      return undefined
+    }
+    when.in.forEach((value, index) => {
+      if (info.values !== undefined && !info.values.includes(value)) problems.push(`${path}.in[${index}]: "${value}" is not a value of ${when.field}: ${info.values.join(', ')}`)
+    })
+    return info
+  }
+
+  blueprint.stages.forEach((entry, index) => {
+    const path = at('stages', index)
+    entry.inputs.forEach((input, inputIndex) => {
+      if (FIXED_INPUTS.has(input)) return
+      if (!stages.has(input)) return problems.push(`${at('stages', index, 'inputs', inputIndex)}: unknown input "${input}"`)
+      const readers = stages.get(input)?.readers
+      if (readers !== undefined && !readers.includes(entry.id)) problems.push(`${at('stages', index, 'inputs', inputIndex)}: stage "${input}" is for ${readers.join(', ')} only`)
+    })
+    entry.readers?.forEach((reader, readerIndex) => stage(reader, at('stages', index, 'readers', readerIndex)))
+    const covered = new Map<string, Set<string>>()
+    let otherwise = false
+    entry.exits.forEach((exit, exitIndex) => {
+      const exitPath = at('stages', index, 'exits', exitIndex)
+      const moves = [exit.to, exit.ask, exit.stay].filter((move) => move !== undefined).length
+      if (moves !== 1) problems.push(`${exitPath}: expected exactly one of to, ask, stay`)
+      state(exit.to, `${exitPath}.to`)
+      if (exit.when === undefined) {
+        otherwise = true
+        return
+      }
+      const info = checkWhen(exit.when, entry.id, `${exitPath}.when`)
+      if (info === undefined || (exit.when.stage !== undefined && exit.when.stage !== entry.id)) return
+      const seen = covered.get(exit.when.field) ?? new Set<string>()
+      exit.when.in.forEach((value) => seen.add(value))
+      covered.set(exit.when.field, seen)
+    })
+    const schemaFile = schemaOf.get(entry.id)
+    if (otherwise || schemaFile === undefined) return
+    if (!covered.has('status')) covered.set('status', new Set())
+    for (const [field, seen] of covered) {
+      const values = reportField(schemaFile, field).values ?? []
+      const open = values.filter((value) => !seen.has(value) && !(field === 'status' && value === DONE))
+      if (open.length > 0) problems.push(`${path}.exits: no exit for ${field} ${open.join(', ')} of ${entry.role}`)
+    }
+  })
+
+  blueprint.states.forEach((entry, index) => {
+    const workers = blueprint.stages.filter((candidate) => candidate.state === entry.id).length
+    const gates = blueprint.gates.filter((gate) => gate.state === entry.id).length
+    const expected = { work: [1, 0], human: [0, 1], end: [0, 0] }[entry.kind]
+    if (workers !== expected[0] || gates !== expected[1]) problems.push(`${at('states', index)}: a ${entry.kind} state has ${expected[0]} stage and ${expected[1]} gate, "${entry.id}" has ${workers} and ${gates}`)
+  })
+  if (blueprint.stages.some((entry) => entry.exits.some((exit) => exit.ask === true)) && !states.has('closed')) problems.push('$.states: an ask exit can end a ticket in "closed", which is missing')
+
+  blueprint.gates.forEach((gate, index) => {
+    state(gate.state, at('gates', index, 'state'))
+    state(gate.approve, at('gates', index, 'approve'))
+    state(gate.reject, at('gates', index, 'reject'))
+    gate.shows.forEach((shown, shownIndex) => stage(shown, at('gates', index, 'shows', shownIndex)))
+    if (gate.skip !== undefined) {
+      if (gate.skip.stage === undefined) problems.push(`${at('gates', index, 'skip')}: name the stage whose report decides`)
+      else checkWhen(gate.skip, gate.skip.stage, `${at('gates', index, 'skip')}`)
+    }
+  })
+
+  blueprint.events.forEach((event, index) => {
+    const path = at('events', index)
+    event.in?.forEach((id, inIndex) => state(id, at('events', index, 'in', inIndex)))
+    state(event.to, `${path}.to`)
+    stage(event.stage, `${path}.stage`)
+    const actions = [event.to, event.stage, event.ask].filter((action) => action !== undefined).length
+    if (actions !== 1) problems.push(`${path}: expected exactly one of to, stage, ask`)
+  })
+  return problems
+}
+
+const USAGE = 'usage: jig blueprint check [file]   (default: the factory blueprint jig ships)\n'
+
+export const runBlueprint: Command = (args) => {
+  const [sub, target] = args
+  if (sub !== 'check') {
+    process.stderr.write(USAGE)
+    return 2
+  }
+  const pluginRoot = resolvePluginRoot()
+  const file = target === undefined ? join(pluginRoot, FACTORY_BLUEPRINT) : resolve(target)
+  const problems = blueprintProblems(pluginRoot, file)
+  const name = relative(process.cwd(), file).replaceAll('\\', '/')
+  if (problems.length === 0) {
+    process.stdout.write(`blueprint: ${name} ok\n`)
+    return 0
+  }
+  process.stderr.write(problems.map((problem) => `${name}: ${problem}\n`).join(''))
+  return 1
+}

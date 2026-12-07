@@ -7,6 +7,25 @@ A runner starts a role in one of two ways:
 - **As a subagent** of a host with plugin agents: agent type `jig:<role>`.
 - **As a top-level session**: the role file `agents/<role>.md` as the system prompt or the first prompt, with `JIG_ROLE=<role>` in the session's environment, so the end-of-turn hook checks the report against the role's schema.
 
+## The factory
+
+A ticket the owner hands over goes through triage, the plan, implementation, verification and review to a merge request the owner can trust without checking it again. The owner answers only the real decisions: the gates and the questions a role cannot settle. Every other choice a role makes and records with its reason in `decisions`, which the runner keeps as the ticket's decision log and passes to the next role.
+
+The stages: intake (the owner hands the ticket over) → triage → spec, self-grill and the design of the module shape (the planner) → plan approval (the owner) → hidden scenarios (the examiner) → implement, with the pre-merge review and the risk rating → verify (visible and hidden scenarios) → review (the owner, then the team where the project has a review process) → merge (the owner, or a policy for a low-risk change in a personal project). Improvement notes from every stage go to learning triage, one at a time.
+
+## Blueprint
+
+`blueprints/factory.json` is the factory in a form a runner compiles into its own rules; its format is `schema/blueprint.schema.json`, version `1`. It names roles and report schemas only, never a runner.
+
+- **States**: `work` (a stage runs when the ticket enters it), `human` (a gate waits for the owner), `end`.
+- **Stages**: the role (`jig:<role>`), its report schema, its `inputs` (another stage's report, or `ticket`, `decisions`, `answers`, `worktree`, `rules`, `mr`) and its `exits`, checked in order. An exit's `when` names a report `field` (a dotted path, `status`, `exit`, `verdict`, `risk.level`) and the values `in` which it matches; it moves the ticket `to` a state, asks the owner (`ask`: the answer reruns the stage, `close` ends the ticket in `closed`) or leaves it (`stay`). `post` names a report field the runner posts on the ticket; `rounds` caps how often the exit fires for one ticket, past which the runner asks the owner. A stage with `readers` reaches only those stages: the hidden scenarios go to the verifier and never to the implementer.
+- **Gates**: the stages whose reports the card `shows`, the state on `approve` and on `reject`, and `skip`: when it holds and the project's policy allows, the runner approves on the owner's behalf.
+- **Events**: `ticket.taken`, `ticket.edited`, `ticket.closed`, `mr.returned`, `mr.review_requested`, `mr.merged`, limited to the states `in`, and each moves the ticket `to` a state, starts a `stage` or puts an `ask` to the owner.
+
+The guards live in these fields: the risk guard is the merge gate's `skip` on `risk.level` `low`; the rounds guard is `rounds` on the exit from a failed verification back to implementation; the project's rules reach every stage that lists `rules` in its inputs; a ticket edited before its plan goes back to triage, and one edited after it raises a question.
+
+`jig blueprint check [file]` validates a blueprint, the one jig ships by default, and `npm run check` runs it: a role report that gains a value the blueprint does not route fails the check until the blueprint follows, and a problem is named by its JSON path in the file ([commands](commands.md)).
+
 ## Triage
 
 Agent `jig:triage` reads one ticket and decides what it is and where it goes. It only reads, and it never asks a person: what only a person can decide becomes exit `spec`.

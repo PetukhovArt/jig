@@ -66,6 +66,7 @@ const fastSteps = () => [
   node('context budget', 'scripts/context-budget.mjs'),
   node('eval proofs', 'evals/proof.mjs', 'check'),
   node('role evals', 'evals/roles.mjs', 'check'),
+  node('factory blueprint', 'bin/jig.mjs', 'blueprint', 'check'),
 ]
 
 const typesStep = () => {

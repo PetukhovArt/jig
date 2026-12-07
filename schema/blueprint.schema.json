@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/blueprint.schema.json",
+  "title": "jig factory blueprint",
+  "description": "The stages of a software factory: the states a ticket moves through, the role that works each state, the report field each move depends on, the human gates and the events. It names roles and report schemas only, never a runner: a runner compiles it into its own rules.",
+  "type": "object",
+  "required": ["blueprint", "name", "states", "stages", "gates", "events"],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": { "type": "string" },
+    "blueprint": { "const": 1, "description": "The format version; a runner supports a version, not a harness" },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every state a ticket can be in. A work state has a stage that runs when the ticket enters it; a human state has a gate; an end state ends the ticket's run",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "description"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "kind": { "enum": ["work", "human", "end"] },
+          "description": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "description": "A role run. A stage with a state runs when the ticket enters that state; a stage without one runs on an event and leaves the state as it is unless an exit moves it",
+      "items": {
+        "type": "object",
+        "required": ["id", "role", "report", "inputs", "exits"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "#/$defs/id" },
+          "state": { "$ref": "#/$defs/id" },
+          "role": { "type": "string", "minLength": 1, "description": "The agent type, jig:<role>; the runner starts it as a subagent or as a session with JIG_ROLE" },
+          "report": { "type": "string", "minLength": 1, "description": "The role's report schema, relative to the blueprint's repository: schema/reports/<role>.schema.json" },
+          "description": { "type": "string" },
+          "inputs": {
+            "type": "array",
+            "description": "What the runner puts in the role's brief: a stage id (that stage's last report), or ticket, decisions (the ticket's decision log), answers (the owner's last answer), worktree (the ticket's worktree and branch), rules (the project rules for the changed files) or mr (the merge request)",
+            "items": { "$ref": "#/$defs/id" }
+          },
+          "readers": {
+            "type": "array",
+            "description": "When set, only these stages may take this stage's report as an input: hidden scenarios reach the verifier and never the implementer",
+            "items": { "$ref": "#/$defs/id" }
+          },
+          "exits": {
+            "type": "array",
+            "minItems": 1,
+            "description": "Checked in order, the first that matches wins. Together they cover every value of every report field the stage switches on, and every status but done",
+            "items": { "$ref": "#/$defs/exit" }
+          }
+        }
+      }
+    },
+    "gates": {
+      "type": "array",
+      "description": "A human gate: the runner shows the reports of the stages in shows to the owner as a card and waits for an answer, approve or reject",
+      "items": {
+        "type": "object",
+        "required": ["state", "shows", "approve", "reject"],
+        "additionalProperties": false,
+        "properties": {
+          "state": { "$ref": "#/$defs/id" },
+          "shows": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/id" } },
+          "approve": { "$ref": "#/$defs/id", "description": "The state an approval moves the ticket to" },
+          "reject": { "$ref": "#/$defs/id", "description": "The state a rejection moves the ticket to; the answer goes into the next brief as answers" },
+          "skip": {
+            "$ref": "#/$defs/when",
+            "description": "The runner may approve on the owner's behalf when this holds and the project's policy allows it (merge of a low-risk change in a personal project)"
+          }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Something outside the factory that moves a ticket or starts a stage",
+      "items": {
+        "type": "object",
+        "required": ["on"],
+        "additionalProperties": false,
+        "properties": {
+          "on": {
+            "enum": ["ticket.taken", "ticket.edited", "ticket.closed", "mr.returned", "mr.review_requested", "mr.merged"],
+            "description": "ticket.taken: the owner handed a ticket to the factory; ticket.edited: its description changed; ticket.closed: it was closed or taken back; mr.returned: a reviewer sent the owner's merge request back with threads; mr.review_requested: someone asked the owner to review a merge request; mr.merged: the merge request was merged"
+          },
+          "in": { "type": "array", "minItems": 1, "description": "The states the event applies in; every state when left out", "items": { "$ref": "#/$defs/id" } },
+          "to": { "$ref": "#/$defs/id" },
+          "stage": { "$ref": "#/$defs/id", "description": "The stage the event starts" },
+          "ask": { "type": "string", "minLength": 1, "description": "The question the runner puts to the owner; the ticket stays where it is" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "id": { "type": "string", "minLength": 1 },
+    "when": {
+      "type": "object",
+      "required": ["field", "in"],
+      "additionalProperties": false,
+      "properties": {
+        "stage": { "$ref": "#/$defs/id", "description": "Whose report the field is read from; the exit's own stage when left out" },
+        "field": { "type": "string", "minLength": 1, "description": "A dotted path in the report block, such as status, exit or risk.level" },
+        "in": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "exit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "when": { "$ref": "#/$defs/when", "description": "Left out: the exit always matches" },
+        "to": { "$ref": "#/$defs/id", "description": "The state the ticket moves to" },
+        "ask": { "const": true, "description": "The runner shows the report's summary and questions to the owner; an answer reruns the stage with it, close ends the ticket in closed" },
+        "stay": { "const": true, "description": "The ticket stays in its state" },
+        "post": { "type": "string", "minLength": 1, "description": "A report field the runner posts on the ticket before it moves" },
+        "rounds": { "type": "integer", "description": "How many times this exit may fire for one ticket; past that the runner asks the owner instead" }
+      }
+    }
+  }
+}

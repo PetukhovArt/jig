@@ -1,0 +1,144 @@
+{
+  "$schema": "../schema/blueprint.schema.json",
+  "blueprint": 1,
+  "name": "jig factory",
+  "description": "A ticket the owner hands over goes through triage, plan, implementation, verification and review to a merge request the owner can trust. The owner answers the gates and the questions; every other choice a role makes and records with its reason.",
+  "states": [
+    { "id": "triage", "kind": "work", "description": "Triage decides what the ticket is and where it goes" },
+    { "id": "split", "kind": "work", "description": "The splitter cuts a big task into tickets" },
+    { "id": "split-review", "kind": "human", "description": "The owner approves the slices before the runner creates the tickets" },
+    { "id": "spec", "kind": "work", "description": "The planner grills itself, shapes the module and writes the plan card" },
+    { "id": "plan-review", "kind": "human", "description": "The owner approves the plan card and answers its questions" },
+    { "id": "examine", "kind": "work", "description": "The examiner writes the hidden scenarios from the approved plan" },
+    { "id": "implement", "kind": "work", "description": "The implementer builds the plan in the ticket's worktree, runs the pre-merge review and rates the risk" },
+    { "id": "verify", "kind": "work", "description": "The verifier checks the visible and the hidden scenarios" },
+    { "id": "review", "kind": "human", "description": "The runner opens the merge request; the owner reviews it" },
+    { "id": "merge", "kind": "human", "description": "The owner merges, or the team where the project has a review process" },
+    { "id": "done", "kind": "end", "description": "Merged" },
+    { "id": "answered", "kind": "end", "description": "The ticket was a question: the answer is posted on it" },
+    { "id": "split-done", "kind": "end", "description": "The runner created the slices as tickets" },
+    { "id": "closed", "kind": "end", "description": "Closed without a change: a duplicate, already done, or closed by the owner" }
+  ],
+  "stages": [
+    {
+      "id": "triage",
+      "state": "triage",
+      "role": "jig:triage",
+      "report": "schema/reports/triage.schema.json",
+      "inputs": ["ticket", "answers"],
+      "exits": [
+        { "when": { "field": "status", "in": ["blocked"] }, "ask": true },
+        { "when": { "field": "exit", "in": ["implement"] }, "to": "implement" },
+        { "when": { "field": "exit", "in": ["spec"] }, "to": "spec" },
+        { "when": { "field": "exit", "in": ["split"] }, "to": "split" },
+        { "when": { "field": "exit", "in": ["answer"] }, "post": "answer", "to": "answered" },
+        { "when": { "field": "exit", "in": ["close"] }, "post": "summary", "to": "closed" }
+      ]
+    },
+    {
+      "id": "split",
+      "state": "split",
+      "role": "jig:splitter",
+      "report": "schema/reports/splitter.schema.json",
+      "inputs": ["ticket", "triage", "answers"],
+      "exits": [
+        { "when": { "field": "status", "in": ["question", "blocked"] }, "ask": true },
+        { "to": "split-review" }
+      ]
+    },
+    {
+      "id": "plan",
+      "state": "spec",
+      "role": "jig:planner",
+      "report": "schema/reports/planner.schema.json",
+      "inputs": ["ticket", "triage", "decisions", "answers", "rules"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "when": { "field": "card", "in": ["needs-discussion"] }, "ask": true },
+        { "when": { "field": "card", "in": ["ready", "questions"] }, "to": "plan-review" }
+      ]
+    },
+    {
+      "id": "examine",
+      "state": "examine",
+      "role": "jig:examiner",
+      "report": "schema/reports/examiner.schema.json",
+      "inputs": ["ticket", "plan", "decisions", "rules"],
+      "readers": ["verify"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "to": "implement" }
+      ]
+    },
+    {
+      "id": "implement",
+      "state": "implement",
+      "role": "jig:implementer",
+      "report": "schema/reports/implementer.schema.json",
+      "inputs": ["ticket", "plan", "decisions", "answers", "worktree", "rules", "verify"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "to": "verify" }
+      ]
+    },
+    {
+      "id": "verify",
+      "state": "verify",
+      "role": "jig:verifier",
+      "report": "schema/reports/verifier.schema.json",
+      "inputs": ["ticket", "plan", "examine", "implement", "worktree"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "when": { "field": "verdict", "in": ["FAIL"] }, "to": "implement", "rounds": 3 },
+        { "when": { "field": "verdict", "in": ["PASS", "PASS+NOTES"] }, "to": "review" }
+      ]
+    },
+    {
+      "id": "mr-watching",
+      "role": "jig:fixer",
+      "report": "schema/reports/fixer.schema.json",
+      "description": "The owner's merge request came back with threads: fix, decline or ask, thread by thread",
+      "inputs": ["mr", "decisions", "worktree", "rules"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "stay": true }
+      ]
+    },
+    {
+      "id": "review-cycle",
+      "role": "jig:review-cycle-pass",
+      "report": "schema/reports/review-cycle-pass.schema.json",
+      "description": "Someone asked the owner to review a merge request: one review pass on it",
+      "inputs": ["mr", "rules"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "stay": true }
+      ]
+    }
+  ],
+  "gates": [
+    { "state": "split-review", "shows": ["split"], "approve": "split-done", "reject": "split" },
+    { "state": "plan-review", "shows": ["plan"], "approve": "examine", "reject": "spec" },
+    { "state": "review", "shows": ["implement", "verify"], "approve": "merge", "reject": "implement" },
+    {
+      "state": "merge",
+      "shows": ["implement", "verify"],
+      "approve": "done",
+      "reject": "implement",
+      "skip": { "stage": "implement", "field": "risk.level", "in": ["low"] }
+    }
+  ],
+  "events": [
+    { "on": "ticket.taken", "to": "triage" },
+    { "on": "ticket.edited", "in": ["triage", "split", "split-review", "spec"], "to": "triage" },
+    {
+      "on": "ticket.edited",
+      "in": ["plan-review", "examine", "implement", "verify", "review", "merge"],
+      "ask": "The ticket changed after its plan: plan it again, or keep the plan?"
+    },
+    { "on": "ticket.closed", "to": "closed" },
+    { "on": "mr.returned", "in": ["review", "merge"], "stage": "mr-watching" },
+    { "on": "mr.review_requested", "stage": "review-cycle" },
+    { "on": "mr.merged", "in": ["review", "merge"], "to": "done" }
+  ]
+}
