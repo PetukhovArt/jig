@@ -106,7 +106,14 @@ export const mrStatus = (repo: Repo, adapter: ProcessAdapter): AuthorStatus[] =>
   })
 }
 
-export const handBack = (repo: Repo, adapter: ProcessAdapter, iid: number): string[] => {
+export interface Handback {
+  configured: boolean
+  lines: string[]
+  round: number
+  maxRounds: number
+}
+
+export const handBack = (repo: Repo, adapter: ProcessAdapter, iid: number): Handback => {
   const refs = returnedRows(adapter, repo.mainRoot)?.find((row) => row.iid === iid)?.refs ?? `!${iid}`
   const results = refs.split(',').map((ref) => adapter.handback(ref.trim()))
   const isConfigured = results.every((lines) => lines !== undefined)
@@ -116,10 +123,10 @@ export const handBack = (repo: Repo, adapter: ProcessAdapter, iid: number): stri
     : [`handback is not configured: the process adapter (${adapter.label}) has no handback op, so the reviewers of !${iid} are not told; say so in the reply`]
   appendJournal(repo.mainRoot, { session: 'cli', agent: MAIN_AGENT, kind: 'handback', tool: 'jig', rule: String(iid), message: `round ${round}: ${lines.join('; ')}` })
   const next = round >= MAX_ROUNDS ? `if !${iid} comes back again, stop and ask the person instead of fixing` : `!${iid} may come back ${MAX_ROUNDS - round} more time(s)`
-  return [...lines, `round ${round} of ${MAX_ROUNDS}: ${next}`]
+  return { configured: isConfigured, lines: [...lines, `round ${round} of ${MAX_ROUNDS}: ${next}`], round, maxRounds: MAX_ROUNDS }
 }
 
-const USAGE = 'usage: jig mr status [--json] | jig mr handback <iid>'
+const USAGE = 'usage: jig mr status [--json] | jig mr handback <iid> [--json]'
 
 export const runMr = (args: string[], exec: Exec = spawnExec): number => {
   const [sub, ...rest] = args
@@ -135,7 +142,8 @@ export const runMr = (args: string[], exec: Exec = spawnExec): number => {
     const repo = repoContext(cwd, exec)
     const adapter = adapterFor(repo, undefined, { cwd, exec })
     if (sub === 'handback') {
-      process.stdout.write(`${handBack(repo, adapter, iid).join('\n')}\n`)
+      const result = handBack(repo, adapter, iid)
+      process.stdout.write(values.json === true ? `${JSON.stringify(result, null, 2)}\n` : `${result.lines.join('\n')}\n`)
       return 0
     }
     const statuses = mrStatus(repo, adapter)

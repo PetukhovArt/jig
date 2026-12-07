@@ -11519,9 +11519,9 @@ var handBack = (repo, adapter, iid) => {
   const lines2 = isConfigured ? results.flatMap((result) => result ?? []) : [`handback is not configured: the process adapter (${adapter.label}) has no handback op, so the reviewers of !${iid} are not told; say so in the reply`];
   appendJournal(repo.mainRoot, { session: "cli", agent: MAIN_AGENT, kind: "handback", tool: "jig", rule: String(iid), message: `round ${round}: ${lines2.join("; ")}` });
   const next = round >= MAX_ROUNDS ? `if !${iid} comes back again, stop and ask the person instead of fixing` : `!${iid} may come back ${MAX_ROUNDS - round} more time(s)`;
-  return [...lines2, `round ${round} of ${MAX_ROUNDS}: ${next}`];
+  return { configured: isConfigured, lines: [...lines2, `round ${round} of ${MAX_ROUNDS}: ${next}`], round, maxRounds: MAX_ROUNDS };
 };
-var USAGE9 = "usage: jig mr status [--json] | jig mr handback <iid>";
+var USAGE9 = "usage: jig mr status [--json] | jig mr handback <iid> [--json]";
 var runMr = (args, exec = spawnExec) => {
   const [sub, ...rest] = args;
   const { values, positionals } = parseArgs8({ args: rest, options: { json: { type: "boolean" } }, allowPositionals: true, strict: true });
@@ -11537,7 +11537,9 @@ var runMr = (args, exec = spawnExec) => {
     const repo = repoContext(cwd, exec);
     const adapter = adapterFor(repo, void 0, { cwd, exec });
     if (sub === "handback") {
-      process.stdout.write(`${handBack(repo, adapter, iid).join("\n")}
+      const result = handBack(repo, adapter, iid);
+      process.stdout.write(values.json === true ? `${JSON.stringify(result, null, 2)}
+` : `${result.lines.join("\n")}
 `);
       return 0;
     }
