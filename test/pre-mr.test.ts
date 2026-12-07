@@ -99,6 +99,24 @@ describe('jig pre-mr', () => {
     })
   })
 
+  it('keeps a change on a sensitive path at medium risk whatever the rating, and leaves a plain one low', () => {
+    write(root, 'src/a.ts', 'export const a = 2\n')
+    expect(run(['risk', 'low', 'alignment low, impact low, verification low, rollback low, detection low'])).toBe(0)
+    out = []
+    run(['main', '--json'])
+    expect(JSON.parse(stdout()).risk).toMatchObject({ level: 'low', rated: 'low', floor: { level: 'low', reasons: [] } })
+
+    write(root, '.jig/config.jsonc', '{ "risk": { "sensitivePaths": ["src/auth/**"] } }\n')
+    write(root, 'src/auth/token.ts', 'export const ttl = 60\n')
+    expect(run(['risk', 'low', 'a one-line constant'])).toBe(0)
+    out = []
+    err = []
+    run(['main', '--json'])
+    expect(JSON.parse(stdout()).risk).toMatchObject({ level: 'medium', rated: 'low', floor: { level: 'medium', reasons: ['sensitive path src/auth/token.ts'] } })
+    run(['main'])
+    expect(stderr()).toContain('Risk: medium, raised from low (floor medium: sensitive path src/auth/token.ts): a one-line constant')
+  })
+
   it('records a break-it result', () => {
     expect(run(['break-it', 'no bugs found; offline mode not tested'])).toBe(0)
     expect(readJournal(root).find((record) => record.kind === 'break-it')).toMatchObject({ message: 'no bugs found; offline mode not tested' })

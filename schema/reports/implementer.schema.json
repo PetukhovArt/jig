@@ -22,11 +22,24 @@
         },
         "risk": {
           "type": "object",
-          "required": ["level", "why", "closed"],
+          "required": ["level", "axes", "why", "closed"],
           "properties": {
-            "level": { "enum": ["low", "medium", "high"] },
+            "level": { "enum": ["low", "medium", "high"], "description": "The level jig pre-mr reports: the highest axis raised to the project's floor" },
+            "axes": {
+              "type": "object",
+              "required": ["alignment", "impact", "verification", "rollback", "detection"],
+              "properties": {
+                "alignment": { "enum": ["low", "medium", "high"], "description": "How far the change may miss the ask" },
+                "impact": { "enum": ["low", "medium", "high"], "description": "How much breaks if it is wrong" },
+                "verification": { "enum": ["low", "medium", "high"], "description": "How much of it is left unproven" },
+                "rollback": { "enum": ["low", "medium", "high"], "description": "How hard it is to undo" },
+                "detection": { "enum": ["low", "medium", "high"], "description": "How late a failure would show" }
+              }
+            },
             "why": { "type": "string", "minLength": 1 },
-            "closed": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The gaps closed on the way: a test added, an input handled, a check added" }
+            "closed": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The gaps closed before the merge request: a log line, a missing proof, an input handled" },
+            "open": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The gaps left, with why they could not be closed" },
+            "floor": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The reasons jig pre-mr gave for the project's floor: a sensitive path, shared code, the size" }
           }
         },
         "validation": {

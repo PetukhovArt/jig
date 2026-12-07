@@ -22,6 +22,7 @@
 - `slots` and `worktree`: [below](#slots-and-worktrees).
 - `reviewCycle`: `processAdapter` and `forge` for the [review cycle](review-cycle.md).
 - `ui`: the project's UI profile for `jig ui`, [below](#ui-profile).
+- `risk`: the floor of the risk rating `jig pre-mr` reports. A branch that touches a path matching `sensitivePaths` or `sharedPaths` (globs, relative to the repository), or changes more than `maxLines` lines (tests, fixtures, markdown and lock files left out), is at least `medium` whatever the agent rated, and `jig pre-mr` names each reason. Example: `"risk": { "sensitivePaths": ["src/auth/**", "migrations/**"], "sharedPaths": ["packages/ui/**"], "maxLines": 400 }`.
 
 jig creates only `.jig/` in your project: `config.jsonc` goes to git, `config.local.jsonc`, `journal/`, `runs/`, `cache/` and `ui/` are ignored by `.jig/.gitignore`.
 

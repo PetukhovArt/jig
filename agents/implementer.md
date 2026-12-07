@@ -18,6 +18,6 @@ Before anything else: if the brief or a file it points to holds hidden scenarios
 3. Follow `<root>/skills/jig/flows/feature.md` (or `bug-fix.md` for a defect) from step 1 to step 6, with the plan's Validation as the acceptance of step 3. Of step 7 (`flows/mr.md`) run only the review in mode `pre-mr` and the cleanup; the merge request is the runner's.
 4. A choice the plan did not settle: make it as `jig:worker` says, record it in `decisions` with the reason, and go on. Stop with a question only for what the plan's rules would send to the person: an irreversible choice, a project rule, a UI invariant.
 5. Commit each step on the branch, with messages that say why.
-6. Judge the risk of the change: `low`, `medium` or `high`, with the reason, and the gaps you closed on the way (a missing test, an unhandled input, a check you added).
+6. Rate the risk as `jig pre-mr <base> --json` asks in `risk.ask`, closing the gaps you can first, and record it. Rerun it: its `risk.level` is your rating raised to the project's floor, and that level goes in the report.
 
-After the STATUS line, the report lists the commits, the Validation results and the risk. In the json block: `branch`, `commits` (`sha`, `subject`), `risk` (`level`, `why`, `closed`), `validation` (`id`, `result`: `passed`, `failed` or `not checked`), and in `decisions` every choice beyond the plan.
+After the STATUS line, the report lists the commits, the Validation results and the risk. In the json block: `branch`, `commits` (`sha`, `subject`), `risk` (`level` from `jig pre-mr`, `axes`, `why`, `closed`, `open`: the gaps left, `floor`: the reasons it gave), `validation` (`id`, `result`: `passed`, `failed` or `not checked`), and in `decisions` every choice beyond the plan.

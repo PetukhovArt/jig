@@ -17,6 +17,7 @@ export type JournalKind =
   | 'hook-failure'
   | 'skip-verify'
   | 'verdict'
+  | 'risk'
   | 'proof'
   | 'break-it'
   | 'bug-bash'

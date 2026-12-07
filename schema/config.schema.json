@@ -104,6 +104,16 @@
         }
       }
     },
+    "risk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The deterministic floor of the risk verdict before a merge request: any hit keeps the change at medium or above, whatever the rating (jig pre-mr risk)",
+      "properties": {
+        "sensitivePaths": { "type": "array", "items": { "type": "string" }, "description": "Globs (repo-relative, forward slashes) of paths where a change is never low risk: auth, payments, migrations, release config" },
+        "sharedPaths": { "type": "array", "items": { "type": "string" }, "description": "Globs of shared code many modules or projects depend on: a design system, a shared library" },
+        "maxLines": { "type": "integer", "minimum": 1, "description": "Changed lines, tests, fixtures, markdown and lock files left out, above which a change is never low risk" }
+      }
+    },
     "reviewCycle": {
       "type": "object",
       "additionalProperties": false,

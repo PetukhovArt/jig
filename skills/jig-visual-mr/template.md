@@ -72,6 +72,7 @@ flowchart TD
 
 ## Change impact
 
+**Risk:** {the level `jig pre-mr` reports + the axes that set it; when the project's floor raised it, the reason}. {The gaps left, if any.}
 **Rollback:** {"simple" | "hard" + why: a migration, deleted data, a changed public contract}.
 **What can break:** {the screens, scenarios or consumers the merge touches, comma-separated, without a judging word}.
 

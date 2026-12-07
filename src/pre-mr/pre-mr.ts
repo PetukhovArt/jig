@@ -8,9 +8,10 @@ import { git, gitStatus, gitToplevel } from '../core/git'
 import { appendJournal, readJournal, type JournalEntry, type JournalRecord } from '../core/journal'
 import { ensureJigDir } from '../core/paths'
 import { MAIN_AGENT } from '../core/state'
-import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths } from '../review/review-plan'
+import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths, type FileStat } from '../review/review-plan'
 import { logToActiveJournal } from '../task-status/task-status'
 import { listWorktrees } from '../worktree/list'
+import { formatRisk, isRiskLevel, RISK_HINT, riskFloor, riskJson, riskVerdict, type RiskVerdict } from './risk'
 import { breakItMinutes, scopeOf, SCOPE_HINT, uiRequirements } from './ui-requirements'
 
 export const VERIFY_LEVELS = ['unit-test', 'type-check', 'none'] as const
@@ -51,7 +52,7 @@ const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix', 'ui-co
 
 export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
 const VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
-const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"'
+const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"'
 const SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join('|')} --why "<reason>"`
 
 class UsageError extends Error {}
@@ -127,7 +128,7 @@ const recordsOf = (root: string): JournalRecord[] => {
     const key = resolve(path).replace(/\\/g, '/').toLowerCase()
     if (seen.has(key)) continue
     seen.add(key)
-    records.push(...readJournal(path).filter((entry) => entry.kind === 'proof' || isBreakIt(entry) || entry.kind === 'skip-verify' || entry.kind === 'verdict'))
+    records.push(...readJournal(path).filter((entry) => entry.kind === 'proof' || isBreakIt(entry) || entry.kind === 'skip-verify' || entry.kind === 'verdict' || entry.kind === 'risk'))
   }
   return records.sort((left, right) => right.ts.localeCompare(left.ts))
 }
@@ -319,6 +320,12 @@ const notCheckedOf = (verdict: Verdict, agentVerdict: AgentVerdict): string[] =>
   ...(agentVerdict.type === 'given' ? agentVerdict.skips.map((skip) => `checks waived at level ${skip.rule ?? 'none'} (${skip.message ?? 'no reason given'})`) : []),
 ]
 
+const evaluateRisk = (evaluation: Evaluation, stats: readonly FileStat[]): RiskVerdict => {
+  const { isFresh } = branchView(evaluation)
+  const ratings = evaluation.records.filter((entry) => entry.kind === 'risk')
+  return riskVerdict(riskFloor(evaluation.config.risk, evaluation.files, stats, evaluation.root), ratings.find(isFresh), ratings[0])
+}
+
 const check = (args: string[], ctx: PreMrContext): number => {
   const split = splitPathspec(args)
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE)
@@ -333,12 +340,14 @@ const check = (args: string[], ctx: PreMrContext): number => {
   const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) }
   const verdict = evaluate(evaluation)
   const agentVerdict = evaluateVerdict(evaluation)
+  const risk = evaluateRisk(evaluation, base.stats)
   const isReady = verdict.type !== 'missing' && agentVerdict.type === 'given'
   if (values.json === true) {
     const report = {
       ready: isReady,
       base: { ref: base.ref, mergeBase: base.mergeBase, source: base.source },
       verdict: agentVerdictJson(agentVerdict),
+      risk: riskJson(risk),
       ui: uiJson(verdict),
       breakIt: breakItJson(verdict),
       notChecked: notCheckedOf(verdict, agentVerdict),
@@ -348,7 +357,11 @@ const check = (args: string[], ctx: PreMrContext): number => {
   }
   const baseLine = `base: ${base.ref} (merge base ${base.mergeBase.slice(0, 8)}, from ${base.source})`
   const verdictLines = formatAgentVerdict(agentVerdict)
-  const lines = [...formatVerdict(verdict, baseLine), ...(agentVerdict.type === 'given' ? verdictLines : ['pre-mr: the branch lacks an independent verdict:', ...verdictLines])]
+  const lines = [
+    ...formatVerdict(verdict, baseLine),
+    ...(agentVerdict.type === 'given' ? verdictLines : ['pre-mr: the branch lacks an independent verdict:', ...verdictLines]),
+    formatRisk(risk),
+  ]
   if (!isReady) {
     ctx.io.err(`${lines.join('\n')}\n`)
     return EXIT_MISSING
@@ -383,6 +396,20 @@ const breakIt = (args: string[], ctx: PreMrContext): number => {
 
 const isVerdict = (value: string | undefined): value is (typeof VERDICTS)[number] => VERDICTS.some((status) => status === value)
 
+const RISK_USAGE = `usage: ${RISK_HINT}`
+
+const recordRisk = (args: string[], ctx: PreMrContext): number => {
+  const [level, ...rest] = args
+  if (!isRiskLevel(level)) throw new UsageError(RISK_USAGE)
+  const why = textArgument(rest, RISK_USAGE)
+  const root = requireRoot(ctx.cwd)
+  ensureJigDir(root)
+  const entry = record(root, { kind: 'risk', rule: level, message: why, ...snapshot(root) })
+  mirror(root, `risk:${level}`, { evidence: why })
+  ctx.io.out(`jig: recorded risk ${level} at ${entry.ts}; jig pre-mr raises it to the floor of risk in .jig/config.jsonc, and an edit makes it stale\n`)
+  return 0
+}
+
 const recordVerdict = (args: string[], ctx: PreMrContext): number => {
   const [status, ...rest] = args
   if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE)
@@ -410,6 +437,7 @@ export const preMr = (args: string[], ctx: PreMrContext): number =>
     const [sub, ...rest] = args
     if (sub === 'break-it') return breakIt(rest, ctx)
     if (sub === 'verdict') return recordVerdict(rest, ctx)
+    if (sub === 'risk') return recordRisk(rest, ctx)
     return check(args, ctx)
   }, ctx.io)
 

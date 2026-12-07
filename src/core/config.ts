@@ -82,6 +82,12 @@ export interface WorktreeConfig {
   depsPool?: DepsPoolConfig
 }
 
+export interface RiskConfig {
+  sensitivePaths?: string[]
+  sharedPaths?: string[]
+  maxLines?: number
+}
+
 export const FORGES = ['gitlab', 'github'] as const
 export type ForgeName = (typeof FORGES)[number]
 
@@ -98,6 +104,7 @@ export interface JigConfig {
   worktree?: WorktreeConfig
   reviewCycle?: ReviewCycleConfig
   ui?: UiConfig
+  risk?: RiskConfig
 }
 
 export interface LoadedConfig extends JigConfig {
@@ -336,6 +343,25 @@ const readReviewCycle = (validator: Validator, value: unknown): ReviewCycleConfi
   return reviewCycle
 }
 
+const RISK_PATH_KEYS = ['sensitivePaths', 'sharedPaths'] as const
+
+const readRisk = (validator: Validator, value: unknown): RiskConfig | undefined => {
+  const path = '$.risk'
+  const object = validator.object(value, path, [...RISK_PATH_KEYS, 'maxLines'])
+  if (object === undefined) return undefined
+  const risk: RiskConfig = {}
+  for (const key of RISK_PATH_KEYS) {
+    if (object[key] === undefined) continue
+    const globs = validator.strings(object[key], childPath(path, key))
+    if (globs !== undefined) risk[key] = globs
+  }
+  if (object['maxLines'] !== undefined) {
+    const maxLines = validator.integer(object['maxLines'], childPath(path, 'maxLines'), 1)
+    if (maxLines !== undefined) risk.maxLines = maxLines
+  }
+  return risk
+}
+
 export const defaultRules =(): Record<JigRuleId, Severity> => {
   const rules = {} as Record<JigRuleId, Severity>
   for (const rule of RULE_IDS) {
@@ -346,7 +372,7 @@ export const defaultRules =(): Record<JigRuleId, Severity> => {
 
 export const defaultConfig = (): JigConfig => ({ rules: defaultRules(), tools: {}, checks: [] })
 
-const SECTION_KEYS = ['$schema', 'rules', 'checks', 'slots', 'worktree', 'reviewCycle', 'ui'] as const
+const SECTION_KEYS = ['$schema', 'rules', 'checks', 'slots', 'worktree', 'reviewCycle', 'ui', 'risk'] as const
 
 /** Root keys that earlier versions read and the config still carries: ignored, with a note, so an existing config stays valid. */
 const DEPRECATED_KEYS: Readonly<Record<string, string>> = {
@@ -370,6 +396,7 @@ export const validateConfig = (value: unknown): { config: JigConfig; errors: str
   const worktree = root['worktree'] === undefined ? undefined : readWorktree(validator, root['worktree'])
   const reviewCycle = root['reviewCycle'] === undefined ? undefined : readReviewCycle(validator, root['reviewCycle'])
   const ui = root['ui'] === undefined ? undefined : readUi(validator, root['ui'])
+  const risk = root['risk'] === undefined ? undefined : readRisk(validator, root['risk'])
   const config: JigConfig = {
     rules,
     tools,
@@ -378,6 +405,7 @@ export const validateConfig = (value: unknown): { config: JigConfig; errors: str
     ...(worktree === undefined ? {} : { worktree }),
     ...(reviewCycle === undefined ? {} : { reviewCycle }),
     ...(ui === undefined ? {} : { ui }),
+    ...(risk === undefined ? {} : { risk }),
   }
   const rawSlots = isObject(root['slots']) ? root['slots'] : {}
   const deprecated = [

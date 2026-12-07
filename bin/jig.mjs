@@ -2553,6 +2553,23 @@ var readReviewCycle = (validator, value) => {
   }
   return reviewCycle;
 };
+var RISK_PATH_KEYS = ["sensitivePaths", "sharedPaths"];
+var readRisk = (validator, value) => {
+  const path2 = "$.risk";
+  const object = validator.object(value, path2, [...RISK_PATH_KEYS, "maxLines"]);
+  if (object === void 0) return void 0;
+  const risk = {};
+  for (const key of RISK_PATH_KEYS) {
+    if (object[key] === void 0) continue;
+    const globs = validator.strings(object[key], childPath(path2, key));
+    if (globs !== void 0) risk[key] = globs;
+  }
+  if (object["maxLines"] !== void 0) {
+    const maxLines = validator.integer(object["maxLines"], childPath(path2, "maxLines"), 1);
+    if (maxLines !== void 0) risk.maxLines = maxLines;
+  }
+  return risk;
+};
 var defaultRules = () => {
   const rules = {};
   for (const rule of RULE_IDS) {
@@ -2561,7 +2578,7 @@ var defaultRules = () => {
   return rules;
 };
 var defaultConfig = () => ({ rules: defaultRules(), tools: {}, checks: [] });
-var SECTION_KEYS = ["$schema", "rules", "checks", "slots", "worktree", "reviewCycle", "ui"];
+var SECTION_KEYS = ["$schema", "rules", "checks", "slots", "worktree", "reviewCycle", "ui", "risk"];
 var DEPRECATED_KEYS = {
   "agent-view": '"agent-view" is ignored: jig no longer names a UI proof tool; UI proof is the ui section, jig ui prove with ui.driver or --collect'
 };
@@ -2580,6 +2597,7 @@ var validateConfig = (value) => {
   const worktree = root["worktree"] === void 0 ? void 0 : readWorktree(validator, root["worktree"]);
   const reviewCycle = root["reviewCycle"] === void 0 ? void 0 : readReviewCycle(validator, root["reviewCycle"]);
   const ui2 = root["ui"] === void 0 ? void 0 : readUi(validator, root["ui"]);
+  const risk = root["risk"] === void 0 ? void 0 : readRisk(validator, root["risk"]);
   const config = {
     rules,
     tools,
@@ -2587,7 +2605,8 @@ var validateConfig = (value) => {
     ...slots === void 0 ? {} : { slots },
     ...worktree === void 0 ? {} : { worktree },
     ...reviewCycle === void 0 ? {} : { reviewCycle },
-    ...ui2 === void 0 ? {} : { ui: ui2 }
+    ...ui2 === void 0 ? {} : { ui: ui2 },
+    ...risk === void 0 ? {} : { risk }
   };
   const rawSlots = isObject(root["slots"]) ? root["slots"] : {};
   const deprecated = [
@@ -5344,10 +5363,10 @@ var gateEdit = (input) => {
     isOn(input.config, "jig/comments") && !isConfigFile(input.file) ? commentSection(input.file, comments) : void 0,
     isOn(input.config, "jig/tests") ? testSection(input) : void 0
   ].filter((section) => section !== void 0);
-  const hits = [...suppressions, ...sections.map((section) => section.hit)];
-  if (hits.length === 0) return { hits };
+  const hits2 = [...suppressions, ...sections.map((section) => section.hit)];
+  if (hits2.length === 0) return { hits: hits2 };
   const texts = [...suppressions.map((hit) => hit.message), ...sections.map((section) => section.text)];
-  return { reason: texts.join("\n\n"), hits };
+  return { reason: texts.join("\n\n"), hits: hits2 };
 };
 var resetGateSkills = (projectRoot, sessionId, agent) => {
   for (const skill of GATE_SKILLS) {
@@ -9012,6 +9031,43 @@ import { copyFileSync as copyFileSync5, existsSync as existsSync26, mkdtempSync,
 import { tmpdir as tmpdir3 } from "node:os";
 import { join as join42, resolve as resolve17 } from "node:path";
 import { parseArgs as parseArgs5 } from "node:util";
+
+// src/pre-mr/risk.ts
+var RISK_LEVELS = ["low", "medium", "high"];
+var isRiskLevel = (value) => RISK_LEVELS.some((level) => level === value);
+var FLOOR = "medium";
+var hits = (files, globs) => globs === void 0 || globs.length === 0 ? [] : files.filter((file) => matchGlob(file, globs));
+var riskFloor = (config, files, stats, root) => {
+  if (config === void 0) return { level: "low", reasons: [] };
+  const { counted } = countLines(stats, root);
+  const reasons = [
+    ...hits(files, config.sensitivePaths).map((file) => `sensitive path ${file}`),
+    ...hits(files, config.sharedPaths).map((file) => `shared code ${file}`),
+    ...config.maxLines !== void 0 && counted > config.maxLines ? [`${counted} changed lines, over risk.maxLines ${config.maxLines}`] : []
+  ];
+  return { level: reasons.length === 0 ? "low" : FLOOR, reasons };
+};
+var rank = (level) => RISK_LEVELS.indexOf(level);
+var higher = (a, b) => rank(a) >= rank(b) ? a : b;
+var riskVerdict = (floor, fresh, latest2) => {
+  const rated = fresh?.rule;
+  if (fresh === void 0 || !isRiskLevel(rated)) return latest2 === void 0 ? { type: "unrated", floor } : { type: "unrated", floor, latest: latest2 };
+  return { type: "rated", floor, rated, level: higher(rated, floor.level), record: fresh };
+};
+var floorText = (floor) => floor.reasons.length === 0 ? "no floor" : `floor ${floor.level}: ${floor.reasons.join("; ")}`;
+var RISK_HINT = 'jig pre-mr risk low|medium|high "<each axis with its level; gaps closed; gaps left>"';
+var RISK_ASK = `Rate five axes low, medium or high: alignment with the ask, impact, verification, rollback, error detection. Close every gap you still can (a log line, a missing proof) and rate again; the highest axis is the risk: ${RISK_HINT}`;
+var formatRisk = (risk) => {
+  if (risk.type === "unrated") {
+    const state = risk.latest === void 0 ? "not rated" : `the last rating at ${risk.latest.ts} predates edits`;
+    return `Risk: ${state} (${floorText(risk.floor)}). ${RISK_ASK}`;
+  }
+  const raised = risk.level === risk.rated ? "" : `, raised from ${risk.rated}`;
+  return `Risk: ${risk.level}${raised} (${floorText(risk.floor)}): ${risk.record.message ?? ""}`;
+};
+var riskJson = (risk) => risk.type === "unrated" ? { level: null, floor: risk.floor, ask: RISK_ASK, ...risk.latest === void 0 ? {} : { staleAt: risk.latest.ts } } : { level: risk.level, rated: risk.rated, why: risk.record.message ?? "", at: risk.record.ts, floor: risk.floor };
+
+// src/pre-mr/pre-mr.ts
 var VERIFY_LEVELS = ["unit-test", "type-check", "none"];
 var EXIT_MISSING = 1;
 var EXIT_USAGE4 = 2;
@@ -9021,7 +9077,7 @@ var isBreakIt = (entry) => entry.kind === "break-it" || entry.kind === "bug-bash
 var WAIVED_BY_SKIP = /* @__PURE__ */ new Set(["ui-matrix", "ui-council"]);
 var VERDICTS = ["PASS", "PASS+NOTES", "FAIL"];
 var VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join("|")} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`;
-var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"';
+var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"';
 var SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join("|")} --why "<reason>"`;
 var UsageError = class extends Error {
 };
@@ -9079,7 +9135,7 @@ var recordsOf = (root) => {
     const key = resolve17(path2).replace(/\\/g, "/").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
-    records.push(...readJournal(path2).filter((entry) => entry.kind === "proof" || isBreakIt(entry) || entry.kind === "skip-verify" || entry.kind === "verdict"));
+    records.push(...readJournal(path2).filter((entry) => entry.kind === "proof" || isBreakIt(entry) || entry.kind === "skip-verify" || entry.kind === "verdict" || entry.kind === "risk"));
   }
   return records.sort((left, right) => right.ts.localeCompare(left.ts));
 };
@@ -9229,6 +9285,11 @@ var notCheckedOf = (verdict2, agentVerdict) => [
   ...verdict2.type === "skipped" ? verdict2.gaps.map((gap) => `${gap.rule}: waived at level ${verdict2.skip.rule ?? "none"} (${verdict2.skip.message ?? "no reason given"})`) : [],
   ...agentVerdict.type === "given" ? agentVerdict.skips.map((skip) => `checks waived at level ${skip.rule ?? "none"} (${skip.message ?? "no reason given"})`) : []
 ];
+var evaluateRisk = (evaluation, stats) => {
+  const { isFresh } = branchView(evaluation);
+  const ratings = evaluation.records.filter((entry) => entry.kind === "risk");
+  return riskVerdict(riskFloor(evaluation.config.risk, evaluation.files, stats, evaluation.root), ratings.find(isFresh), ratings[0]);
+};
 var check = (args, ctx) => {
   const split = splitPathspec(args);
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE);
@@ -9243,12 +9304,14 @@ var check = (args, ctx) => {
   const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) };
   const verdict2 = evaluate(evaluation);
   const agentVerdict = evaluateVerdict(evaluation);
+  const risk = evaluateRisk(evaluation, base.stats);
   const isReady = verdict2.type !== "missing" && agentVerdict.type === "given";
   if (values.json === true) {
     const report = {
       ready: isReady,
       base: { ref: base.ref, mergeBase: base.mergeBase, source: base.source },
       verdict: agentVerdictJson(agentVerdict),
+      risk: riskJson(risk),
       ui: uiJson(verdict2),
       breakIt: breakItJson(verdict2),
       notChecked: notCheckedOf(verdict2, agentVerdict)
@@ -9259,7 +9322,11 @@ var check = (args, ctx) => {
   }
   const baseLine = `base: ${base.ref} (merge base ${base.mergeBase.slice(0, 8)}, from ${base.source})`;
   const verdictLines = formatAgentVerdict(agentVerdict);
-  const lines2 = [...formatVerdict(verdict2, baseLine), ...agentVerdict.type === "given" ? verdictLines : ["pre-mr: the branch lacks an independent verdict:", ...verdictLines]];
+  const lines2 = [
+    ...formatVerdict(verdict2, baseLine),
+    ...agentVerdict.type === "given" ? verdictLines : ["pre-mr: the branch lacks an independent verdict:", ...verdictLines],
+    formatRisk(risk)
+  ];
   if (!isReady) {
     ctx.io.err(`${lines2.join("\n")}
 `);
@@ -9292,6 +9359,19 @@ var breakIt = (args, ctx) => {
   return 0;
 };
 var isVerdict = (value) => VERDICTS.some((status) => status === value);
+var RISK_USAGE = `usage: ${RISK_HINT}`;
+var recordRisk = (args, ctx) => {
+  const [level, ...rest] = args;
+  if (!isRiskLevel(level)) throw new UsageError(RISK_USAGE);
+  const why = textArgument(rest, RISK_USAGE);
+  const root = requireRoot(ctx.cwd);
+  ensureJigDir(root);
+  const entry = record(root, { kind: "risk", rule: level, message: why, ...snapshot2(root) });
+  mirror(root, `risk:${level}`, { evidence: why });
+  ctx.io.out(`jig: recorded risk ${level} at ${entry.ts}; jig pre-mr raises it to the floor of risk in .jig/config.jsonc, and an edit makes it stale
+`);
+  return 0;
+};
 var recordVerdict = (args, ctx) => {
   const [status, ...rest] = args;
   if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE);
@@ -9318,6 +9398,7 @@ var preMr = (args, ctx) => withUsage(() => {
   const [sub, ...rest] = args;
   if (sub === "break-it") return breakIt(rest, ctx);
   if (sub === "verdict") return recordVerdict(rest, ctx);
+  if (sub === "risk") return recordRisk(rest, ctx);
   return check(args, ctx);
 }, ctx.io);
 var skipVerify = (args, ctx) => withUsage(() => {
@@ -9840,7 +9921,7 @@ var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
 var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
   const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync38(join44(root, path2), "utf8")) }));
   if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
-  const hits = /* @__PURE__ */ new Map();
+  const hits2 = /* @__PURE__ */ new Map();
   for (const added of addedLines(root, mergeBase, paths)) {
     if (isMarkdown2(added.file) || isUnreviewed(added.file)) continue;
     const words = wordsOf(added.text);
@@ -9849,13 +9930,13 @@ var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
       for (const term of glossary.terms) {
         if (!holds(words, term.words)) continue;
         const key = `${added.file}\0${glossary.path}\0${term.line}\0${term.word}`;
-        const hit = hits.get(key);
-        if (hit === void 0) hits.set(key, { file: added.file, line: added.line, lines: 1, word: term.word, glossary: glossary.path, glossaryLine: term.line, quote: term.quote });
+        const hit = hits2.get(key);
+        if (hit === void 0) hits2.set(key, { file: added.file, line: added.line, lines: 1, word: term.word, glossary: glossary.path, glossaryLine: term.line, quote: term.quote });
         else hit.lines += 1;
       }
     }
   }
-  return [...hits.values()];
+  return [...hits2.values()];
 };
 
 // src/review/rules.ts
@@ -10217,15 +10298,15 @@ var updateFindings = (path2, ids, backup, change, now) => {
   if (ids.length === 0 || !existsSync28(path2)) return 0;
   const raw = JSON.parse(readFileSync40(path2, "utf8"));
   if (!isObject5(raw) || !Array.isArray(raw["findings"])) throw new EnvironmentError(`${path2}: no findings array`);
-  const hits = raw["findings"].filter(
+  const hits2 = raw["findings"].filter(
     (finding) => isObject5(finding) && typeof finding["discussion_id"] === "string" && ids.includes(finding["discussion_id"])
   );
-  if (hits.length === 0) return 0;
+  if (hits2.length === 0) return 0;
   copyFileSync6(path2, `${path2}.bak-${backup}-${now.toISOString().replace(/[:.]/g, "-")}`);
-  hits.forEach(change);
+  hits2.forEach(change);
   writeFileSync15(path2, `${JSON.stringify(raw, null, 2)}
 `);
-  return hits.length;
+  return hits2.length;
 };
 var mergeInState = (path2, merged2, now = /* @__PURE__ */ new Date()) => updateFindings(path2, merged2, "merge", (finding) => {
   finding["status"] = "no_change_needed";
@@ -11776,19 +11857,19 @@ var sizeTokenHits = (code, role, sizes) => {
   const token = sizes.find((candidate) => candidate.name === role.key || candidate.refs.includes(role.key));
   if (token === void 0) return [];
   const names = [.../* @__PURE__ */ new Set([role.key, ...token.refs])];
-  const hits = [];
+  const hits2 = [];
   for (const { file, lines: lines2 } of code) {
     if (role.file !== null && !file.endsWith(role.file)) continue;
     lines2.forEach((line, index) => {
-      if (names.some((name) => line.includes(name))) hits.push({ size: token.size, where: `${location(file, index)} (token ${token.name})` });
+      if (names.some((name) => line.includes(name))) hits2.push({ size: token.size, where: `${location(file, index)} (token ${token.name})` });
     });
   }
-  return hits;
+  return hits2;
 };
 var sizesInCode = (code, role, sizes = []) => {
   const viaToken = sizeTokenHits(code, role, sizes);
   if (viaToken.length > 0) return viaToken;
-  const hits = [];
+  const hits2 = [];
   const esc = role.key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const direct = new RegExp(`(?:^\\s*|[{,]\\s*|\\b(?:const|let|var|readonly|static)\\s+)${esc}\\s*[:=]\\s*(\\d+(?:\\.\\d+)?)\\b`);
   const block = new RegExp(`\\b${esc}\\s*:\\s*\\{\\s*$|\\b${esc}\\s*:\\s*\\{(?![^}]*\\})`);
@@ -11796,20 +11877,20 @@ var sizesInCode = (code, role, sizes = []) => {
     if (role.file !== null && !file.endsWith(role.file)) continue;
     lines2.forEach((line, index) => {
       if (!declarationMentionsFont(lines2, index)) return;
-      for (const match of line.matchAll(new RegExp(direct, "g"))) hits.push({ size: Number(match[1]), where: location(file, index) });
+      for (const match of line.matchAll(new RegExp(direct, "g"))) hits2.push({ size: Number(match[1]), where: location(file, index) });
       if (!block.test(line)) return;
       for (let at = index + 1; at < Math.min(lines2.length, index + 10); at++) {
         const next = lines2[at] ?? "";
         const preset = /\bdefault\s*:\s*(\d+(?:\.\d+)?)\b/.exec(next);
         if (preset !== null) {
-          hits.push({ size: Number(preset[1]), where: location(file, at) });
+          hits2.push({ size: Number(preset[1]), where: location(file, at) });
           break;
         }
         if (/^\s*\},?\s*$/.test(next)) break;
       }
     });
   }
-  return hits;
+  return hits2;
 };
 
 // src/ui/mockup/report.ts
@@ -11927,16 +12008,16 @@ var typographySection = (ctx) => {
       counts.typography++;
       verdict2 = "UNMAPPED";
     } else {
-      const hits = sizesInCode(input.code, role, input.sizeTokens);
-      const wrong = hits.filter((hit) => hit.size !== size);
-      if (hits.length === 0) {
+      const hits2 = sizesInCode(input.code, role, input.sizeTokens);
+      const wrong = hits2.filter((hit) => hit.size !== size);
+      if (hits2.length === 0) {
         counts.typography++;
         verdict2 = `NOT FOUND ${role.key}`;
       } else if (wrong.length > 0) {
         counts.typography++;
         verdict2 = `TYPO ${role.key} = ${wrong.map((hit) => `${hit.size} at ${hit.where}`).join(", ")}; mockup ${text3(size)}`;
       } else {
-        verdict2 = `ok ${role.key} \u2190 ${hits.slice(0, 2).map((hit) => hit.where).join(", ")}`;
+        verdict2 = `ok ${role.key} \u2190 ${hits2.slice(0, 2).map((hit) => hit.where).join(", ")}`;
       }
     }
     out.push(`${key.padEnd(44)} ${String(list2.length).padStart(3)} \xD7  ${texts.slice(0, 5).map((sample) => JSON.stringify(sample)).join(", ")}  ${verdict2}`);
@@ -11994,12 +12075,12 @@ var baseCodeOf = (root, base, paths, code) => {
   });
 };
 var occurrences = (label, source) => {
-  const hits = [];
+  const hits2 = [];
   const quoted2 = new RegExp(`(['"\`])${label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\1`);
   for (const { file, lines: lines2 } of source) lines2.forEach((line, index) => {
-    if (quoted2.test(line)) hits.push(location(file, index));
+    if (quoted2.test(line)) hits2.push(location(file, index));
   });
-  return hits;
+  return hits2;
 };
 var isVisibleString = (label, before) => {
   if (!new RegExp("\\p{L}", "u").test(label) || PATH_LIKE.test(label)) return false;
