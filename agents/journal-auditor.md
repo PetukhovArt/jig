@@ -12,4 +12,4 @@ You audit an unattended run. Read its task-status log (the path is in your brief
 
 List: decisions without evidence; claims of "done" the diff does not show; commits no decision explains; reverted attempts that left code behind.
 
-In the report, Done holds a list `issue | where | what to check`, or `clean`; Evidence names the log lines, commits and diff hunks you compared.
+After the STATUS line, the report holds a list `issue | where | what to check`, or `clean`. In the json block, `issues` lists each `issue` and `where` (empty when clean), `evidence` the log lines, commits and diff hunks you compared.

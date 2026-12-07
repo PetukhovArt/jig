@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/breaker.schema.json",
+  "title": "jig breaker report",
+  "description": "The report block of agent jig:breaker (jig break-it only: attacks a running screen.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    },
+    {
+      "type": "object",
+      "required": [
+        "bugs"
+      ],
+      "properties": {
+        "bugs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "severity",
+              "title",
+              "cause"
+            ],
+            "properties": {
+              "severity": {
+                "enum": [
+                  "important",
+                  "nit",
+                  "pre-existing"
+                ]
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "cause": {
+                "type": "string",
+                "minLength": 1,
+                "description": "file:line"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

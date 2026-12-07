@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/fixer.schema.json",
+  "title": "jig fixer report",
+  "description": "The report block of agent jig:fixer (jig mr-watching only: triages review threads.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    },
+    {
+      "type": "object",
+      "required": [
+        "threads"
+      ],
+      "properties": {
+        "threads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "thread",
+              "decision",
+              "detail"
+            ],
+            "properties": {
+              "thread": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The thread id"
+              },
+              "decision": {
+                "enum": [
+                  "fix",
+                  "decline",
+                  "defer",
+                  "ask"
+                ]
+              },
+              "detail": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The change made, the counter-evidence, the drafted issue or the question"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

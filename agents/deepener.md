@@ -36,4 +36,4 @@ Return one item with these fields. The blast radius is reported, it does not dec
 - After: the deep module carries `classDef deep fill:#1e293b,color:#fff,stroke-width:2px;`; its callers point at it, and what it returns may be a stadium node `(["…"])`.
 - At most 7 nodes per graph; leave out modules that do not change. Labels in double quotes.
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

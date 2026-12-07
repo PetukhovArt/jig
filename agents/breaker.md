@@ -20,9 +20,9 @@ Every model turn costs the whole context, so spend fewer turns: one Bash call pe
 
 Never fix code, post threads or judge visual design. Stop every process you started; the app and dev server you were given stay.
 
-In the report, Done holds:
+After the STATUS line, the report holds:
 
 ## Bugs
 | severity | title | platforms | use case | cause `file:line` |
 
-Evidence: the two reproductions of each bug. Not checked: what you did not attack and why. Claims and attacks that held go under Done as `## Not broken`.
+Claims and attacks that held go under `## Not broken`. In the json block, `bugs` lists each bug (`severity`, `title`, `cause`), `evidence` the two reproductions of each, `notChecked` what you did not attack and why.

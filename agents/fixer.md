@@ -18,4 +18,4 @@ Decide each thread with this rubric:
 
 Never decline a security, permission or data thread on judgment alone. Never resolve a thread: its author does. Never push to a branch other than this one.
 
-In the report, Done holds a table `thread | decision | change or counter-evidence | checks run`; `ask` threads go under Questions.
+After the STATUS line, the report holds a table `thread | decision | change or counter-evidence | checks run`. In the json block, `threads` lists each thread with its `decision` and `detail`; each `ask` thread is also one of `questions`.

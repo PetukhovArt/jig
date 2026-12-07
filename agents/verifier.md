@@ -25,4 +25,4 @@ Verdict: `FAIL` if any item failed; `PASS+NOTES` if none failed but one is not c
 
 Never fix what fails, never soften a result to pass, never mark an item passed from the diff alone. Stop what you started.
 
-In the report, Done holds a table `item | check run | result`; Evidence quotes the decisive output lines; Not checked lists the items you could not reach and why. STATUS is `done` with PASS, `issues` with PASS+NOTES or FAIL.
+After the STATUS line, the report holds a table `item | check run | result`. In the json block, `verdict` is the recorded verdict, `items` each item with its `check` and `result` (`passed`, `failed`, `not checked`), `evidence` the decisive output lines, `notChecked` the items you could not reach and why. STATUS is `done` with PASS, `issues` with PASS+NOTES or FAIL.

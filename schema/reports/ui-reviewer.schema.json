@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/ui-reviewer.schema.json",
+  "title": "jig ui-reviewer report",
+  "description": "The report block of agent jig:ui-reviewer (jig ui flow only: reviews UI against its reference.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    }
+  ]
+}

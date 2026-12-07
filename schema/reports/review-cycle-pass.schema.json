@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/review-cycle-pass.schema.json",
+  "title": "jig review-cycle-pass report",
+  "description": "The report block of agent jig:review-cycle-pass (jig-review-cycle only: runs one pass.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    }
+  ]
+}

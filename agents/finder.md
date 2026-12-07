@@ -31,4 +31,4 @@ Output, a section for every assigned angle, explicitly empty when it found nothi
 
 Do not return a candidate you refuted yourself with a quoted line, one that contradicts a recorded decision, one whose evidence line predates the diff in an untouched function, or one outside your angles.
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

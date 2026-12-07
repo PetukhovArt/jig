@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/design-judge.schema.json",
+  "title": "jig design-judge report",
+  "description": "The report block of agent jig:design-judge (jig ui flow only: judges a blind before/after design pack.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/verifier.schema.json",
+  "title": "jig verifier report",
+  "description": "The report block of agent jig:verifier (jig mr step only: runs the acceptance checks, records a verdict.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    },
+    {
+      "type": "object",
+      "required": [
+        "verdict",
+        "items"
+      ],
+      "properties": {
+        "verdict": {
+          "enum": [
+            "PASS",
+            "PASS+NOTES",
+            "FAIL"
+          ],
+          "description": "The verdict recorded with jig pre-mr verdict"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "item",
+              "check",
+              "result"
+            ],
+            "properties": {
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The acceptance item or scenario id"
+              },
+              "check": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The check run on it"
+              },
+              "result": {
+                "enum": [
+                  "passed",
+                  "failed",
+                  "not checked"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

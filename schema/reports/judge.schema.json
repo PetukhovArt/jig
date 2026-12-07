@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/judge.schema.json",
+  "title": "jig judge report",
+  "description": "The report block of agent jig:judge (jig-review only: judges candidates.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    }
+  ]
+}

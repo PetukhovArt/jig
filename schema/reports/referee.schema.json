@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/referee.schema.json",
+  "title": "jig referee report",
+  "description": "The report block of agent jig:referee (jig coliseum only: cross-judges candidates.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    }
+  ]
+}

@@ -22,4 +22,4 @@ Output, exactly:
 ## Convergence
 - converged | partial | diverged: <one line>
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

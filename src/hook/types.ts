@@ -24,7 +24,7 @@ export type JigEvent =
   | { kind: 'post-shell'; callId: string; isBackground: boolean; paths?: string[] }
   | { kind: 'subagent-start'; agentId: string; agentType: string; prompt?: string }
   | { kind: 'subagent-stop'; agentId: string; agentType: string; message: string; transcriptPath?: string; stopHookActive: boolean }
-  | { kind: 'stop'; stopHookActive: boolean }
+  | { kind: 'stop'; stopHookActive: boolean; message?: string }
 
 export interface NativeRules {
   atStart: (launchDir: string) => string[]
@@ -37,6 +37,7 @@ export interface EventBase {
   projectRoot: string
   cwd: string
   attributesShell?: boolean
+  role?: string
   native?: NativeRules
 }
 

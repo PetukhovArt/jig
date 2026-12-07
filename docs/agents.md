@@ -17,7 +17,25 @@ The project root is `JIG_PROJECT_DIR` when set, else the variable the agent sets
 
 A role a flow spawns again and again is an agent file `agents/<name>.md` in Claude Code format: `name`, a one-sentence `description`, `model` (an alias: `opus`, `sonnet`, `haiku`, `fable` or `inherit`), `effort`, `maxTurns`, `disallowedTools`, and `skills: [jig:worker]`, which loads the shared ground rules of `skills/worker/SKILL.md`; an agent that names things adds a knowledge skill (`jig:domain-model`). Claude Code spawns it as `jig:<name>`; a host without plugin agents spawns a subagent told to read the agent file and the SKILL.md of each skill it lists. Every subagent jig spawns is such an agent.
 
-The last message of a jig agent is its report: the first line `STATUS: done|issues|blocked|question`, then `Done`, `Evidence`, `Not checked` and, for a question, `Questions`. The `SubagentStop` hook (matcher `^jig:`) sends a report that lacks the head or a section back once with `decision: block`, and journals a `report-block`; a report sent through the `SubagentHandback` tool is read from that call in the agent's transcript.
+### The report a runner reads
+
+The last message of a jig agent is its report: the first line `STATUS: done|issues|blocked|question`, the output its role asks for, and one fenced `json` block that ends the message. The block matches the role's schema, `schema/reports/<role>.schema.json`; every role schema extends `schema/reports/report.schema.json`:
+
+| field | holds |
+| --- | --- |
+| `status` | the same value as the STATUS line |
+| `summary` | what changed or what was found, with `file:line` |
+| `evidence[]` | each command run and what it printed, each check and its result |
+| `notChecked[]` | what was not verified and why; empty only when everything was run |
+| `decisions[]` | `decision`, `why`, `reversible`, `by` (`agent`, `human` or `rule`), `rule` when a rule decided |
+| `questions[]` | `question`, `options`, `recommendation`, `why`; at least one when `status` is `question` |
+
+A role adds its own fields: `jig:verifier` a `verdict` and `items`, `jig:fixer` `threads`, `jig:breaker` `bugs`, `jig:journal-auditor` `issues`. A runner reads the last `json` block of the message and validates it against the schema with any JSON Schema 2020-12 validator, so a host without hooks gets the same contract. jig's schemas use only the keywords its own checker reads; `npm run build` rejects any other keyword, a role without a schema and a schema without a role.
+
+The hook checks the report in two places and sends a bad one back once with `decision: block`, naming each field that fails (`$.decisions[0].reversible: missing`), and journals a `report-block`:
+
+- **A subagent**: `SubagentStop` with matcher `^jig:`; the role is the agent type without `jig:`. A report sent through the `SubagentHandback` tool is read from that call in the agent's transcript.
+- **A top-level session** that a runner starts as a role: the runner sets `JIG_ROLE=<role>` (`verifier` or `jig:verifier`) in the session's environment, and the end-of-turn hook checks the last assistant message the same way before its other checks. No host agent type is needed. The check needs the host to pass the last message to the hook (Claude Code and Codex do; OpenCode does not, so there it is skipped).
 
 ## The harness pyramid
 

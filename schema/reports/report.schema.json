@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/report.schema.json",
+  "title": "jig role report",
+  "description": "The fenced json block that ends the last message of every jig role, after its `STATUS: <status>` line. Each role's schema in this folder extends this one with its own fields.",
+  "type": "object",
+  "required": ["status", "summary", "evidence", "notChecked", "decisions", "questions"],
+  "properties": {
+    "status": {
+      "enum": ["done", "issues", "blocked", "question"],
+      "description": "Equals the STATUS line. issues: the work is done but something in scope is still wrong; blocked: a real block, with what was tried; question: a choice only a person makes"
+    },
+    "summary": { "type": "string", "minLength": 1, "description": "What changed or what was found, in a few sentences, with file:line" },
+    "evidence": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Each command run and what it printed, each check and its result, each file range read"
+    },
+    "notChecked": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "What was not verified and why; empty only when everything was run"
+    },
+    "decisions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/decision" },
+      "description": "Choices the role made on its own, so a person can audit and reverse them"
+    },
+    "questions": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/question" },
+      "description": "Choices only a person makes; at least one when status is question"
+    }
+  },
+  "if": { "properties": { "status": { "const": "question" } } },
+  "then": { "properties": { "questions": { "minItems": 1 } } },
+  "$defs": {
+    "decision": {
+      "type": "object",
+      "required": ["decision", "why", "reversible", "by"],
+      "properties": {
+        "decision": { "type": "string", "minLength": 1, "description": "What was decided" },
+        "why": { "type": "string", "minLength": 1, "description": "The reason, with the fact or experiment behind it" },
+        "reversible": { "type": "boolean", "description": "false when undoing it costs more than a revert: a published API, a migration, a posted message" },
+        "by": { "enum": ["agent", "human", "rule"], "description": "Who decided: the role itself, a person's earlier answer, or a written rule" },
+        "rule": { "type": "string", "minLength": 1, "description": "The rule it follows, by id or path, when by is rule" }
+      }
+    },
+    "question": {
+      "type": "object",
+      "required": ["question", "recommendation"],
+      "properties": {
+        "question": { "type": "string", "minLength": 1, "description": "The choice, with the context a person needs to answer it without the code" },
+        "options": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The answers to pick from, when the choice is closed" },
+        "recommendation": { "type": "string", "minLength": 1, "description": "The answer the role would pick" },
+        "why": { "type": "string", "minLength": 1, "description": "Why the role cannot settle it itself: irreversible, a product or taste call" }
+      }
+    }
+  }
+}

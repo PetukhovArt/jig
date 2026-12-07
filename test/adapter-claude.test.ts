@@ -154,25 +154,50 @@ describe('pre-edit and subagent-start through the adapter', () => {
   })
 })
 
-describe('subagent-stop checks the jig agent report', () => {
-  const GOOD = 'STATUS: done\nDone: fixed src/a.ts\nEvidence: npm test passed\nNot checked: none'
+
+describe('a jig role report ends with STATUS and a json block that matches its schema', () => {
+  const REPO = resolve(__dirname, '..')
+  const roleEnv = (role?: string): NodeJS.ProcessEnv => ({ ...env(), CLAUDE_PLUGIN_ROOT: REPO, ...(role === undefined ? {} : { JIG_ROLE: role }) })
+  const block = (data: Record<string, unknown>): string => `\`\`\`json\n${JSON.stringify(data, null, 2)}\n\`\`\``
+  const COMMON = { status: 'done', summary: 'fixed src/a.ts:3', evidence: ['npm test: 12 passed'], notChecked: [], decisions: [], questions: [] }
+  const FIXER = { ...COMMON, threads: [{ thread: 'd1', decision: 'fix', detail: 'guarded the null at src/a.ts:3' }] }
+  const GOOD = `STATUS: done\n| thread | decision |\n| d1 | fix |\n\n${block(FIXER)}`
+  const reasonOf = async (raw: string, name = 'subagent-stop', role?: string): Promise<string> => {
+    const output = await handleHook(name, raw, roleEnv(role))
+    return output === '' ? '' : (JSON.parse(output) as { decision: string; reason: string }).reason
+  }
   const stopInput = (agentType: string, message: string, extra: Record<string, unknown> = {}): string =>
     JSON.stringify({ session_id: 's-stop', cwd: project, hook_event_name: 'SubagentStop', agent_id: 'ag-2', agent_type: agentType, last_assistant_message: message, stop_hook_active: false, ...extra })
 
-  it('blocks a jig agent report without the status line once, and passes the format or other agents', async () => {
-    const output = JSON.parse(await handleHook('subagent-stop', stopInput('jig:fixer', 'I fixed it.'), env())) as { decision: string; reason: string }
-    expect(output.decision).toBe('block')
-    expect(output.reason).toMatch(/^jig\/report: the first line is not `STATUS: /)
-    expect(output.reason).toContain('sections missing: Done, Evidence, Not checked')
-    expect(await handleHook('subagent-stop', stopInput('jig:fixer', 'I fixed it.', { stop_hook_active: true }), env())).toBe('')
-    expect(await handleHook('subagent-stop', stopInput('jig:fixer', GOOD), env())).toBe('')
-    expect(await handleHook('subagent-stop', stopInput('general-purpose', 'free text'), env())).toBe('')
+  it('blocks a report without the status line or the block once, and passes a valid one or other agents', async () => {
+    const reason = await reasonOf(stopInput('jig:fixer', 'I fixed it.'))
+    expect(reason).toMatch(/^jig\/report: the first line is not `STATUS: /)
+    expect(reason).toContain('no ```json block ends the report')
+    expect(await reasonOf(stopInput('jig:fixer', 'I fixed it.', { stop_hook_active: true }))).toBe('')
+    expect(await reasonOf(stopInput('jig:fixer', GOOD))).toBe('')
+    expect(await reasonOf(stopInput('general-purpose', 'free text'))).toBe('')
+  })
+
+  it('names the field that breaks the role schema', async () => {
+    const { threads: _threads, ...noThreads } = FIXER
+    const badDecision = { ...FIXER, decisions: [{ decision: 'kept the old API', why: 'callers in two repos' }] }
+    expect(await reasonOf(stopInput('jig:fixer', `STATUS: done\n${block(noThreads)}`))).toContain('$.threads: missing')
+    expect(await reasonOf(stopInput('jig:fixer', `STATUS: done\n${block(badDecision)}`))).toContain('$.decisions[0].reversible: missing')
+    expect(await reasonOf(stopInput('jig:fixer', `STATUS: issues\n${block(FIXER)}`))).toContain('differs from the STATUS line')
+    expect(await reasonOf(stopInput('jig:fixer', `STATUS: question\n${block({ ...FIXER, status: 'question' })}`))).toContain('$.questions: expected at least 1 items')
   })
 
   it('reads a report sent through the handback tool from the transcript', async () => {
     const transcript = join(project, 'agent.jsonl')
     const call = { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'SubagentHandback', input: { message: GOOD } }] } }
     writeFileSync(transcript, `${JSON.stringify({ type: 'user' })}\n${JSON.stringify(call)}\n`)
-    expect(await handleHook('subagent-stop', stopInput('jig:fixer', 'Handed back.', { agent_transcript_path: transcript }), env())).toBe('')
+    expect(await reasonOf(stopInput('jig:fixer', 'Handed back.', { agent_transcript_path: transcript }))).toBe('')
+  })
+
+  it('checks a role run as a top-level session, named by JIG_ROLE', async () => {
+    const stop = (message: string): string => JSON.stringify({ session_id: 's-role', cwd: project, hook_event_name: 'Stop', last_assistant_message: message, stop_hook_active: false })
+    expect(await reasonOf(stop('Done.'), 'stop', 'fixer')).toContain('no ```json block ends the report')
+    expect(await reasonOf(stop(`STATUS: done\n${block(COMMON)}`), 'stop', 'jig:fixer')).toContain('$.threads: missing')
+    expect(await reasonOf(stop(GOOD), 'stop', 'fixer')).toBe('')
   })
 })

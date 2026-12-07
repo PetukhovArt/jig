@@ -82,6 +82,23 @@ describe('jig pre-mr', () => {
     expect(() => run(['main', '--', '../../elsewhere.ts'], join(root, 'src'))).toThrow('../../elsewhere.ts is outside the repository')
   })
 
+  it('prints the same state as JSON for a runner', () => {
+    write(root, 'src/App.vue', '<template><span /></template>\n')
+    expect(run(['main', '--json'])).toBe(1)
+    expect(JSON.parse(stdout())).toMatchObject({ ready: false, verdict: { status: 'missing' }, ui: { state: 'no-ui-section' }, notChecked: ['UI: no ui section in .jig/config.jsonc'] })
+
+    expect(skip(['--level', 'unit-test', '--why', 'no display'])).toBe(0)
+    expect(run(['verdict', 'PASS', 'AC1: span renders'])).toBe(0)
+    out = []
+    expect(run(['main', '--json'])).toBe(0)
+    expect(JSON.parse(stdout())).toMatchObject({
+      ready: true,
+      base: { ref: 'main' },
+      verdict: { status: 'PASS+NOTES', evidence: 'AC1: span renders' },
+      notChecked: ['UI: no ui section in .jig/config.jsonc', 'checks waived at level unit-test (no display)'],
+    })
+  })
+
   it('records a break-it result', () => {
     expect(run(['break-it', 'no bugs found; offline mode not tested'])).toBe(0)
     expect(readJournal(root).find((record) => record.kind === 'break-it')).toMatchObject({ message: 'no bugs found; offline mode not tested' })
@@ -107,7 +124,7 @@ describe('arguments', () => {
     ['skip-verify with an empty reason', () => skip(['--level', 'none', '--why', ' '])],
     ['skip-verify with an unknown option', () => skip(['--level', 'none', '--why', 'x', '--force'])],
     ['pre-mr with two bases', () => run(['main', 'other'])],
-    ['pre-mr with an unknown option', () => run(['--json'])],
+    ['pre-mr with an unknown option', () => run(['--force'])],
     ['pre-mr with no path after --', () => run(['main', '--'])],
     ['break-it without a result', () => run(['break-it'])],
     ['verdict with an unknown status', () => run(['verdict', 'OK', 'x'])],

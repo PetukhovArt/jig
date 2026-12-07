@@ -172,6 +172,31 @@ describe('jig task-status plan', () => {
     expect(/<ol class="line"[\s\S]*?<\/ol>/.exec(next.html)?.[0]).not.toContain('MR !2')
   })
 
+  it('prints the state the page draws as JSON for a runner', async () => {
+    await taskStatus(0, 'log', 'start', 'Ship')
+    await taskStatus(1, 'plan', 'Plan', 'Build')
+    await taskStatus(2, 'log', 'step', 'Build', '--result', 'active')
+    await taskStatus(3, 'log', 'start', 'Ship again')
+    await taskStatus(4, 'plan', 'Plan')
+    await taskStatus(5, 'log', 'step', 'Plan', '--result', 'done')
+    await taskStatus(6, 'log', 'question', 'Keep the old API?', '--why', 'two callers outside', '--result', 'open')
+    await taskStatus(7, 'log', 'fix', 'guard null', '--evidence', 'test green', '--result', 'kept')
+    stdout = []
+    expect(await taskStatus(8, '--json')).toBe(0)
+
+    expect(JSON.parse(stdout.join(''))).toMatchObject({
+      branch: 'feat_status-x',
+      title: 'Ship again',
+      updatedAt: minutes(7),
+      steps: [
+        { title: 'Build', status: 'active', carried: true },
+        { title: 'Plan', status: 'done', result: 'done' },
+      ],
+      openQuestions: [{ question: 'Keep the old API?', why: 'two callers outside' }],
+      decisions: [{ phase: 'fix', decision: 'guard null', evidence: 'test green', result: 'kept', at: minutes(7) }],
+    })
+  })
+
   it('leaves skipped and superseded steps out of the count', async () => {
     await taskStatus(0, 'log', 'start', 'Ship')
     await taskStatus(1, 'plan', 'Plan', 'Build', 'MR !1', 'MR !2', 'Verify')

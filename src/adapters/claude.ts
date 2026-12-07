@@ -3,6 +3,7 @@ import { isAbsolute, resolve } from 'node:path'
 import { pathsInCommand, pathsInPatch } from '../context/touched'
 import { NATIVE_RULES } from '../context/native'
 import { resolveProjectRoot, toProjectPath } from '../core/paths'
+import { ROLE_ENV, roleOf } from '../hook/agent-report'
 import type { EditPair, EventBase, FileEdit, JigEvent, NativeRules, Outcome, SessionSource } from '../hook/types'
 import type { AgentAdapter, ParsedHook } from './adapter'
 import { AGENT_PROJECT_DIRS, JIG_PROJECT_DIR } from './project-dir'
@@ -192,8 +193,11 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
       }
       return transcriptPath === undefined ? event : { ...event, transcriptPath }
     }
-    case 'stop':
-      return { kind: 'stop', stopHookActive: input['stop_hook_active'] === true }
+    case 'stop': {
+      const message = text(input, 'last_assistant_message')
+      const event: JigEvent = { kind: 'stop', stopHookActive: input['stop_hook_active'] === true }
+      return message === undefined ? event : { ...event, message }
+    }
     default:
       return undefined
   }
@@ -222,7 +226,14 @@ const parserFor =
     const event = toEvent(name, input, { projectRoot, cwd })
     if (event === undefined) return undefined
     const agentId = text(input, 'agent_id')
-    const base: EventBase = agentId === undefined ? { sessionId, projectRoot, cwd } : { sessionId, agentId, projectRoot, cwd }
+    const role = env[ROLE_ENV]?.trim()
+    const base: EventBase = {
+      sessionId,
+      projectRoot,
+      cwd,
+      ...(agentId === undefined ? {} : { agentId }),
+      ...(role === undefined || role === '' ? {} : { role: roleOf(role) }),
+    }
     return { event, base }
   }
 

@@ -1,5 +1,5 @@
 import { configWeakening, weakeningQuestion } from './config-guard'
-import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems } from './agent-report'
+import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems, reportSchemaFile, roleOf } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { resolveAdapter, type AgentAdapter } from '../adapters'
@@ -338,16 +338,29 @@ const subagentStart = (event: EventOf<'subagent-start'>, ctx: HookContext): Outc
   return NONE
 }
 
-const subagentStop = (event: EventOf<'subagent-stop'>, ctx: HookContext): Outcome => {
-  if (!JIG_AGENT.test(event.agentType) || event.stopHookActive) return NONE
-  const report = reportProblems(event.message).length === 0 ? event.message : (handbackReportIn(event.transcriptPath) ?? event.message)
-  const problems = reportProblems(report)
-  if (problems.length === 0) return NONE
-  journal(ctx, { kind: 'report-block', tool: 'jig', rule: event.agentType, message: problems.join('; ') })
-  return { type: 'block', reason: reportBlock(problems) }
+const checkReport = (ctx: HookContext, role: string, reports: readonly (string | undefined)[]): Outcome => {
+  const schemaFile = reportSchemaFile(ctx.pluginRoot, role)
+  let problems: string[] = []
+  for (const report of reports) {
+    if (report === undefined) continue
+    problems = reportProblems(report, schemaFile)
+    if (problems.length === 0) return NONE
+  }
+  journal(ctx, { kind: 'report-block', tool: 'jig', rule: role, message: problems.join('; ') })
+  return { type: 'block', reason: reportBlock(problems, schemaFile) }
 }
 
+const subagentStop = (event: EventOf<'subagent-stop'>, ctx: HookContext): Outcome => {
+  if (!JIG_AGENT.test(event.agentType) || event.stopHookActive) return NONE
+  return checkReport(ctx, roleOf(event.agentType), [event.message, handbackReportIn(event.transcriptPath)])
+}
+
+const roleSessionReport = (event: EventOf<'stop'>, ctx: HookContext): Outcome =>
+  ctx.role === undefined || event.stopHookActive || event.message === undefined ? NONE : checkReport(ctx, ctx.role, [event.message])
+
 const stop = async (event: EventOf<'stop'>, ctx: HookContext): Promise<Outcome> => {
+  const report = roleSessionReport(event, ctx)
+  if (report.type !== 'none') return report
   const state = openSession(ctx)
   const attributesShell = ctx.attributesShell === true
   if (attributesShell) {

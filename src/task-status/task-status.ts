@@ -266,10 +266,51 @@ const openPage = (location: JournalLocation, args: string[], now: Date): string 
   return toSlash(location.page)
 }
 
+const SKIPPED_WORDS = new Set(['skip', 'skipped', 'superseded', 'dropped', 'cancelled', 'canceled'])
+const STEP_WORDS = new Set(['done', 'active', 'blocked'])
+const UNCLOSED = new Set(['todo', 'active', 'blocked'])
+
+const stepStatus = (result: string): string => {
+  const word = /^\s*(\w+)/.exec(result)?.[1]?.toLowerCase() ?? ''
+  if (SKIPPED_WORDS.has(word)) return 'skipped'
+  return STEP_WORDS.has(word) ? word : TODO_RESULT
+}
+
+const latestByDecision = (rows: readonly Row[]): Row[] => [...new Map(rows.map((row) => [row.decision, row])).values()]
+
+export const taskState = (location: JournalLocation, rows: readonly Row[]) => {
+  const runFrom = Math.max(0, rows.findLastIndex((row) => row.phase === START_PHASE))
+  const stepsOf = (from: Row[]) =>
+    latestByDecision(from.filter((row) => row.phase === STEP_PHASE)).map((row) => ({ title: row.decision, status: stepStatus(row.result), result: row.result, at: row.ts }))
+  const runSteps = stepsOf(rows.slice(runFrom))
+  const titles = new Set(runSteps.map((step) => step.title))
+  const carried = stepsOf(rows.slice(0, runFrom)).filter((step) => UNCLOSED.has(step.status) && !titles.has(step.title))
+  const runRows = rows.slice(runFrom)
+  const start = rows[runFrom]?.phase === START_PHASE ? rows[runFrom] : undefined
+  return {
+    branch: location.branch,
+    journal: toSlash(location.journal),
+    title: start?.decision ?? '',
+    updatedAt: rows.at(-1)?.ts ?? '',
+    steps: [...carried.map((step) => ({ ...step, carried: true })), ...runSteps],
+    openQuestions: latestByDecision(runRows.filter((row) => row.phase === 'question'))
+      .filter((row) => row.result === '' || /^open\b/i.test(row.result))
+      .map((row) => ({ question: row.decision, why: row.why, at: row.ts })),
+    decisions: runRows
+      .filter((row) => row.phase !== START_PHASE && row.phase !== STEP_PHASE && row.phase !== 'question')
+      .map(({ ts, ...row }) => ({ ...row, at: ts })),
+  }
+}
+
 const dispatch = (args: string[], now: Date): string => {
   const [sub, ...rest] = args
   const projectRoot = resolveProjectRoot(process.cwd())
   const location = journalLocation(projectRoot)
+  if (sub === '--json' && rest.length === 0) {
+    const rows = readJournalRows(location.journal)
+    if (rows === undefined) throw noJournal(location)
+    return JSON.stringify(taskState(location, rows), null, 2)
+  }
   const record = (write: () => void): string => {
     ensureJigDir(projectRoot)
     write()
@@ -288,7 +329,7 @@ const dispatch = (args: string[], now: Date): string => {
     if (readJournalRows(location.journal) === undefined) throw noJournal(location)
     return toSlash(location.journal)
   }
-  throw usage(`unknown task-status subcommand ${sub ?? '(none)'}, expected log, plan, open or path`)
+  throw usage(`unknown task-status subcommand ${sub ?? '(none)'}, expected log, plan, open, path or --json`)
 }
 
 export const runTaskStatus: Command = (args) => {

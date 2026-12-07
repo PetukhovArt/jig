@@ -36,4 +36,4 @@ Output, a section `angle 16`, explicitly empty when nothing was found ("angle 16
 
 Do not return a test that a disqualifier keeps, one you refuted yourself with a quoted line, or one the diff does not add or change.
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

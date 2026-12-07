@@ -51,7 +51,7 @@ const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix', 'ui-co
 
 export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
 const VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
-const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"'
+const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>"'
 const SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join('|')} --why "<reason>"`
 
 class UsageError extends Error {}
@@ -275,10 +275,54 @@ export const formatVerdict = (verdict: Verdict, baseLine: string): string[] => {
   }
 }
 
+const receiptOf = (entry: JournalRecord) => ({ rule: ruleOf(entry), message: entry.message ?? '', at: entry.ts })
+
+const uiJson = (verdict: Verdict) => {
+  switch (verdict.type) {
+    case 'no-ui-section':
+      return { state: verdict.type, proofs: [], gaps: [] }
+    case 'no-ui':
+      return { state: verdict.type, reason: verdict.reason, proofs: [], gaps: [] }
+    case 'proven':
+      return { state: verdict.type, proofs: [...new Set(verdict.proofs)].map(receiptOf), gaps: [] }
+    case 'skipped':
+    case 'missing':
+      return {
+        state: verdict.type,
+        proofs: [],
+        gaps: verdict.gaps.map((gap) => ({ rule: gap.rule, hint: gap.hint, ...(gap.latest === undefined ? {} : { staleAt: gap.latest.ts }) })),
+      }
+  }
+}
+
+const breakItJson = (verdict: Verdict) => {
+  if (verdict.type !== 'proven' && verdict.type !== 'skipped') return { state: 'not-needed' }
+  return verdict.breakIt === undefined
+    ? { state: 'recommended', minutes: verdict.breakItMinutes }
+    : { state: 'recorded', result: verdict.breakIt.message ?? '', at: verdict.breakIt.ts }
+}
+
+const agentVerdictJson = (verdict: AgentVerdict) => {
+  switch (verdict.type) {
+    case 'missing':
+      return { status: 'missing', ...(verdict.latest === undefined ? {} : { staleAt: verdict.latest.ts }) }
+    case 'failed':
+      return { status: 'FAIL', evidence: verdict.verdict.message ?? '', at: verdict.verdict.ts }
+    case 'given':
+      return { status: verdict.status, evidence: verdict.verdict.message ?? '', at: verdict.verdict.ts }
+  }
+}
+
+const notCheckedOf = (verdict: Verdict, agentVerdict: AgentVerdict): string[] => [
+  ...(verdict.type === 'no-ui-section' ? ['UI: no ui section in .jig/config.jsonc'] : []),
+  ...(verdict.type === 'skipped' ? verdict.gaps.map((gap) => `${gap.rule}: waived at level ${verdict.skip.rule ?? 'none'} (${verdict.skip.message ?? 'no reason given'})`) : []),
+  ...(agentVerdict.type === 'given' ? agentVerdict.skips.map((skip) => `checks waived at level ${skip.rule ?? 'none'} (${skip.message ?? 'no reason given'})`) : []),
+]
+
 const check = (args: string[], ctx: PreMrContext): number => {
   const split = splitPathspec(args)
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE)
-  const { positionals } = parseArgs({ args: split.options, allowPositionals: true, strict: true, options: {} })
+  const { positionals, values } = parseArgs({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: 'boolean' } } })
   if (positionals.length > 1) throw new UsageError(PRE_MR_USAGE)
   const root = requireRoot(ctx.cwd)
   const paths = toRootPaths(root, ctx.cwd, split.paths ?? [])
@@ -289,10 +333,23 @@ const check = (args: string[], ctx: PreMrContext): number => {
   const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) }
   const verdict = evaluate(evaluation)
   const agentVerdict = evaluateVerdict(evaluation)
+  const isReady = verdict.type !== 'missing' && agentVerdict.type === 'given'
+  if (values.json === true) {
+    const report = {
+      ready: isReady,
+      base: { ref: base.ref, mergeBase: base.mergeBase, source: base.source },
+      verdict: agentVerdictJson(agentVerdict),
+      ui: uiJson(verdict),
+      breakIt: breakItJson(verdict),
+      notChecked: notCheckedOf(verdict, agentVerdict),
+    }
+    ctx.io.out(`${JSON.stringify(report, null, 2)}\n`)
+    return isReady ? 0 : EXIT_MISSING
+  }
   const baseLine = `base: ${base.ref} (merge base ${base.mergeBase.slice(0, 8)}, from ${base.source})`
   const verdictLines = formatAgentVerdict(agentVerdict)
   const lines = [...formatVerdict(verdict, baseLine), ...(agentVerdict.type === 'given' ? verdictLines : ['pre-mr: the branch lacks an independent verdict:', ...verdictLines])]
-  if (verdict.type === 'missing' || agentVerdict.type !== 'given') {
+  if (!isReady) {
     ctx.io.err(`${lines.join('\n')}\n`)
     return EXIT_MISSING
   }

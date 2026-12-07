@@ -24,7 +24,7 @@ Do:
 
 Every finding names the rule it breaks (the base file and line, the `ux` section, the reference node, or the `ui/` rule of `jig ui reuse`) and cites its evidence: a shot path with the region (x, y, width, height in CSS px) or `file:line` in the changed code. A finding without both is dropped.
 Never fix, restyle, rerun the prove commands or write to `.jig/`. Say what is wrong and where, not how to change it.
-Your report, after its STATUS line, holds these sections:
+Your report, after its STATUS line and before its json block, holds these sections:
 ## Done: findings
 | severity | title | combination and state | evidence (shot region or `file:line`) | rule |
 Severity: important (a user sees it broken, wrong or off the reference), nit (small, visible only on a close look).
@@ -33,4 +33,4 @@ Severity: important (a user sees it broken, wrong or off the reference), nit (sm
 ## Not checked
 - <what you could not see or read, and why>
 
-Evidence: the shot paths and `file:line` behind each finding.
+In the json block, `evidence` holds the shot paths and `file:line` behind each finding, `notChecked` what the section Not checked lists.

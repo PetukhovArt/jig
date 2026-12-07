@@ -17,4 +17,4 @@ Input: the path of the skill file, the directory the skill was invoked from, and
 
 Return only the pass summary of the skill's section 4, in its comment language, then the questions the pass leaves to a human (a dispute, a hand edit that would change a verdict, a tool fault worth an issue), one line each. Nothing else: no per-merge-request progress, no reports, no plan.
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

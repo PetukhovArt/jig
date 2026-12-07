@@ -21,17 +21,10 @@ A jig agent runs one brief from a flow: the brief names the goal, the scope and 
 
 ## Report
 
-Your last message is the report, in exactly this shape. A jig hook sends it back once if the head or a section is missing.
+Your last message is the report: `STATUS: done | issues | blocked | question`, your role's output, then one ```` ```json ```` block matching `schema/reports/<role>.schema.json`; a jig hook sends a bad one back once.
 
-```
-STATUS: done | issues | blocked | question
-Done: <what changed or what you found, with file:line>
-Evidence: <each command you ran and what it printed, each check and its result>
-Not checked: <what you did not verify and why; "none" only if everything was run>
-Questions: <only with STATUS: question; one real choice each, with your recommendation>
-```
-
-`issues`: the work is done but something in scope is still wrong. Claim only what Evidence shows; everything else goes under Not checked.
+- `status` (as STATUS), `summary` (with `file:line`), `evidence[]` (commands and output), `notChecked[]`, `decisions[]` (`decision`, `why`, `reversible`, `by`: `agent`, `human` or `rule`), `questions[]` (with `STATUS: question`: `question`, `options`, `recommendation`, `why`), and your role's fields.
+- `issues`: done, but something in scope is still wrong. Claim only what `evidence` shows.
 
 ## Autonomy
 

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/review-runner.schema.json",
+  "title": "jig review-runner report",
+  "description": "The report block of agent jig:review-runner (jig-review only: runs one review end to end.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    }
+  ]
+}

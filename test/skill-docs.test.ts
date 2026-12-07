@@ -16,15 +16,17 @@ const agent = (name: string, extra: string[] = []): string =>
 const DEFAULT_FILES: Record<string, string> = {
   'skills/jig/SKILL.md': doc(['name: jig', 'description: "probe skill."'], 'Start with `flows/flow-a.md`.'),
   [AGENT]: agent('probe'),
+  'schema/reports/probe.schema.json': '{"allOf":[{"$ref":"report.schema.json"}]}',
   [FLOW]: doc(['name: flow-a', 'description: "probe the validator."'], '# flow-a\n\n1. Spawn agent `jig:probe`.'),
 }
 
 const roots: string[] = []
 
-const makePluginRoot = (files: Record<string, string>): string => {
+const makePluginRoot = (files: Record<string, string | undefined>): string => {
   const root = mkdtempSync(join(tmpdir(), 'jig-skill-docs-'))
   roots.push(root)
   for (const [path, text] of Object.entries({ ...DEFAULT_FILES, ...files })) {
+    if (text === undefined) continue
     mkdirSync(dirname(join(root, path)), { recursive: true })
     writeFileSync(join(root, path), text)
   }
@@ -51,7 +53,10 @@ describe('validateSkillDocs', () => {
     ['agent name differs from file', { [AGENT]: agent('other') }, `${AGENT}: name "other" does not match file name "probe"`],
     ['unknown agent key', { [AGENT]: agent('probe', ['tier: deep']) }, `${AGENT}: unknown frontmatter key "tier"`],
     ['unknown model', { [AGENT]: agent('probe').replace('model: sonnet', 'model: huge') }, `${AGENT}: model must be one of`],
-    ['agent no skill spawns', { 'agents/lonely.md': agent('lonely') }, 'agents/lonely.md: agent is never spawned'],
+    ['agent no skill spawns', { 'agents/lonely.md': agent('lonely'), 'schema/reports/lonely.schema.json': '{}' }, 'agents/lonely.md: agent is never spawned'],
+    ['agent without a report schema', { 'schema/reports/probe.schema.json': undefined }, `${AGENT}: no report schema schema/reports/probe.schema.json`],
+    ['report schema without an agent', { 'schema/reports/gone.schema.json': '{}' }, 'schema/reports/gone.schema.json: no agent agents/gone.md'],
+    ['report schema keyword jig does not check', { 'schema/reports/probe.schema.json': '{"properties":{"id":{"pattern":"^a"}}}' }, 'schema/reports/probe.schema.json: #/properties/id/pattern is outside'],
     ['mention of a missing agent', { 'skills/jig/references/x.md': 'One line.\nSpawn agent `jig:prob`.\n' }, 'skills/jig/references/x.md:2: agent `jig:prob` does not exist'],
     ['mention of a role', { 'skills/jig/references/x.md': 'Spawn role `probe`.\n' }, 'skills/jig/references/x.md:1: role `probe`: roles are agents now'],
     ['flow without frontmatter', { [FLOW]: '# flow-a\n\nSpawn agent `jig:probe`.\n' }, `${FLOW}: frontmatter is missing`],

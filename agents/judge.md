@@ -22,4 +22,4 @@ Per candidate: verdict, severity, `severity_class`, `severity_gate` (only when a
 
 On a re-review with developer replies: judge each reply against the code, return the outcome (`fixed`, `no_change_needed`, `skipped` with a quoted line, `unverified` with where you searched), a learning when the developer's argument holds, and a counter-reply text when it does not. Optional items in the input: a second list, per item `done` (name the code that did it) or `not done`, never counted with the outcomes.
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

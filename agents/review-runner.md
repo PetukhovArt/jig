@@ -39,4 +39,4 @@ Statuses only, no evidence: the caller counts outcomes and never reads their jus
 
 The `head:` line is the one jig-review printed from `jig review-cycle head`, the forge head against the reviewed sha. Never write it from the worktree's own `HEAD`: the worktree stays at the reviewed commit whatever the author pushed.
 
-Your jig report carries this output whole under Done, in the format above; Evidence names the files and line ranges you read and the commands you ran; Not checked names what you did not reach.
+Your jig report carries this output whole after the STATUS line, in the format above; in its json block, `evidence` names the files and line ranges you read and the commands you ran, and `notChecked` what you did not reach.

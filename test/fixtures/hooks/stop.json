@@ -15,7 +15,8 @@
     },
     "event": {
       "kind": "stop",
-      "stopHookActive": true
+      "stopHookActive": true,
+      "message": "done"
     }
   }
 }

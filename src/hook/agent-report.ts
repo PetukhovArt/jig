@@ -1,10 +1,25 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { SchemaChecker } from '../core/json-schema'
 
 export const REPORT_STATUSES = ['done', 'issues', 'blocked', 'question'] as const
 const STATUS_LINE = new RegExp(`^STATUS: (${REPORT_STATUSES.join('|')})\\b`)
-const SECTIONS = ['Done', 'Evidence', 'Not checked']
+const JSON_BLOCK = /```json[^\S\r\n]*\r?\n([\s\S]*?)\r?\n[^\S\r\n]*```/g
 
 export const JIG_AGENT = /^jig:/
+const ROLE_PREFIX = /^jig[:-]/
+
+export const ROLE_ENV = 'JIG_ROLE'
+
+export const REPORTS_DIR = join('schema', 'reports')
+const COMMON_SCHEMA = 'report.schema.json'
+
+export const roleOf = (agentType: string): string => agentType.trim().replace(ROLE_PREFIX, '')
+
+export const reportSchemaFile = (pluginRoot: string, role: string): string => {
+  const own = join(pluginRoot, REPORTS_DIR, `${role}.schema.json`)
+  return /^[\w-]+$/.test(role) && existsSync(own) ? own : join(pluginRoot, REPORTS_DIR, COMMON_SCHEMA)
+}
 
 const HANDBACK_TOOL = 'SubagentHandback'
 
@@ -36,14 +51,27 @@ export const handbackReportIn = (transcriptPath: string | undefined): string | u
     .findLast((message) => message !== undefined)
 }
 
-export const reportProblems = (report: string): string[] => {
-  const lines = report.split(/\r?\n/)
-  const head = lines.find((line) => line.trim() !== '')?.trim() ?? ''
-  const problems = STATUS_LINE.test(head) ? [] : [`the first line is not \`STATUS: ${REPORT_STATUSES.join('|')}\``]
-  const missing = SECTIONS.filter((section) => !lines.some((line) => new RegExp(`^#*\\s*\\**${section}\\**\\s*:?`, 'i').test(line.trim())))
-  if (missing.length > 0) problems.push(`sections missing: ${missing.join(', ')}`)
+export const reportBlockOf = (report: string): string | undefined => [...report.matchAll(JSON_BLOCK)].at(-1)?.[1]
+
+export const reportProblems = (report: string, schemaFile: string): string[] => {
+  const head = report.split(/\r?\n/).find((line) => line.trim() !== '')?.trim() ?? ''
+  const status = STATUS_LINE.exec(head)?.[1]
+  const problems = status === undefined ? [`the first line is not \`STATUS: ${REPORT_STATUSES.join('|')}\``] : []
+  const block = reportBlockOf(report)
+  if (block === undefined) return [...problems, 'no ```json block ends the report']
+  let data: unknown
+  try {
+    data = JSON.parse(block)
+  } catch (error) {
+    return [...problems, `the json block does not parse: ${(error as Error).message}`]
+  }
+  problems.push(...new SchemaChecker().violations(schemaFile, data))
+  const blockStatus = (data as { status?: unknown } | null)?.status
+  if (status !== undefined && typeof blockStatus === 'string' && blockStatus !== status) {
+    problems.push(`$.status: "${blockStatus}" differs from the STATUS line "${status}"`)
+  }
   return problems
 }
 
-export const reportBlock = (problems: readonly string[]): string =>
-  `jig/report: ${problems.join('; ')}. Send the report again in the jig agent format: first line \`STATUS: ${REPORT_STATUSES.join('|')}\`, then the sections Done, Evidence (what you ran and saw), Not checked, and Questions when the status is question.`
+export const reportBlock = (problems: readonly string[], schemaFile: string): string =>
+  `jig/report: ${problems.join('; ')}. Send the report again: first line \`STATUS: ${REPORT_STATUSES.join('|')}\`, the role's output, then one \`\`\`json block that matches ${schemaFile.replace(/\\/g, '/')} (status, summary, evidence, notChecked, decisions, questions and the role's own fields).`

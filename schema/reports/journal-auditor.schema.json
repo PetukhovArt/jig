@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/journal-auditor.schema.json",
+  "title": "jig journal-auditor report",
+  "description": "The report block of agent jig:journal-auditor (jig afk-mode only: audits an unattended run.)",
+  "allOf": [
+    {
+      "$ref": "report.schema.json"
+    },
+    {
+      "type": "object",
+      "required": [
+        "issues"
+      ],
+      "properties": {
+        "issues": {
+          "type": "array",
+          "description": "Empty when the run is clean",
+          "items": {
+            "type": "object",
+            "required": [
+              "issue",
+              "where"
+            ],
+            "properties": {
+              "issue": {
+                "type": "string",
+                "minLength": 1
+              },
+              "where": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The log line, commit or diff hunk"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

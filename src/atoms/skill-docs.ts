@@ -1,6 +1,8 @@
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { FrontmatterValue } from '../core/frontmatter'
+import { unsupportedKeywords } from '../core/json-schema'
+import { REPORTS_DIR } from '../hook/agent-report'
 import { toSlash } from '../core/paths'
 import { flowNames, listMarkdown, listSkillFolders, parseMarkdownFile, readText } from './markdown'
 
@@ -106,6 +108,22 @@ const checkSkill = (pluginRoot: string, folder: string): string[] => {
   return problems.map((problem) => `skills/${folder}/SKILL.md: ${problem}`)
 }
 
+const SCHEMA_SUFFIX = '.schema.json'
+
+const reportSchemaErrors = (pluginRoot: string, agents: ReadonlySet<string>): string[] => {
+  const dir = join(pluginRoot, REPORTS_DIR)
+  const files = existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(SCHEMA_SUFFIX)) : []
+  const roles = new Set(files.map((file) => file.slice(0, -SCHEMA_SUFFIX.length)))
+  const shown = toSlash(REPORTS_DIR)
+  return [
+    ...[...agents].filter((name) => !roles.has(name)).map((name) => `${AGENTS_DIR}/${name}.md: no report schema ${shown}/${name}${SCHEMA_SUFFIX}`),
+    ...[...roles].filter((role) => role !== 'report' && !agents.has(role)).map((role) => `${shown}/${role}${SCHEMA_SUFFIX}: no agent ${AGENTS_DIR}/${role}.md`),
+    ...files.flatMap((file) =>
+      unsupportedKeywords(JSON.parse(readText(join(dir, file)))).map((at) => `${shown}/${file}: ${at} is outside the JSON Schema subset jig checks`),
+    ),
+  ]
+}
+
 export const validateSkillDocs = (pluginRoot: string): string[] => {
   const flows = new Set(flowNames(pluginRoot))
   const mentions = listSkillMarkdown(pluginRoot).map((file) => findMentions(file, readText(join(pluginRoot, file)).replace(/\r\n/g, '\n')))
@@ -134,6 +152,7 @@ export const validateSkillDocs = (pluginRoot: string): string[] => {
     ),
     ...agentMentions.filter((mention) => !agentNames.has(mention.name)).map((mention) => `${mention.file}:${mention.line}: agent \`jig:${mention.name}\` does not exist in ${AGENTS_DIR}/`),
   ]
+  agentErrors.push(...reportSchemaErrors(pluginRoot, agentNames))
   const skillFolders = listSkillFolders(pluginRoot)
   const skillErrors = skillFolders.flatMap((folder) => checkSkill(pluginRoot, folder))
   const known = new Set(skillFolders)
