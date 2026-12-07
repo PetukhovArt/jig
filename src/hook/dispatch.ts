@@ -1,6 +1,6 @@
 import { configWeakening, weakeningQuestion } from './config-guard'
 import { HIDDEN_DENIAL, holdsHiddenScenarios, IMPLEMENTER, roleShellDenial } from './role-guard'
-import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems, reportSchemaFile, roleOf } from './agent-report'
+import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems, reportSchemaFile, roleOf, roleReportContract } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { resolveAdapter, type AgentAdapter } from '../adapters'
@@ -170,6 +170,7 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
     }
   }
   parts.push(...noteOf(ctx, () => cwdWorktreeNote(ctx, state)))
+  if (ctx.role !== undefined && ctx.agent === MAIN_AGENT) parts.push(roleReportContract(ctx.role, reportSchemaFile(ctx.pluginRoot, ctx.role)))
   writeState(ctx.projectRoot, state)
   const driftLine = configDriftLine(plan)
   if (driftLine !== undefined) {

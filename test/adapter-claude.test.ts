@@ -200,6 +200,15 @@ describe('a jig role report ends with STATUS and a json block that matches its s
     expect(await reasonOf(stop(`STATUS: done\n${block(COMMON)}`), 'stop', 'jig:fixer')).toContain('$.threads: missing')
     expect(await reasonOf(stop(GOOD), 'stop', 'fixer')).toBe('')
   })
+
+  it('tells a role session its report contract when it starts, so the first report can pass', async () => {
+    const start = JSON.stringify({ session_id: 's-role-start', cwd: project, hook_event_name: 'SessionStart', source: 'startup' })
+    const context = (output: string): string => (output === '' ? '' : JSON.parse(output).hookSpecificOutput?.additionalContext ?? '')
+    const told = context(await handleHook('session-start', start, roleEnv('jig:triage')))
+    expect(told).toContain('runs role triage')
+    expect(told).toMatch(/schema\/reports\/triage\.schema\.json: `status`.*`decisions` \(objects/)
+    expect(context(await handleHook('session-start', start, roleEnv()))).not.toContain('runs role')
+  })
 })
 
 describe('the implementer role is held to its limits by the hook, not by its prompt', () => {

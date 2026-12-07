@@ -73,5 +73,8 @@ export const reportProblems = (report: string, schemaFile: string): string[] => 
   return problems
 }
 
+export const roleReportContract = (role: string, schemaFile: string): string =>
+  `jig: this session runs role ${role}. Your last message is the report: first line \`STATUS: ${REPORT_STATUSES.join('|')}\`, the role's output, then one \`\`\`json block that matches ${schemaFile.replace(/\\/g, '/')}: \`status\` (as STATUS), \`summary\`, \`evidence\` (strings: a command and its output), \`notChecked\` (strings), \`decisions\` (objects: \`decision\`, \`why\`, \`reversible\`, \`by\` agent|human|rule), \`questions\` (objects: \`question\`, \`options\`, \`recommendation\`, \`why\`), then the role's own fields. The Stop hook sends a report that does not match back once.`
+
 export const reportBlock = (problems: readonly string[], schemaFile: string): string =>
   `jig/report: ${problems.join('; ')}. Send the report again: first line \`STATUS: ${REPORT_STATUSES.join('|')}\`, the role's output, then one \`\`\`json block that matches ${schemaFile.replace(/\\/g, '/')} (status, summary, evidence, notChecked, decisions, questions and the role's own fields).`
