@@ -3210,6 +3210,7 @@ var SUPPORTED_KEYWORDS = [
   "additionalProperties",
   "items",
   "minItems",
+  "maxItems",
   "minLength",
   "allOf",
   "if",
@@ -3300,6 +3301,7 @@ var SchemaChecker = class {
   }
   walkArray({ schema, file }, value, path2, errors) {
     if (typeof schema["minItems"] === "number" && value.length < schema["minItems"]) errors.push(`${path2}: expected at least ${schema["minItems"]} items`);
+    if (typeof schema["maxItems"] === "number" && value.length > schema["maxItems"]) errors.push(`${path2}: expected at most ${schema["maxItems"]} items`);
     const items = schema["items"];
     if (isObject(items)) value.forEach((item, index) => this.walk({ schema: items, file }, item, childPath(path2, index), errors));
   }

@@ -5,7 +5,7 @@ import { childPath, isObject, type Json } from './validator'
 export const SUPPORTED_KEYWORDS = [
   '$schema', '$id', '$ref', '$defs', 'title', 'description',
   'type', 'enum', 'const', 'required', 'properties', 'additionalProperties',
-  'items', 'minItems', 'minLength', 'allOf', 'if', 'then',
+  'items', 'minItems', 'maxItems', 'minLength', 'allOf', 'if', 'then',
 ] as const
 
 const SCHEMA_MAPS = new Set(['properties', '$defs'])
@@ -107,6 +107,7 @@ export class SchemaChecker {
 
   private walkArray({ schema, file }: Located, value: unknown[], path: string, errors: string[]): void {
     if (typeof schema['minItems'] === 'number' && value.length < schema['minItems']) errors.push(`${path}: expected at least ${schema['minItems']} items`)
+    if (typeof schema['maxItems'] === 'number' && value.length > schema['maxItems']) errors.push(`${path}: expected at most ${schema['maxItems']} items`)
     const items = schema['items']
     if (isObject(items)) value.forEach((item, index) => this.walk({ schema: items, file }, item, childPath(path, index), errors))
   }

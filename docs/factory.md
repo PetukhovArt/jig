@@ -22,3 +22,9 @@ Brief: the ticket (its text, or the command that reads it with comments and link
 | `split` | an epic or more than one merge request | `parts[]`: `title`, `goal` |
 
 Every exit also carries `goal`, `doneWhen`, `repositories`, `found[]` (`kind`: `duplicate`, `done` or `related`, `ref`, `note`) and `designDepth` (`none`, `module`, `architecture`). A ticket it cannot read ends `STATUS: blocked` with the reason and no exit. Schema: `schema/reports/triage.schema.json`.
+
+## Plan card
+
+Agent `jig:planner` takes a ticket that triage sent to `spec` and grills itself instead of the person. A fact it looks up, an observable fork it settles with a read-only experiment, and a choice it would pick at 75% or more it takes and records in `decisions` (`by: agent`, or `by: rule` with the `rule`). It asks the person only when its confidence is lower, the choice cannot be undone by a revert, it contradicts or bends a project rule, or it changes a UI invariant; each question names that reason in `askBecause`, and a rule question names the `rule`. There is no quota: the rule decides what is asked.
+
+The card holds `goal`, `doneWhen`, `decisions`, `questions` ordered by weight and `validation`, each item a scenario with `kind` `HP`, `ALT` or `EXC`. `card` is `ready` (no questions, `STATUS: done`), `questions` (one to three, `STATUS: question`) or `needs-discussion`: more than three open choices, listed in `openTopics`, and one question instead of all of them, a live grill session or a split. Schema: `schema/reports/planner.schema.json`.

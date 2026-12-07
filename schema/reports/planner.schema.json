@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/planner.schema.json",
+  "title": "jig planner report",
+  "description": "The report block of agent jig:planner: the plan card of one ticket that triage sent to spec.",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "card": {
+          "enum": ["ready", "questions", "needs-discussion"],
+          "description": "ready: nothing for the person to answer; questions: up to 3 questions; needs-discussion: more open choices than a card holds"
+        },
+        "goal": { "type": "string", "minLength": 1 },
+        "doneWhen": { "type": "string", "minLength": 1 },
+        "questions": {
+          "type": "array",
+          "description": "Ordered by weight: the question that changes most of the plan first",
+          "items": {
+            "type": "object",
+            "required": ["askBecause"],
+            "properties": {
+              "askBecause": {
+                "enum": ["low-confidence", "irreversible", "rule", "ui-invariant"],
+                "description": "Why the planner does not decide it: confidence below 75%, not undone by a revert, it contradicts or bends a project rule, or it changes a UI invariant"
+              },
+              "rule": { "type": "string", "minLength": 1, "description": "The project rule it touches, by id or by path and heading" }
+            },
+            "if": { "required": ["askBecause"], "properties": { "askBecause": { "const": "rule" } } },
+            "then": { "required": ["rule"] }
+          }
+        },
+        "validation": {
+          "type": "array",
+          "minItems": 1,
+          "description": "The acceptance a verifier runs",
+          "items": {
+            "type": "object",
+            "required": ["kind", "id", "scenario"],
+            "properties": {
+              "kind": { "enum": ["HP", "ALT", "EXC"], "description": "Happy path, alternative or exception" },
+              "id": { "type": "string", "minLength": 1, "description": "<kind>-<n>, as HP-1" },
+              "scenario": { "type": "string", "minLength": 1, "description": "The situation, the action and the observable result" }
+            }
+          }
+        },
+        "openTopics": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "The open choices behind needs-discussion"
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "enum": ["done", "question"] } } },
+      "then": { "required": ["card", "goal", "doneWhen", "validation"] }
+    },
+    {
+      "if": { "required": ["card"], "properties": { "card": { "const": "ready" } } },
+      "then": { "properties": { "status": { "const": "done" }, "questions": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "required": ["card"], "properties": { "card": { "const": "questions" } } },
+      "then": { "properties": { "status": { "const": "question" }, "questions": { "minItems": 1, "maxItems": 3 } } }
+    },
+    {
+      "if": { "required": ["card"], "properties": { "card": { "const": "needs-discussion" } } },
+      "then": { "required": ["openTopics"], "properties": { "status": { "const": "question" }, "questions": { "maxItems": 1 }, "openTopics": { "minItems": 4 } } }
+    }
+  ]
+}

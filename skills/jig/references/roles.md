@@ -10,6 +10,7 @@
 - agent `jig:judge` (`agents/judge.md`, opus/medium): jig-review only: judges candidates.
 - agent `jig:module-sketcher` (`agents/module-sketcher.md`, opus/high): jig module-design only: sketches one interface.
 - agent `jig:outcome-checker` (`agents/outcome-checker.md`, opus/medium): jig-review only: rechecks earlier findings.
+- agent `jig:planner` (`agents/planner.md`, opus/high): jig factory only: plans a ticket.
 - agent `jig:poster` (`agents/poster.md`, haiku/low): jig-review-cycle only: posts as told.
 - agent `jig:referee` (`agents/referee.md`, opus/high): jig coliseum only: cross-judges candidates.
 - agent `jig:review-cycle-pass` (`agents/review-cycle-pass.md`, sonnet/high): jig-review-cycle only: runs one pass.
