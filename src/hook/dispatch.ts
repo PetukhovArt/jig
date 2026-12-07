@@ -1,4 +1,5 @@
 import { configWeakening, weakeningQuestion } from './config-guard'
+import { HIDDEN_DENIAL, holdsHiddenScenarios, IMPLEMENTER, roleShellDenial } from './role-guard'
 import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems, reportSchemaFile, roleOf } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
@@ -223,6 +224,7 @@ const rulesBackstop = (ctx: HookContext, files: readonly string[]): string | und
 }
 
 const prompt = (event: EventOf<'prompt'>, ctx: HookContext): Outcome => {
+  if (ctx.role === IMPLEMENTER && holdsHiddenScenarios(event.text ?? '')) return { type: 'block', reason: HIDDEN_DENIAL }
   const state = openSession(ctx)
   resetSnapshot(state, takeSnapshot(ctx.projectRoot))
   state.turn += 1
@@ -298,7 +300,18 @@ const postEdit = async (files: readonly string[], ctx: HookContext): Promise<Out
   return contextOf([...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote])
 }
 
+const roleOfCall = (ctx: HookContext): string | undefined =>
+  ctx.agentType !== undefined && JIG_AGENT.test(ctx.agentType) ? roleOf(ctx.agentType) : ctx.role
+
+const preSpawn = (event: EventOf<'pre-spawn'>): Outcome =>
+  JIG_AGENT.test(event.agentType) && roleOf(event.agentType) === IMPLEMENTER && holdsHiddenScenarios(event.prompt) ? { type: 'deny', reason: HIDDEN_DENIAL } : NONE
+
 const preShell = (event: EventOf<'pre-shell'>, ctx: HookContext): Outcome => {
+  const denial = roleShellDenial(roleOfCall(ctx), event.command ?? '')
+  if (denial !== undefined) {
+    journal(ctx, { kind: 'deny', tool: 'jig', rule: roleOfCall(ctx) ?? '', message: event.command ?? '' })
+    return { type: 'deny', reason: denial }
+  }
   if (!hasProjectConfig(ctx.projectRoot)) return NONE
   const snapshot = takeSnapshot(ctx.projectRoot)
   const worktrees = isDepsPooled(ctx.projectRoot) ? worktreePathsOf(ctx) : undefined
@@ -399,6 +412,8 @@ const route = (event: JigEvent, ctx: HookContext): Outcome | Promise<Outcome> =>
       return instructionsLoaded(event, ctx)
     case 'pre-shell':
       return preShell(event, ctx)
+    case 'pre-spawn':
+      return preSpawn(event)
     case 'post-shell':
       return postShell(event, ctx)
     case 'subagent-start':

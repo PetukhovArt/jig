@@ -8,7 +8,8 @@
     ],
     "PreToolUse": [
       { "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch", "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "pre-edit"], "timeout": 10, "onFailure": "block" } ] },
-      { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "pre-shell"], "timeout": 10 } ] }
+      { "matcher": "Bash|PowerShell", "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "pre-shell"], "timeout": 10 } ] },
+      { "matcher": "Agent|Task", "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "pre-spawn"], "timeout": 10 } ] }
     ],
     "PostToolUse": [
       { "matcher": "Edit|Write|MultiEdit|NotebookEdit|apply_patch", "hooks": [ { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/bin/jig.mjs", "hook", "post-edit"], "timeout": 30 } ] },

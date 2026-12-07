@@ -28,6 +28,7 @@ const HOOK_EVENT_NAMES: Record<JigEvent['kind'], string> = {
   touch: 'PostToolUse',
   'instructions-loaded': 'InstructionsLoaded',
   'pre-shell': 'PreToolUse',
+  'pre-spawn': 'PreToolUse',
   'post-shell': 'PostToolUse',
   'subagent-start': 'SubagentStart',
   'subagent-stop': 'SubagentStop',
@@ -168,8 +169,13 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
       const file = text(input, 'file_path')
       return file === undefined ? undefined : { kind: 'instructions-loaded', file: absoluteOf(file, paths) }
     }
-    case 'pre-shell':
-      return { kind: 'pre-shell', callId: text(input, 'tool_use_id') ?? SHELL_CALL }
+    case 'pre-shell': {
+      const command = commandOf(toolInput)
+      const event: JigEvent = { kind: 'pre-shell', callId: text(input, 'tool_use_id') ?? SHELL_CALL }
+      return command === undefined ? event : { ...event, command }
+    }
+    case 'pre-spawn':
+      return { kind: 'pre-spawn', agentType: text(toolInput, 'subagent_type') ?? '', prompt: text(toolInput, 'prompt') ?? '' }
     case 'post-shell': {
       const touched = pathsInCommand(commandOf(toolInput) ?? '', paths.cwd)
       const event: JigEvent = { kind: 'post-shell', callId: text(input, 'tool_use_id') ?? SHELL_CALL, isBackground: toolInput['run_in_background'] === true }
@@ -227,11 +233,13 @@ const parserFor =
     if (event === undefined) return undefined
     const agentId = text(input, 'agent_id')
     const role = env[ROLE_ENV]?.trim()
+    const agentType = text(input, 'agent_type')
     const base: EventBase = {
       sessionId,
       projectRoot,
       cwd,
       ...(agentId === undefined ? {} : { agentId }),
+      ...(agentType === undefined || agentType === '' ? {} : { agentType }),
       ...(role === undefined || role === '' ? {} : { role: roleOf(role) }),
     }
     return { event, base }

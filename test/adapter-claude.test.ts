@@ -201,3 +201,29 @@ describe('a jig role report ends with STATUS and a json block that matches its s
     expect(await reasonOf(stop(GOOD), 'stop', 'fixer')).toBe('')
   })
 })
+
+describe('the implementer role is held to its limits by the hook, not by its prompt', () => {
+  const run = async (name: string, input: Record<string, unknown>, role?: string): Promise<{ decision?: string; reason?: string; hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } }> => {
+    const output = await handleHook(name, JSON.stringify({ session_id: 's-role-guard', cwd: project, ...input }), { ...env(), ...(role === undefined ? {} : { JIG_ROLE: role }) })
+    return output === '' ? {} : JSON.parse(output)
+  }
+  const shell = (command: string, agentType?: string) => ({ tool_name: 'Bash', tool_input: { command }, tool_use_id: 't1', ...(agentType === undefined ? {} : { agent_id: 'ag-9', agent_type: agentType }) })
+
+  it('denies push and forge posts for a subagent or a session of the role, and lets other agents and commands through', async () => {
+    expect((await run('pre-shell', shell('git add -A && git push origin feat', 'jig:implementer'))).hookSpecificOutput?.permissionDecision).toBe('deny')
+    expect((await run('pre-shell', shell('gh pr create --fill'), 'jig:implementer')).hookSpecificOutput?.permissionDecisionReason).toMatch(/^jig\/role: /)
+    expect(await run('pre-shell', shell('glab mr merge 12'), 'implementer')).toHaveProperty('hookSpecificOutput.permissionDecision', 'deny')
+    expect(await run('pre-shell', shell('git commit -m "x" && npm test', 'jig:implementer'))).toEqual({})
+    expect(await run('pre-shell', shell('git push origin feat', 'jig:fixer'))).toEqual({})
+    expect(await run('pre-shell', shell('git push origin feat'))).toEqual({})
+  })
+
+  it('refuses to start the role on a brief that holds hidden scenarios', async () => {
+    const spawn = (prompt: string, type = 'jig:implementer') => ({ tool_name: 'Agent', tool_input: { subagent_type: type, prompt } })
+    expect(await run('pre-spawn', spawn('Build the plan. HID-3: an empty title is rejected'))).toHaveProperty('hookSpecificOutput.permissionDecision', 'deny')
+    expect(await run('pre-spawn', spawn('Build the plan. HP-1: a note is edited'))).toEqual({})
+    expect(await run('pre-spawn', spawn('Check HID-3 too', 'jig:verifier'))).toEqual({})
+    expect((await run('user-prompt-submit', { prompt: 'jig:hidden-scenarios\nEXC-9 ...' }, 'implementer')).decision).toBe('block')
+    expect(await run('user-prompt-submit', { prompt: 'Build the plan card below.' }, 'implementer')).toEqual({})
+  })
+})

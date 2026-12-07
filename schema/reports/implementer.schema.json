@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/implementer.schema.json",
+  "title": "jig implementer report",
+  "description": "The report block of agent jig:implementer, which builds one approved plan in a worktree and stops before the merge request.",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "type": "object",
+      "properties": {
+        "branch": { "type": "string", "minLength": 1 },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["sha", "subject"],
+            "properties": {
+              "sha": { "type": "string", "minLength": 7 },
+              "subject": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "risk": {
+          "type": "object",
+          "required": ["level", "why", "closed"],
+          "properties": {
+            "level": { "enum": ["low", "medium", "high"] },
+            "why": { "type": "string", "minLength": 1 },
+            "closed": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The gaps closed on the way: a test added, an input handled, a check added" }
+          }
+        },
+        "validation": {
+          "type": "array",
+          "description": "Each visible Validation scenario of the plan and its result",
+          "items": {
+            "type": "object",
+            "required": ["id", "result"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "result": { "enum": ["passed", "failed", "not checked"] }
+            }
+          }
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "enum": ["done", "issues"] } } },
+      "then": {
+        "required": ["branch", "commits", "risk", "validation"],
+        "properties": { "commits": { "minItems": 1 }, "validation": { "minItems": 1 } }
+      }
+    }
+  ]
+}

@@ -199,7 +199,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 
 <!-- roles:start -->
 
-<details><summary><b>All 19 agents</b></summary>
+<details><summary><b>All 20 agents</b></summary>
 
 | agent | model / effort | when |
 | --- | --- | --- |
@@ -209,6 +209,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:design-judge](agents/design-judge.md) | opus/high | jig ui flow only: judges a blind before/after design pack. |
 | [jig:finder](agents/finder.md) | opus/high | jig-review only: finds candidates in one partition. |
 | [jig:fixer](agents/fixer.md) | sonnet/high | jig mr-watching only: triages review threads. |
+| [jig:implementer](agents/implementer.md) | opus/high | jig factory only: builds an approved plan. |
 | [jig:journal-auditor](agents/journal-auditor.md) | sonnet/medium | jig afk-mode only: audits an unattended run. |
 | [jig:judge](agents/judge.md) | opus/medium | jig-review only: judges candidates. |
 | [jig:module-sketcher](agents/module-sketcher.md) | opus/high | jig module-design only: sketches one interface. |

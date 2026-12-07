@@ -12,7 +12,8 @@
   "expected": {
     "base": {
       "sessionId": "s1",
-      "agentId": "ag-7"
+      "agentId": "ag-7",
+      "agentType": "implementer"
     },
     "event": {
       "kind": "subagent-start",

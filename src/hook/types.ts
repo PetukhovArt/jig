@@ -20,7 +20,8 @@ export type JigEvent =
   | { kind: 'post-patch'; files: string[] }
   | { kind: 'touch'; paths: string[]; read: boolean }
   | { kind: 'instructions-loaded'; file: string }
-  | { kind: 'pre-shell'; callId: string }
+  | { kind: 'pre-shell'; callId: string; command?: string }
+  | { kind: 'pre-spawn'; agentType: string; prompt: string }
   | { kind: 'post-shell'; callId: string; isBackground: boolean; paths?: string[] }
   | { kind: 'subagent-start'; agentId: string; agentType: string; prompt?: string }
   | { kind: 'subagent-stop'; agentId: string; agentType: string; message: string; transcriptPath?: string; stopHookActive: boolean }
@@ -38,6 +39,7 @@ export interface EventBase {
   cwd: string
   attributesShell?: boolean
   role?: string
+  agentType?: string
   native?: NativeRules
 }
 

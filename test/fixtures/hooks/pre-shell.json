@@ -18,7 +18,8 @@
     },
     "event": {
       "kind": "pre-shell",
-      "callId": "t7"
+      "callId": "t7",
+      "command": "npm run codegen"
     }
   }
 }

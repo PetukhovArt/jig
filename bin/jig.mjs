@@ -4773,6 +4773,22 @@ var configWeakening = (projectRoot, file, edits) => {
 };
 var weakeningQuestion = (file, changes) => `jig/config-guard: this edit of ${toSlash(file)} weakens jig's checks (${changes.join(", ")}). Only the user turns a check off: ask them, with the reason, before this edit runs.`;
 
+// src/hook/role-guard.ts
+var HIDDEN_SCENARIOS = /jig:hidden-scenarios|\bHID-\d+\b/;
+var IMPLEMENTER = "implementer";
+var holdsHiddenScenarios = (text4) => HIDDEN_SCENARIOS.test(text4);
+var ROLE_SHELL_RULES = {
+  [IMPLEMENTER]: [
+    { pattern: /\bgit\s+push\b/, reason: "the implementer never pushes: the runner publishes the branch after verification" },
+    { pattern: /\b(gh|glab)\s+(pr|mr|issue|release|api)\b/, reason: "the implementer never merges or posts to a forge or a tracker: the runner does" }
+  ]
+};
+var roleShellDenial = (role, command) => {
+  const rule = (role === void 0 ? void 0 : ROLE_SHELL_RULES[role])?.find(({ pattern }) => pattern.test(command));
+  return rule === void 0 ? void 0 : `jig/role: ${rule.reason}. Leave it to the runner and say so in the report.`;
+};
+var HIDDEN_DENIAL = "jig/role: the brief holds hidden scenarios (jig:hidden-scenarios or HID-<n>). The implementer must never see them: send it the plan card and the visible Validation only.";
+
 // src/hook/dispatch.ts
 import { appendFileSync as appendFileSync4, existsSync as existsSync15 } from "node:fs";
 import { basename as basename5, join as join30, resolve as resolve14 } from "node:path";
@@ -4932,6 +4948,7 @@ var HOOK_EVENT_NAMES = {
   touch: "PostToolUse",
   "instructions-loaded": "InstructionsLoaded",
   "pre-shell": "PreToolUse",
+  "pre-spawn": "PreToolUse",
   "post-shell": "PostToolUse",
   "subagent-start": "SubagentStart",
   "subagent-stop": "SubagentStop",
@@ -5051,8 +5068,13 @@ var toEvent = (name, input, paths) => {
       const file = text(input, "file_path");
       return file === void 0 ? void 0 : { kind: "instructions-loaded", file: absoluteOf(file, paths) };
     }
-    case "pre-shell":
-      return { kind: "pre-shell", callId: text(input, "tool_use_id") ?? SHELL_CALL };
+    case "pre-shell": {
+      const command = commandOf(toolInput);
+      const event = { kind: "pre-shell", callId: text(input, "tool_use_id") ?? SHELL_CALL };
+      return command === void 0 ? event : { ...event, command };
+    }
+    case "pre-spawn":
+      return { kind: "pre-spawn", agentType: text(toolInput, "subagent_type") ?? "", prompt: text(toolInput, "prompt") ?? "" };
     case "post-shell": {
       const touched = pathsInCommand(commandOf(toolInput) ?? "", paths.cwd);
       const event = { kind: "post-shell", callId: text(input, "tool_use_id") ?? SHELL_CALL, isBackground: toolInput["run_in_background"] === true };
@@ -5106,11 +5128,13 @@ var parserFor = (projectDirEnvs) => (name, raw, env = process.env) => {
   if (event === void 0) return void 0;
   const agentId = text(input, "agent_id");
   const role = env[ROLE_ENV]?.trim();
+  const agentType = text(input, "agent_type");
   const base = {
     sessionId,
     projectRoot,
     cwd,
     ...agentId === void 0 ? {} : { agentId },
+    ...agentType === void 0 || agentType === "" ? {} : { agentType },
     ...role === void 0 || role === "" ? {} : { role: roleOf(role) }
   };
   return { event, base };
@@ -6235,6 +6259,7 @@ var rulesBackstop = (ctx, files) => {
 ${RETRY2}`;
 };
 var prompt = (event, ctx) => {
+  if (ctx.role === IMPLEMENTER && holdsHiddenScenarios(event.text ?? "")) return { type: "block", reason: HIDDEN_DENIAL };
   const state = openSession(ctx);
   resetSnapshot(state, takeSnapshot(ctx.projectRoot));
   state.turn += 1;
@@ -6304,7 +6329,14 @@ var postEdit = async (files, ctx) => {
   writeState(ctx.projectRoot, state);
   return contextOf([...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote]);
 };
+var roleOfCall = (ctx) => ctx.agentType !== void 0 && JIG_AGENT.test(ctx.agentType) ? roleOf(ctx.agentType) : ctx.role;
+var preSpawn = (event) => JIG_AGENT.test(event.agentType) && roleOf(event.agentType) === IMPLEMENTER && holdsHiddenScenarios(event.prompt) ? { type: "deny", reason: HIDDEN_DENIAL } : NONE2;
 var preShell = (event, ctx) => {
+  const denial = roleShellDenial(roleOfCall(ctx), event.command ?? "");
+  if (denial !== void 0) {
+    journal(ctx, { kind: "deny", tool: "jig", rule: roleOfCall(ctx) ?? "", message: event.command ?? "" });
+    return { type: "deny", reason: denial };
+  }
   if (!hasProjectConfig(ctx.projectRoot)) return NONE2;
   const snapshot3 = takeSnapshot(ctx.projectRoot);
   const worktrees = isDepsPooled(ctx.projectRoot) ? worktreePathsOf(ctx) : void 0;
@@ -6395,6 +6427,8 @@ var route = (event, ctx) => {
       return instructionsLoaded(event, ctx);
     case "pre-shell":
       return preShell(event, ctx);
+    case "pre-spawn":
+      return preSpawn(event);
     case "post-shell":
       return postShell(event, ctx);
     case "subagent-start":
