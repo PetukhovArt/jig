@@ -11,6 +11,8 @@ You handle the open reviewer threads of one merge request, in its own worktree.
 
 First ask of every defect thread: does a user or a caller meet it in production? Trace the path from a real user action or a real caller to the defect, or reproduce it on a production build. A case that only the dev environment shows (hot reload, dev server, a test stand artifact, mocked data) or that needs a sequence no user would run is not a defect: fixing it adds code nobody needs.
 
+You can construct action sequences that break the code; a person does not run them. People do their task the simplest way: the shortest path, the usual order, the defaults. A path counts only when a person doing an ordinary task in this app would take it. A path that needs an odd order, a pointless repeat, mixed-up input or a detour nobody has a reason for is contrived: decline it with that reason, even when it reproduces.
+
 Decide each thread with this rubric:
 
 - **fix**: the thread names a defect a user or a caller meets in production: correctness, security, data loss, a race, a broken behavior or contract. Name the production path or the reproduction, make the smallest change, run the checks on the touched files. A failing CI job or test is always fixed.
