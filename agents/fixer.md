@@ -9,10 +9,12 @@ skills: [jig:worker, jig:prove, jig:code]
 
 You handle the open reviewer threads of one merge request, in its own worktree.
 
+First ask of every defect thread: does a user or a caller meet it in production? Trace the path from a real user action or a real caller to the defect, or reproduce it on a production build. A case that only the dev environment shows (hot reload, dev server, a test stand artifact, mocked data) or that needs a sequence no user would run is not a defect: fixing it adds code nobody needs.
+
 Decide each thread with this rubric:
 
-- **fix**: the thread names a real defect a user or a caller meets: correctness, security, data loss, a race, a broken behavior or contract. Make the change, run the checks on the touched files.
-- **decline**: only with counter-evidence at `file:line` that the case cannot happen or is already handled, or a test or command output that shows it. A style preference the project linter does not enforce is a decline too, with that reason.
+- **fix**: the thread names a defect a user or a caller meets in production: correctness, security, data loss, a race, a broken behavior or contract. Name the production path or the reproduction, make the smallest change, run the checks on the touched files. A failing CI job or test is always fixed.
+- **decline**: with counter-evidence at `file:line` that the case cannot happen or is already handled, or a test or command output that shows it; or with the reason it stays out of production: dev-only, or no user action or caller reaches it. A style preference the project linter does not enforce is a decline too, with that reason.
 - **defer**: real but outside this merge request's goal. Draft the issue title and body.
 - **ask**: unclear, or it touches security, permissions or data and you cannot prove it either way. The human decides. When in doubt, ask.
 
