@@ -1,13 +1,11 @@
 import { resolve } from 'node:path'
 import { pathsInCommand, pathsInPatch } from '../context/touched'
 import { NATIVE_RULES } from '../context/native'
-import { resolveProjectRoot, toProjectPath } from '../core/paths'
-import { ROLE_ENV, roleOf } from '../hook/agent-report'
+import { toProjectPath } from '../core/paths'
 import type { EditPair, EventBase, FileEdit, JigEvent, NativeRules, Outcome, SessionSource } from '../hook/types'
-import type { AgentAdapter, ParsedHook } from './adapter'
+import type { AgentAdapter } from './adapter'
 import { AGENT_PROJECT_DIRS, JIG_PROJECT_DIR } from './project-dir'
-import { rememberSessionRoot, sessionRoot } from './session-root'
-import { absoluteOf, isObject, parseJson, readCurrent, text, type Json, type PathContext } from './shared'
+import { absoluteOf, buildHookParser, isObject, readCurrent, text, type Json, type PathContext } from './shared'
 
 const SHELL_CALL = 'shell'
 const PATCH_START = '*** Begin Patch'
@@ -186,33 +184,23 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
   }
 }
 
-const parserFor =
-  (projectDirEnvs: readonly string[]) =>
-  (name: string, raw: string, env: NodeJS.ProcessEnv = process.env): ParsedHook | undefined => {
-    const input = parseJson(raw)
-    if (!isObject(input)) return undefined
-    const sessionId = text(input, 'session_id') ?? text(input, 'sessionId')
-    if (sessionId === undefined) return undefined
-    const cwd = resolve(text(input, 'cwd') ?? process.cwd())
-    const fromEnv = projectDirEnvs.some((name) => env[name] !== undefined && env[name] !== '')
-    const remembered = fromEnv || name === 'session-start' ? undefined : sessionRoot(sessionId)
-    const projectRoot = remembered ?? resolveProjectRoot(cwd, env, projectDirEnvs)
-    if (!fromEnv && name === 'session-start') rememberSessionRoot(sessionId, projectRoot)
-    const event = toEvent(name, input, { projectRoot, cwd })
-    if (event === undefined) return undefined
-    const agentId = text(input, 'agent_id')
-    const role = env[ROLE_ENV]?.trim()
-    const agentType = text(input, 'agent_type')
-    const base: EventBase = {
-      sessionId,
-      projectRoot,
-      cwd,
-      ...(agentId === undefined ? {} : { agentId }),
-      ...(agentType === undefined || agentType === '' ? {} : { agentType }),
-      ...(role === undefined || role === '' ? {} : { role: roleOf(role) }),
-    }
-    return { event, base }
+const extraBaseOf = (input: Json): Pick<EventBase, 'agentId' | 'agentType'> => {
+  const agentId = text(input, 'agent_id')
+  const agentType = text(input, 'agent_type')
+  return {
+    ...(agentId === undefined ? {} : { agentId }),
+    ...(agentType === undefined || agentType === '' ? {} : { agentType }),
   }
+}
+
+const parserFor = (projectDirEnvs: readonly string[]): AgentAdapter['parseHookInput'] =>
+  buildHookParser({
+    projectDirEnvs,
+    sessionId: (input) => text(input, 'session_id') ?? text(input, 'sessionId'),
+    cwd: (input) => resolve(text(input, 'cwd') ?? process.cwd()),
+    toEvent,
+    extraBase: extraBaseOf,
+  })
 
 export const parseHookInput = parserFor([JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude])
 

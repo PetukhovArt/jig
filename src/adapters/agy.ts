@@ -2,13 +2,11 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { NATIVE_RULES } from '../context/native'
 import { pathsInCommand } from '../context/touched'
-import { resolveProjectRoot, toProjectPath } from '../core/paths'
-import { ROLE_ENV, roleOf } from '../hook/agent-report'
-import type { EditPair, EventBase, JigEvent, Outcome } from '../hook/types'
-import type { AgentAdapter, ParsedHook } from './adapter'
+import { toProjectPath } from '../core/paths'
+import type { EditPair, JigEvent, Outcome } from '../hook/types'
+import type { AgentAdapter } from './adapter'
 import { JIG_PROJECT_DIR } from './project-dir'
-import { rememberSessionRoot, sessionRoot } from './session-root'
-import { absoluteOf, isObject, parseJson, readCurrent, text, type Json, type PathContext } from './shared'
+import { absoluteOf, buildHookParser, isObject, readCurrent, text, type Json, type PathContext } from './shared'
 
 const SHELL_CALL = 'shell'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
@@ -141,27 +139,12 @@ const cwdOf = (input: Json): string => {
   return resolve(process.cwd())
 }
 
-export const parseAgyHookInput = (name: string, raw: string, env: NodeJS.ProcessEnv = process.env): ParsedHook | undefined => {
-  const input = parseJson(raw)
-  if (!isObject(input)) return undefined
-  const sessionId = text(input, 'conversationId') ?? text(input, 'sessionId')
-  if (sessionId === undefined || sessionId === '') return undefined
-  const cwd = cwdOf(input)
-  const fromEnv = env[JIG_PROJECT_DIR] !== undefined && env[JIG_PROJECT_DIR] !== ''
-  const remembered = fromEnv || name === 'session-start' ? undefined : sessionRoot(sessionId)
-  const projectRoot = remembered ?? resolveProjectRoot(cwd, env, [JIG_PROJECT_DIR])
-  if (!fromEnv && name === 'session-start') rememberSessionRoot(sessionId, projectRoot)
-  const event = toEvent(name, input, { projectRoot, cwd })
-  if (event === undefined) return undefined
-  const role = env[ROLE_ENV]?.trim()
-  const base: EventBase = {
-    sessionId,
-    projectRoot,
-    cwd,
-    ...(role === undefined || role === '' ? {} : { role: roleOf(role) }),
-  }
-  return { event, base }
-}
+export const parseAgyHookInput: AgentAdapter['parseHookInput'] = buildHookParser({
+  projectDirEnvs: [JIG_PROJECT_DIR],
+  sessionId: (input) => text(input, 'conversationId') ?? text(input, 'sessionId'),
+  cwd: cwdOf,
+  toEvent,
+})
 
 const injectSystemMessage = (message: string): string =>
   JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: message } }] })

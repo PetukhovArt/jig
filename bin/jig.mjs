@@ -274,7 +274,6 @@ var CODEX_HOOKS = [
   { event: "Stop", hook: "stop", timeout: 120 }
 ];
 var MARKER = "_jigManaged";
-var USAGE = "usage: jig hooks codex|opencode|agy [--install | --uninstall]";
 var LEGACY_OPENCODE_EXPORT = "export { JigPlugin } from ";
 var OPENCODE_PINNED = "const PINNED_ROOT = ";
 var OPENCODE_EXPORT = "export const JigPlugin = ";
@@ -310,62 +309,72 @@ ${OPENCODE_EXPORT}await loadJig(PINNED_ROOT)
 `;
 };
 var isJigFile = (text4) => text4.startsWith(OPENCODE_PINNED) || text4.startsWith(LEGACY_OPENCODE_EXPORT);
-var runOpencode = (action) => {
-  const shim = opencodeLoader(resolvePluginRoot());
-  if (action === void 0) {
-    process.stdout.write(shim);
-    return 0;
-  }
-  if (action !== "--install" && action !== "--uninstall") throw new Error(USAGE);
-  const path2 = join3(opencodeHome(), "plugin", "jig.js");
-  if (action === "--install") {
-    mkdirSync3(dirname2(path2), { recursive: true });
-    writeFileSync3(path2, shim);
-  } else if (existsSync3(path2) && isJigFile(readFileSync3(path2, "utf8"))) {
-    rmSync2(path2);
-  }
-  process.stdout.write(`${action === "--install" ? "installed the jig plugin in" : "removed the jig plugin from"} ${toSlash(path2)}
-`);
-  return 0;
-};
-var runAgy = (action) => {
-  const pluginRoot = resolvePluginRoot();
-  if (action === void 0) {
-    process.stdout.write(`${JSON.stringify(agyHooksJson(pluginRoot), null, 2)}
-`);
-    return 0;
-  }
-  if (action !== "--install" && action !== "--uninstall") throw new Error(USAGE);
-  const target = agyPluginDir();
-  if (action === "--install") {
-    installAgyPlugin(pluginRoot, target);
-  } else {
-    uninstallAgyPlugin(target);
-  }
-  process.stdout.write(`${action === "--install" ? "installed the jig plugin in" : "removed the jig plugin from"} ${toSlash(target)}
-`);
-  return 0;
-};
-var runHooks = (args) => {
-  const [agent, action] = args;
-  if (agent === "opencode") return runOpencode(action);
-  if (agent === "agy") return runAgy(action);
-  if (agent !== "codex") throw new Error(USAGE);
-  const entries = entriesFor(resolvePluginRoot());
-  if (action === void 0) {
-    process.stdout.write(`${JSON.stringify({ hooks: entries }, null, 2)}
-`);
-    return 0;
-  }
-  if (action !== "--install" && action !== "--uninstall") throw new Error(USAGE);
-  const path2 = join3(codexHome(), "hooks.json");
+var writeCodexHooks = (path2, pluginRoot) => {
   const file = readHooks(path2);
   const kept = withoutJig(file.hooks ?? {});
-  const hooks = action === "--uninstall" ? kept : Object.fromEntries([.../* @__PURE__ */ new Set([...Object.keys(kept), ...Object.keys(entries)])].map((event) => [event, [...kept[event] ?? [], ...entries[event] ?? []]]));
+  const entries = pluginRoot === void 0 ? void 0 : entriesFor(pluginRoot);
+  const hooks = entries === void 0 ? kept : Object.fromEntries(
+    [.../* @__PURE__ */ new Set([...Object.keys(kept), ...Object.keys(entries)])].map((event) => [
+      event,
+      [...kept[event] ?? [], ...entries[event] ?? []]
+    ])
+  );
   mkdirSync3(dirname2(path2), { recursive: true });
   writeFileSync3(path2, `${JSON.stringify({ ...file, hooks }, null, 2)}
 `);
-  process.stdout.write(`${action === "--install" ? "installed jig hooks in" : "removed jig hooks from"} ${toSlash(path2)}
+};
+var codexInstaller = {
+  noun: "jig hooks",
+  render: (pluginRoot) => `${JSON.stringify({ hooks: entriesFor(pluginRoot) }, null, 2)}
+`,
+  target: () => join3(codexHome(), "hooks.json"),
+  install: (pluginRoot, target) => writeCodexHooks(target, pluginRoot),
+  uninstall: (target) => writeCodexHooks(target, void 0)
+};
+var opencodeInstaller = {
+  noun: "the jig plugin",
+  render: opencodeLoader,
+  target: () => join3(opencodeHome(), "plugin", "jig.js"),
+  install: (pluginRoot, target) => {
+    mkdirSync3(dirname2(target), { recursive: true });
+    writeFileSync3(target, opencodeLoader(pluginRoot));
+  },
+  uninstall: (target) => {
+    if (existsSync3(target) && isJigFile(readFileSync3(target, "utf8"))) rmSync2(target);
+  }
+};
+var agyInstaller = {
+  noun: "the jig plugin",
+  render: (pluginRoot) => `${JSON.stringify(agyHooksJson(pluginRoot), null, 2)}
+`,
+  target: agyPluginDir,
+  install: installAgyPlugin,
+  uninstall: uninstallAgyPlugin
+};
+var HOOK_INSTALLERS = {
+  codex: codexInstaller,
+  opencode: opencodeInstaller,
+  agy: agyInstaller
+};
+var USAGE = `usage: jig hooks ${Object.keys(HOOK_INSTALLERS).join("|")} [--install | --uninstall]`;
+var runHooks = (args) => {
+  const [agent, action] = args;
+  const installer = agent !== void 0 && Object.hasOwn(HOOK_INSTALLERS, agent) ? HOOK_INSTALLERS[agent] : void 0;
+  if (installer === void 0) throw new Error(USAGE);
+  const pluginRoot = resolvePluginRoot();
+  if (action === void 0) {
+    process.stdout.write(installer.render(pluginRoot));
+    return 0;
+  }
+  if (action !== "--install" && action !== "--uninstall") throw new Error(USAGE);
+  const target = installer.target();
+  if (action === "--install") {
+    installer.install(pluginRoot, target);
+  } else {
+    installer.uninstall(target);
+  }
+  const verb = action === "--install" ? `installed ${installer.noun} in` : `removed ${installer.noun} from`;
+  process.stdout.write(`${verb} ${toSlash(target)}
 `);
   return 0;
 };
@@ -5297,6 +5306,10 @@ var pathsInPatch = (patch, cwd) => {
   return [...new Set(paths.filter(Boolean).map((path2) => isAbsolute7(path2) ? path2 : resolve11(cwd, path2)))];
 };
 
+// src/adapters/shared.ts
+import { readFileSync as readFileSync26 } from "node:fs";
+import { isAbsolute as isAbsolute8, resolve as resolve12 } from "node:path";
+
 // src/adapters/session-root.ts
 import { mkdirSync as mkdirSync11, readdirSync as readdirSync10, readFileSync as readFileSync25, rmSync as rmSync6, statSync as statSync9, writeFileSync as writeFileSync7 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -5329,8 +5342,6 @@ var sessionRoot = (sessionId) => {
 };
 
 // src/adapters/shared.ts
-import { readFileSync as readFileSync26 } from "node:fs";
-import { isAbsolute as isAbsolute8, resolve as resolve12 } from "node:path";
 var isObject2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text = (object, key) => {
   const value = object[key];
@@ -5350,6 +5361,28 @@ var parseJson = (raw) => {
   } catch {
     return void 0;
   }
+};
+var buildHookParser = (spec2) => (name, raw, env = process.env) => {
+  const input = parseJson(raw);
+  if (!isObject2(input)) return void 0;
+  const sessionId = spec2.sessionId(input);
+  if (sessionId === void 0 || sessionId === "") return void 0;
+  const cwd = spec2.cwd(input);
+  const fromEnv = spec2.projectDirEnvs.some((key) => env[key] !== void 0 && env[key] !== "");
+  const remembered = fromEnv || name === "session-start" ? void 0 : sessionRoot(sessionId);
+  const projectRoot = remembered ?? resolveProjectRoot(cwd, env, spec2.projectDirEnvs);
+  if (!fromEnv && name === "session-start") rememberSessionRoot(sessionId, projectRoot);
+  const event = spec2.toEvent(name, input, { projectRoot, cwd });
+  if (event === void 0) return void 0;
+  const role = env[ROLE_ENV]?.trim();
+  const base = {
+    sessionId,
+    projectRoot,
+    cwd,
+    ...spec2.extraBase?.(input) ?? {},
+    ...role === void 0 || role === "" ? {} : { role: roleOf(role) }
+  };
+  return { event, base };
 };
 
 // src/adapters/agy.ts
@@ -5474,27 +5507,12 @@ var cwdOf = (input) => {
   if (Array.isArray(workspaces) && typeof workspaces[0] === "string" && workspaces[0] !== "") return resolve13(workspaces[0]);
   return resolve13(process.cwd());
 };
-var parseAgyHookInput = (name, raw, env = process.env) => {
-  const input = parseJson(raw);
-  if (!isObject2(input)) return void 0;
-  const sessionId = text(input, "conversationId") ?? text(input, "sessionId");
-  if (sessionId === void 0 || sessionId === "") return void 0;
-  const cwd = cwdOf(input);
-  const fromEnv = env[JIG_PROJECT_DIR] !== void 0 && env[JIG_PROJECT_DIR] !== "";
-  const remembered = fromEnv || name === "session-start" ? void 0 : sessionRoot(sessionId);
-  const projectRoot = remembered ?? resolveProjectRoot(cwd, env, [JIG_PROJECT_DIR]);
-  if (!fromEnv && name === "session-start") rememberSessionRoot(sessionId, projectRoot);
-  const event = toEvent(name, input, { projectRoot, cwd });
-  if (event === void 0) return void 0;
-  const role = env[ROLE_ENV]?.trim();
-  const base = {
-    sessionId,
-    projectRoot,
-    cwd,
-    ...role === void 0 || role === "" ? {} : { role: roleOf(role) }
-  };
-  return { event, base };
-};
+var parseAgyHookInput = buildHookParser({
+  projectDirEnvs: [JIG_PROJECT_DIR],
+  sessionId: (input) => text(input, "conversationId") ?? text(input, "sessionId"),
+  cwd: cwdOf,
+  toEvent
+});
 var injectSystemMessage = (message) => JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: message } }] });
 var formatAgyOutcome = (kind, outcome) => {
   if (outcome.type === "none") return "";
@@ -5700,31 +5718,21 @@ var toEvent2 = (name, input, paths) => {
       return void 0;
   }
 };
-var parserFor = (projectDirEnvs) => (name, raw, env = process.env) => {
-  const input = parseJson(raw);
-  if (!isObject2(input)) return void 0;
-  const sessionId = text(input, "session_id") ?? text(input, "sessionId");
-  if (sessionId === void 0) return void 0;
-  const cwd = resolve14(text(input, "cwd") ?? process.cwd());
-  const fromEnv = projectDirEnvs.some((name2) => env[name2] !== void 0 && env[name2] !== "");
-  const remembered = fromEnv || name === "session-start" ? void 0 : sessionRoot(sessionId);
-  const projectRoot = remembered ?? resolveProjectRoot(cwd, env, projectDirEnvs);
-  if (!fromEnv && name === "session-start") rememberSessionRoot(sessionId, projectRoot);
-  const event = toEvent2(name, input, { projectRoot, cwd });
-  if (event === void 0) return void 0;
+var extraBaseOf = (input) => {
   const agentId = text(input, "agent_id");
-  const role = env[ROLE_ENV]?.trim();
   const agentType = text(input, "agent_type");
-  const base = {
-    sessionId,
-    projectRoot,
-    cwd,
+  return {
     ...agentId === void 0 ? {} : { agentId },
-    ...agentType === void 0 || agentType === "" ? {} : { agentType },
-    ...role === void 0 || role === "" ? {} : { role: roleOf(role) }
+    ...agentType === void 0 || agentType === "" ? {} : { agentType }
   };
-  return { event, base };
 };
+var parserFor = (projectDirEnvs) => buildHookParser({
+  projectDirEnvs,
+  sessionId: (input) => text(input, "session_id") ?? text(input, "sessionId"),
+  cwd: (input) => resolve14(text(input, "cwd") ?? process.cwd()),
+  toEvent: toEvent2,
+  extraBase: extraBaseOf
+});
 var parseHookInput = parserFor([JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude]);
 var permission = (hookEventName, decision, reason) => JSON.stringify({ hookSpecificOutput: { hookEventName, permissionDecision: decision, permissionDecisionReason: reason } });
 var formatOutcome = (kind, outcome) => {

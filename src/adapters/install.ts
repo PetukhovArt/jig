@@ -26,7 +26,6 @@ const CODEX_HOOKS: readonly HookSpec[] = [
 ]
 
 const MARKER = '_jigManaged'
-const USAGE = 'usage: jig hooks codex|opencode|agy [--install | --uninstall]'
 const LEGACY_OPENCODE_EXPORT = 'export { JigPlugin } from '
 const OPENCODE_PINNED = 'const PINNED_ROOT = '
 const OPENCODE_EXPORT = 'export const JigPlugin = '
@@ -74,58 +73,85 @@ const opencodeLoader = (pluginRoot: string): string => {
 
 const isJigFile = (text: string): boolean => text.startsWith(OPENCODE_PINNED) || text.startsWith(LEGACY_OPENCODE_EXPORT)
 
-const runOpencode = (action: string | undefined): number => {
-  const shim = opencodeLoader(resolvePluginRoot())
-  if (action === undefined) {
-    process.stdout.write(shim)
-    return 0
-  }
-  if (action !== '--install' && action !== '--uninstall') throw new Error(USAGE)
-  const path = join(opencodeHome(), 'plugin', 'jig.js')
-  if (action === '--install') {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, shim)
-  } else if (existsSync(path) && isJigFile(readFileSync(path, 'utf8'))) {
-    rmSync(path)
-  }
-  process.stdout.write(`${action === '--install' ? 'installed the jig plugin in' : 'removed the jig plugin from'} ${toSlash(path)}\n`)
-  return 0
+export interface HookInstaller {
+  noun: string
+  render: (pluginRoot: string) => string
+  target: () => string
+  install: (pluginRoot: string, target: string) => void
+  uninstall: (target: string) => void
 }
 
-const runAgy = (action: string | undefined): number => {
-  const pluginRoot = resolvePluginRoot()
-  if (action === undefined) {
-    process.stdout.write(`${JSON.stringify(agyHooksJson(pluginRoot), null, 2)}\n`)
-    return 0
-  }
-  if (action !== '--install' && action !== '--uninstall') throw new Error(USAGE)
-  const target = agyPluginDir()
-  if (action === '--install') {
-    installAgyPlugin(pluginRoot, target)
-  } else {
-    uninstallAgyPlugin(target)
-  }
-  process.stdout.write(`${action === '--install' ? 'installed the jig plugin in' : 'removed the jig plugin from'} ${toSlash(target)}\n`)
-  return 0
+const writeCodexHooks = (path: string, pluginRoot: string | undefined): void => {
+  const file = readHooks(path)
+  const kept = withoutJig(file.hooks ?? {})
+  const entries = pluginRoot === undefined ? undefined : entriesFor(pluginRoot)
+  const hooks =
+    entries === undefined
+      ? kept
+      : Object.fromEntries(
+          [...new Set([...Object.keys(kept), ...Object.keys(entries)])].map((event) => [
+            event,
+            [...(kept[event] ?? []), ...(entries[event] ?? [])],
+          ]),
+        )
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, `${JSON.stringify({ ...file, hooks }, null, 2)}\n`)
 }
+
+const codexInstaller: HookInstaller = {
+  noun: 'jig hooks',
+  render: (pluginRoot) => `${JSON.stringify({ hooks: entriesFor(pluginRoot) }, null, 2)}\n`,
+  target: () => join(codexHome(), 'hooks.json'),
+  install: (pluginRoot, target) => writeCodexHooks(target, pluginRoot),
+  uninstall: (target) => writeCodexHooks(target, undefined),
+}
+
+const opencodeInstaller: HookInstaller = {
+  noun: 'the jig plugin',
+  render: opencodeLoader,
+  target: () => join(opencodeHome(), 'plugin', 'jig.js'),
+  install: (pluginRoot, target) => {
+    mkdirSync(dirname(target), { recursive: true })
+    writeFileSync(target, opencodeLoader(pluginRoot))
+  },
+  uninstall: (target) => {
+    if (existsSync(target) && isJigFile(readFileSync(target, 'utf8'))) rmSync(target)
+  },
+}
+
+const agyInstaller: HookInstaller = {
+  noun: 'the jig plugin',
+  render: (pluginRoot) => `${JSON.stringify(agyHooksJson(pluginRoot), null, 2)}\n`,
+  target: agyPluginDir,
+  install: installAgyPlugin,
+  uninstall: uninstallAgyPlugin,
+}
+
+export const HOOK_INSTALLERS: Readonly<Record<string, HookInstaller>> = {
+  codex: codexInstaller,
+  opencode: opencodeInstaller,
+  agy: agyInstaller,
+}
+
+const USAGE = `usage: jig hooks ${Object.keys(HOOK_INSTALLERS).join('|')} [--install | --uninstall]`
 
 export const runHooks: Command = (args) => {
   const [agent, action] = args
-  if (agent === 'opencode') return runOpencode(action)
-  if (agent === 'agy') return runAgy(action)
-  if (agent !== 'codex') throw new Error(USAGE)
-  const entries = entriesFor(resolvePluginRoot())
+  const installer = agent !== undefined && Object.hasOwn(HOOK_INSTALLERS, agent) ? HOOK_INSTALLERS[agent] : undefined
+  if (installer === undefined) throw new Error(USAGE)
+  const pluginRoot = resolvePluginRoot()
   if (action === undefined) {
-    process.stdout.write(`${JSON.stringify({ hooks: entries }, null, 2)}\n`)
+    process.stdout.write(installer.render(pluginRoot))
     return 0
   }
   if (action !== '--install' && action !== '--uninstall') throw new Error(USAGE)
-  const path = join(codexHome(), 'hooks.json')
-  const file = readHooks(path)
-  const kept = withoutJig(file.hooks ?? {})
-  const hooks = action === '--uninstall' ? kept : Object.fromEntries([...new Set([...Object.keys(kept), ...Object.keys(entries)])].map((event) => [event, [...(kept[event] ?? []), ...(entries[event] ?? [])]]))
-  mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, `${JSON.stringify({ ...file, hooks }, null, 2)}\n`)
-  process.stdout.write(`${action === '--install' ? 'installed jig hooks in' : 'removed jig hooks from'} ${toSlash(path)}\n`)
+  const target = installer.target()
+  if (action === '--install') {
+    installer.install(pluginRoot, target)
+  } else {
+    installer.uninstall(target)
+  }
+  const verb = action === '--install' ? `installed ${installer.noun} in` : `removed ${installer.noun} from`
+  process.stdout.write(`${verb} ${toSlash(target)}\n`)
   return 0
 }
