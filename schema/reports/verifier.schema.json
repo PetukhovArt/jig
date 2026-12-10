@@ -32,6 +32,35 @@
       },
       "if": { "required": ["status"], "properties": { "status": { "enum": ["done", "issues"] } } },
       "then": { "required": ["verdict"] }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "PASS" } } },
+      "then": {
+        "properties": {
+          "notChecked": { "maxItems": 0 },
+          "items": {
+            "items": {
+              "properties": {
+                "result": { "const": "passed" }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "PASS+NOTES" } } },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "result": { "enum": ["passed", "not checked"] }
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }

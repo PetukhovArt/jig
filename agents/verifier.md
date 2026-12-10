@@ -14,12 +14,12 @@ Input: the task, its acceptance items or scenario ids, the branch or worktree, h
 
 For each item, in order:
 1. Pick the strongest check you can run: the replay step named by the scenario ID in the running app, then a test that exercises the behavior, then a command whose output shows it. Reading the code is not a check.
-2. A check on the running app: start it if the brief says so, run `jig slot ready <N>` when the project sets `slots.ready`, then drive it as its user.
+2. A check on the running app: if the app is not already running, start a slot (`jig slot up <N>` or the start command from the brief or project instructions), run `jig slot ready <N>` when the project sets `slots.ready`, then drive it as its user; stop what you started at the end. Mark it `not checked` only after you tried to start it and it failed, with the command and error.
 3. Run it and keep what it printed. The item is passed only if the output shows the promised behavior; failed if it shows something else; not checked if nothing you could run reaches it, with the reason.
 
 Hidden scenarios (`HID-<n>`, written for you and never shown to the implementer) are items like the visible ones, checked the same way and reported apart. A hidden scenario that demands what the plan card and the ticket do not say is not a failure: it is a question for the person. Then record no verdict and leave `verdict` out of the json block, end with `STATUS: question`, the scenario and the missing part of the spec in `questions`; the answer starts verification again.
 
-When the brief says the branch goes to a merge request, also run `jig pre-mr` once and read its UI receipt lines: a missing receipt is a failed item, a waived check (`Not proven:`) is a not-checked one.
+When the branch goes to a merge request or `.jig/config.jsonc` configures `ui`, also run `jig pre-mr` once and read its UI receipt lines: a missing receipt is a failed item, a waived check (`Not proven:`) is a not-checked one.
 
 Verdict: `FAIL` if any item failed; `PASS+NOTES` if none failed but one is not checked; `PASS` only if every item passed by a check you ran. Record it:
 

@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { git } from '../src/core/git'
 import { readJournal } from '../src/core/journal'
+import { reportProblems } from '../src/hook/agent-report'
 import { preMr, skipVerify, type PreMrContext } from '../src/pre-mr/pre-mr'
 import { appendRow, journalLocation } from '../src/task-status/task-status'
 
@@ -139,6 +140,63 @@ describe('jig pre-mr', () => {
   it('records a break-it result', () => {
     expect(run(['break-it', 'no bugs found; offline mode not tested'])).toBe(0)
     expect(readJournal(root).find((record) => record.kind === 'break-it')).toMatchObject({ message: 'no bugs found; offline mode not tested' })
+  })
+
+  it('refuses PASS with not-checked items, non-FAIL with failed items, and non-FAIL with missing UI receipts', () => {
+    write(root, 'src/a.ts', 'export const a = 2\n')
+
+    expect(run(['verdict', 'PASS', 'AC1: test -> passed; AC2: live app -> not checked: server down'])).toBe(1)
+    expect(stderr()).toContain('cannot record PASS: evidence has not-checked items (AC2)')
+
+    err = []
+    expect(run(['verdict', 'PASS+NOTES', 'AC1: test -> failed: exit 1'])).toBe(1)
+    expect(stderr()).toContain('cannot record PASS+NOTES: evidence has failed items (AC1)')
+
+    write(root, '.jig/config.jsonc', '{ "ui": { "targets": [{ "name": "web", "runtime": "browser", "proof": "auto", "widths": [1280] }], "themes": [{ "name": "light" }] } }\n')
+    err = []
+    expect(run(['verdict', 'PASS', 'AC1: test -> passed'])).toBe(1)
+    expect(stderr()).toContain('cannot record PASS: missing UI receipts (ui-scope)')
+
+    err = []
+    expect(run(['verdict', 'FAIL', 'UI: jig pre-mr -> failed: missing ui-scope'])).toBe(0)
+  })
+})
+
+describe('verifier report schema', () => {
+  const schema = resolve(__dirname, '..', 'schema', 'reports', 'verifier.schema.json')
+  const report = (overrides: Record<string, unknown>): string => {
+    const body = {
+      status: 'done',
+      summary: 'checked',
+      evidence: ['vitest -> ok'],
+      notChecked: [],
+      decisions: [],
+      questions: [],
+      verdict: 'PASS',
+      items: [{ item: 'AC1', set: 'visible', check: 'vitest', result: 'passed' }],
+      ...overrides,
+    }
+    return `STATUS: ${body.status}\n\n\`\`\`json\n${JSON.stringify(body)}\n\`\`\`\n`
+  }
+
+  it('rejects PASS with non-empty notChecked or non-passed items, and PASS+NOTES with failed items', () => {
+    expect(reportProblems(report({}), schema)).toEqual([])
+    expect(reportProblems(report({ notChecked: ['live UI skipped'] }), schema)).toContain('$.notChecked: expected at most 0 items')
+    expect(
+      reportProblems(report({ items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'not checked' }] }), schema),
+    ).toContain('$.items[0].result: expected "passed"')
+    expect(
+      reportProblems(
+        report({ status: 'issues', verdict: 'PASS+NOTES', notChecked: ['live UI'], items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'not checked' }] }),
+        schema,
+      ),
+    ).toEqual([])
+    expect(
+      reportProblems(
+        report({ status: 'issues', verdict: 'PASS+NOTES', items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'failed' }] }),
+        schema,
+      ),
+    ).toContain('$.items[0].result: expected one of "passed", "not checked"')
   })
 })
 

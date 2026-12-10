@@ -12,7 +12,7 @@ import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths, type Fil
 import { logToActiveJournal } from '../task-status/task-status'
 import { listWorktrees } from '../worktree/list'
 import { formatRisk, isRiskLevel, RISK_HINT, riskFloor, riskJson, riskVerdict, type RiskVerdict } from './risk'
-import { type Evidence, verifierEvidence, verifierNotChecked } from './evidence'
+import { type Evidence, verdictItems, verifierEvidence, verifierNotChecked } from './evidence'
 import { breakItMinutes, scopeOf, SCOPE_HINT, uiRequirements } from './ui-requirements'
 
 export const VERIFY_LEVELS = ['unit-test', 'type-check', 'none'] as const
@@ -421,11 +421,49 @@ const recordRisk = (args: string[], ctx: PreMrContext): number => {
   return 0
 }
 
+const baseForVerdict = (root: string): ReturnType<typeof resolveBase> | undefined => {
+  for (const candidate of [undefined, 'main', 'develop', 'master']) {
+    try {
+      return resolveBase(root, candidate, 'pre-mr', [])
+    } catch {
+      continue
+    }
+  }
+  return undefined
+}
+
+const missingUiGaps = (root: string, snap: { head: string; tree: string }): Gap[] => {
+  const config = loadConfig(root)
+  if (config.ui === undefined) return []
+  const base = baseForVerdict(root)
+  if (base === undefined) return []
+  const files = [...new Set([...base.stats.map((stat) => stat.path), ...untrackedPaths(root, [])])]
+  const verdict = evaluate({ root, mergeBase: base.mergeBase, head: snap.head, tree: snap.tree, files, records: recordsOf(root), config })
+  return verdict.type === 'missing' ? verdict.gaps : []
+}
+
+const verdictContradiction = (status: (typeof VERDICTS)[number], evidence: string, root: string, snap: { head: string; tree: string }): string | undefined => {
+  if (status === 'FAIL') return undefined
+  const items = verdictItems(evidence)
+  const failed = items.filter((item) => item.result === 'failed').map((item) => item.item || item.check)
+  if (failed.length > 0) return `cannot record ${status}: evidence has failed items (${failed.join(', ')}); record FAIL`
+  const notChecked = items.filter((item) => item.result === 'not checked').map((item) => item.item || item.check)
+  if (status === 'PASS' && notChecked.length > 0) return `cannot record PASS: evidence has not-checked items (${notChecked.join(', ')}); use PASS+NOTES`
+  const gaps = missingUiGaps(root, snap)
+  if (gaps.length > 0) return `cannot record ${status}: missing UI receipts (${gaps.map((gap) => gap.rule).join(', ')}); record them or record FAIL`
+  return undefined
+}
+
 const recordVerdict = (args: string[], ctx: PreMrContext): number => {
   const [status, ...rest] = args
   if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE)
   const evidence = textArgument(rest, VERDICT_USAGE)
   const root = requireRoot(ctx.cwd)
+  const problem = verdictContradiction(status, evidence, root, snapshot(root))
+  if (problem !== undefined) {
+    ctx.io.err(`jig: ${problem}\n`)
+    return EXIT_MISSING
+  }
   ensureJigDir(root)
   const entry = record(root, { kind: 'verdict', rule: status, message: evidence, ...snapshot(root) })
   mirror(root, `verdict:${status}`, { evidence })

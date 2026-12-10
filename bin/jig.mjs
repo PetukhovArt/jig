@@ -10357,11 +10357,47 @@ var recordRisk = (args, ctx) => {
 `);
   return 0;
 };
+var baseForVerdict = (root) => {
+  for (const candidate of [void 0, "main", "develop", "master"]) {
+    try {
+      return resolveBase(root, candidate, "pre-mr", []);
+    } catch {
+      continue;
+    }
+  }
+  return void 0;
+};
+var missingUiGaps = (root, snap) => {
+  const config = loadConfig(root);
+  if (config.ui === void 0) return [];
+  const base = baseForVerdict(root);
+  if (base === void 0) return [];
+  const files = [.../* @__PURE__ */ new Set([...base.stats.map((stat) => stat.path), ...untrackedPaths(root, [])])];
+  const verdict2 = evaluate({ root, mergeBase: base.mergeBase, head: snap.head, tree: snap.tree, files, records: recordsOf(root), config });
+  return verdict2.type === "missing" ? verdict2.gaps : [];
+};
+var verdictContradiction = (status, evidence, root, snap) => {
+  if (status === "FAIL") return void 0;
+  const items = verdictItems(evidence);
+  const failed2 = items.filter((item) => item.result === "failed").map((item) => item.item || item.check);
+  if (failed2.length > 0) return `cannot record ${status}: evidence has failed items (${failed2.join(", ")}); record FAIL`;
+  const notChecked = items.filter((item) => item.result === "not checked").map((item) => item.item || item.check);
+  if (status === "PASS" && notChecked.length > 0) return `cannot record PASS: evidence has not-checked items (${notChecked.join(", ")}); use PASS+NOTES`;
+  const gaps = missingUiGaps(root, snap);
+  if (gaps.length > 0) return `cannot record ${status}: missing UI receipts (${gaps.map((gap) => gap.rule).join(", ")}); record them or record FAIL`;
+  return void 0;
+};
 var recordVerdict = (args, ctx) => {
   const [status, ...rest] = args;
   if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE);
   const evidence = textArgument(rest, VERDICT_USAGE);
   const root = requireRoot(ctx.cwd);
+  const problem = verdictContradiction(status, evidence, root, snapshot2(root));
+  if (problem !== void 0) {
+    ctx.io.err(`jig: ${problem}
+`);
+    return EXIT_MISSING;
+  }
   ensureJigDir(root);
   const entry = record(root, { kind: "verdict", rule: status, message: evidence, ...snapshot2(root) });
   mirror(root, `verdict:${status}`, { evidence });

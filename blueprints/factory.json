@@ -87,7 +87,7 @@
       "state": "verify",
       "role": "jig:verifier",
       "report": "schema/reports/verifier.schema.json",
-      "inputs": ["ticket", "plan", "examine", "implement", "worktree"],
+      "inputs": ["ticket", "plan", "decisions", "examine", "implement", "worktree"],
       "exits": [
         { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
         { "when": { "field": "verdict", "in": ["FAIL"] }, "to": "implement", "rounds": 3 },
