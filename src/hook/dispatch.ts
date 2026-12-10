@@ -73,6 +73,26 @@ const openSession = (ctx: HookContext): SessionState =>
 const contextOf = (parts: readonly string[]): Outcome =>
   parts.length === 0 ? NONE : { type: 'context', text: parts.join('\n') }
 
+const deliverPostTool = (ctx: HookContext, state: SessionState, parts: readonly string[]): Outcome => {
+  if (parts.length === 0) return NONE
+  if (ctx.buffersPostToolContext !== true) return contextOf(parts)
+  const queued = state.pendingContext?.[ctx.agent] ?? []
+  state.pendingContext = { ...state.pendingContext, [ctx.agent]: [...queued, parts.join('\n')] }
+  return NONE
+}
+
+const flushPendingContext = (ctx: HookContext): Outcome => {
+  const state = readState(ctx.projectRoot, ctx.sessionId)
+  const queued = state?.pendingContext?.[ctx.agent]
+  if (state === undefined || queued === undefined || queued.length === 0) return NONE
+  const rest = { ...state.pendingContext }
+  delete rest[ctx.agent]
+  if (Object.keys(rest).length === 0) delete state.pendingContext
+  else state.pendingContext = rest
+  writeState(ctx.projectRoot, state)
+  return contextOf(queued)
+}
+
 const compactRunLine = (ctx: HookContext, now: number): string | undefined => {
   try {
     return activeRunContext(ctx.projectRoot, new Date(now))
@@ -203,8 +223,9 @@ const touch = (event: EventOf<'touch'>, ctx: HookContext): Outcome => {
     }
   }
   const parts = rulesFor(ctx, state, event.paths)
+  const outcome = deliverPostTool(ctx, state, parts)
   writeState(ctx.projectRoot, state)
-  return contextOf(parts)
+  return outcome
 }
 
 const instructionsLoaded = (event: EventOf<'instructions-loaded'>, ctx: HookContext): Outcome => {
@@ -232,6 +253,14 @@ const prompt = (event: EventOf<'prompt'>, ctx: HookContext): Outcome => {
   ctx.turn = state.turn
   writeState(ctx.projectRoot, state)
   return NONE
+}
+
+const preInvocation = (event: EventOf<'pre-invocation'>, ctx: HookContext): Outcome => {
+  if (event.invocationNum === 0) {
+    const gated = prompt({ kind: 'prompt', ...(event.text === undefined ? {} : { text: event.text }) }, ctx)
+    if (gated.type !== 'none') return gated
+  }
+  return flushPendingContext(ctx)
 }
 
 const gateFile = (event: FileEdit, ctx: HookContext): Outcome => {
@@ -297,15 +326,16 @@ const postEdit = async (files: readonly string[], ctx: HookContext): Promise<Out
   const findingLines = collapseFindings(toolFindings)
   const worktreeNote = noteOf(ctx, () => cwdWorktreeNote(ctx, state))
   const rules = rulesFor(ctx, state, files.map((file) => absoluteIn(ctx, file)))
+  const outcome = deliverPostTool(ctx, state, [...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote])
   writeState(ctx.projectRoot, state)
-  return contextOf([...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote])
+  return outcome
 }
 
 const roleOfCall = (ctx: HookContext): string | undefined =>
   ctx.agentType !== undefined && JIG_AGENT.test(ctx.agentType) ? roleOf(ctx.agentType) : ctx.role
 
 const preSpawn = (event: EventOf<'pre-spawn'>): Outcome =>
-  JIG_AGENT.test(event.agentType) && roleOf(event.agentType) === IMPLEMENTER && holdsHiddenScenarios(event.prompt) ? { type: 'deny', reason: HIDDEN_DENIAL } : NONE
+  roleOf(event.agentType) === IMPLEMENTER && holdsHiddenScenarios(event.prompt) ? { type: 'deny', reason: HIDDEN_DENIAL } : NONE
 
 const preShell = (event: EventOf<'pre-shell'>, ctx: HookContext): Outcome => {
   const denial = roleShellDenial(roleOfCall(ctx), event.command ?? '')
@@ -337,8 +367,9 @@ const postShell = (event: EventOf<'post-shell'>, ctx: HookContext): Outcome => {
   if (call !== undefined) attributeShellChanges(ctx, state, call.snapshot)
   const before = call?.worktrees
   const worktreeNote = before === undefined ? [] : noteOf(ctx, () => newWorktreesNote(ctx, state, before))
+  const outcome = deliverPostTool(ctx, state, [...rules, ...worktreeNote])
   writeState(ctx.projectRoot, state)
-  return contextOf([...rules, ...worktreeNote])
+  return outcome
 }
 
 const AGENT_PATH = /\S*[\\/]agents[\\/]([\w-]+)\.md\b/g
@@ -399,6 +430,8 @@ const route = (event: JigEvent, ctx: HookContext): Outcome | Promise<Outcome> =>
       return compact(ctx)
     case 'prompt':
       return prompt(event, ctx)
+    case 'pre-invocation':
+      return preInvocation(event, ctx)
     case 'pre-edit':
       return preEdit(event, ctx)
     case 'pre-patch':
@@ -449,7 +482,16 @@ export const handleHook = async (
     return ''
   }
   if (parsed === undefined) return ''
-  const outcome = await dispatch(parsed.event, { ...parsed.base, attributesShell: adapter.attributesShell, native: adapter.native }, resolvePluginRoot(env))
+  const outcome = await dispatch(
+    parsed.event,
+    {
+      ...parsed.base,
+      attributesShell: adapter.attributesShell,
+      ...(adapter.buffersPostToolContext === true ? { buffersPostToolContext: true } : {}),
+      native: adapter.native,
+    },
+    resolvePluginRoot(env),
+  )
   return adapter.formatOutcome(parsed.event.kind, outcome)
 }
 

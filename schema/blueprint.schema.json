@@ -11,6 +11,10 @@
     "blueprint": { "const": 1, "description": "The format version; a runner supports a version, not a harness" },
     "name": { "type": "string", "minLength": 1 },
     "description": { "type": "string" },
+    "session": {
+      "enum": ["single", "per-stage"],
+      "description": "single: one coordinator session per ticket delegates each stage to its role subagent (default); per-stage: a separate top-level session per stage"
+    },
     "states": {
       "type": "array",
       "minItems": 1,
@@ -37,7 +41,7 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "state": { "$ref": "#/$defs/id" },
-          "role": { "type": "string", "minLength": 1, "description": "The agent type, jig:<role>; the runner starts it as a subagent or as a session with JIG_ROLE" },
+          "role": { "type": "string", "minLength": 1, "description": "The agent type, jig:<role>; the coordinator invokes it as a subagent inside the ticket's single session (or as a session with JIG_ROLE on hosts without subagents)" },
           "report": { "type": "string", "minLength": 1, "description": "The role's report schema, relative to the blueprint's repository: schema/reports/<role>.schema.json" },
           "description": { "type": "string" },
           "inputs": {

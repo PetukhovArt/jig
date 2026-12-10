@@ -14,6 +14,7 @@ export type JigEvent =
   | { kind: 'session-start'; source: SessionSource }
   | { kind: 'compact' }
   | { kind: 'prompt'; text?: string }
+  | { kind: 'pre-invocation'; invocationNum: number; text?: string }
   | ({ kind: 'pre-edit' } & FileEdit)
   | { kind: 'pre-patch'; files: FileEdit[] }
   | { kind: 'post-edit'; file: string }
@@ -38,6 +39,7 @@ export interface EventBase {
   projectRoot: string
   cwd: string
   attributesShell?: boolean
+  buffersPostToolContext?: boolean
   role?: string
   agentType?: string
   native?: NativeRules

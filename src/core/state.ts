@@ -28,6 +28,7 @@ export interface SessionState {
   stop: StopState
   toldWorktrees?: Record<string, string[]>
   toldRules?: Record<string, string[]>
+  pendingContext?: Record<string, string[]>
   launchDir?: string
 }
 

@@ -46,6 +46,7 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 <!-- flows:start -->
 - `afk-mode`: work unattended toward a checkable done condition, or a queue as a stack of merge requests; also a metric climbed over many attempts, and pausing or resuming a session.
 - `bug-fix`: reproduce, find the root cause, fix, prove; also a cause found without a fix, and slowness.
+- `factory`: drive a ticket through the factory blueprint in one coordinator session via role subagents.
 - `feature`: build new behavior with the right data shape, or change structure (refactoring, deepening, a new interface, a design fork, large cross-cutting work), and prove it on the running product.
 - `investigation`: understand code or a decision without changing it; also measure how a change to a skill, flow or agent changes agent behavior.
 - `mr-watching`: drive your open merge requests through conflicts, threads and CI, and land a verified stack when the user says so.

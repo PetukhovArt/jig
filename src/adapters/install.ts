@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { resolvePluginRoot, toSlash } from '../core/paths'
+import { agyHooksJson, agyPluginDir, installAgyPlugin, uninstallAgyPlugin } from './agy-plugin'
 
 type Command = (args: string[]) => number
 
@@ -25,7 +26,7 @@ const CODEX_HOOKS: readonly HookSpec[] = [
 ]
 
 const MARKER = '_jigManaged'
-const USAGE = 'usage: jig hooks codex|opencode [--install | --uninstall]'
+const USAGE = 'usage: jig hooks codex|opencode|agy [--install | --uninstall]'
 const LEGACY_OPENCODE_EXPORT = 'export { JigPlugin } from '
 const OPENCODE_PINNED = 'const PINNED_ROOT = '
 const OPENCODE_EXPORT = 'export const JigPlugin = '
@@ -91,9 +92,27 @@ const runOpencode = (action: string | undefined): number => {
   return 0
 }
 
+const runAgy = (action: string | undefined): number => {
+  const pluginRoot = resolvePluginRoot()
+  if (action === undefined) {
+    process.stdout.write(`${JSON.stringify(agyHooksJson(pluginRoot), null, 2)}\n`)
+    return 0
+  }
+  if (action !== '--install' && action !== '--uninstall') throw new Error(USAGE)
+  const target = agyPluginDir()
+  if (action === '--install') {
+    installAgyPlugin(pluginRoot, target)
+  } else {
+    uninstallAgyPlugin(target)
+  }
+  process.stdout.write(`${action === '--install' ? 'installed the jig plugin in' : 'removed the jig plugin from'} ${toSlash(target)}\n`)
+  return 0
+}
+
 export const runHooks: Command = (args) => {
   const [agent, action] = args
   if (agent === 'opencode') return runOpencode(action)
+  if (agent === 'agy') return runAgy(action)
   if (agent !== 'codex') throw new Error(USAGE)
   const entries = entriesFor(resolvePluginRoot())
   if (action === undefined) {

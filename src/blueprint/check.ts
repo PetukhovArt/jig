@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { SchemaChecker, unsupportedKeywords } from '../core/json-schema'
 import { resolvePluginRoot } from '../core/paths'
 import { childPath, isObject, type Json } from '../core/validator'
+import { reportProblems, reportSchemaFile, roleOf } from '../hook/agent-report'
 
 type Command = (args: string[]) => number
 
@@ -206,10 +207,27 @@ export const blueprintProblems = (pluginRoot: string, file: string): string[] =>
   return problems
 }
 
-const USAGE = 'usage: jig blueprint check [file]   (default: the factory blueprint jig ships)\n'
+const USAGE = 'usage: jig blueprint check [file] | jig blueprint report <role> [file]\n'
 
 export const runBlueprint: Command = (args) => {
-  const [sub, target] = args
+  const [sub, target, fileArg] = args
+  if (sub === 'report') {
+    if (target === undefined || target === '') {
+      process.stderr.write(USAGE)
+      return 2
+    }
+    const pluginRoot = resolvePluginRoot()
+    const role = roleOf(target)
+    const schemaFile = reportSchemaFile(pluginRoot, role)
+    const text = fileArg === undefined ? readFileSync(0, 'utf8') : readFileSync(resolve(fileArg), 'utf8')
+    const problems = reportProblems(text, schemaFile)
+    if (problems.length === 0) {
+      process.stdout.write(`report: ${role} ok\n`)
+      return 0
+    }
+    process.stderr.write(problems.map((problem) => `${role}: ${problem}\n`).join(''))
+    return 1
+  }
   if (sub !== 'check') {
     process.stderr.write(USAGE)
     return 2

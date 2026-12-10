@@ -33,7 +33,7 @@ export const resolvePluginRoot = (
   env: NodeJS.ProcessEnv = process.env,
   entry: string | undefined = process.argv[1],
 ): string => {
-  const fromEnv = env['CLAUDE_PLUGIN_ROOT']
+  const fromEnv = env['CLAUDE_PLUGIN_ROOT'] || env['PLUGIN_ROOT']
   if (fromEnv) return resolve(fromEnv)
   if (entry === undefined) return process.cwd()
   return dirname(dirname(resolve(entry)))

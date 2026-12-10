@@ -1,5 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { isAbsolute, resolve } from 'node:path'
+import { resolve } from 'node:path'
 import { pathsInCommand, pathsInPatch } from '../context/touched'
 import { NATIVE_RULES } from '../context/native'
 import { resolveProjectRoot, toProjectPath } from '../core/paths'
@@ -8,8 +7,7 @@ import type { EditPair, EventBase, FileEdit, JigEvent, NativeRules, Outcome, Ses
 import type { AgentAdapter, ParsedHook } from './adapter'
 import { AGENT_PROJECT_DIRS, JIG_PROJECT_DIR } from './project-dir'
 import { rememberSessionRoot, sessionRoot } from './session-root'
-
-type Json = Record<string, unknown>
+import { absoluteOf, isObject, parseJson, readCurrent, text, type Json, type PathContext } from './shared'
 
 const SHELL_CALL = 'shell'
 const PATCH_START = '*** Begin Patch'
@@ -21,6 +19,7 @@ const HOOK_EVENT_NAMES: Record<JigEvent['kind'], string> = {
   'session-start': 'SessionStart',
   compact: 'PostCompact',
   prompt: 'UserPromptSubmit',
+  'pre-invocation': 'UserPromptSubmit',
   'pre-edit': 'PreToolUse',
   'pre-patch': 'PreToolUse',
   'post-edit': 'PostToolUse',
@@ -33,21 +32,6 @@ const HOOK_EVENT_NAMES: Record<JigEvent['kind'], string> = {
   'subagent-start': 'SubagentStart',
   'subagent-stop': 'SubagentStop',
   stop: 'Stop',
-}
-
-const isObject = (value: unknown): value is Json => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const text = (object: Json, key: string): string | undefined => {
-  const value = object[key]
-  return typeof value === 'string' ? value : undefined
-}
-
-const readCurrent = (absolutePath: string): string => {
-  try {
-    return readFileSync(absolutePath, 'utf8')
-  } catch {
-    return ''
-  }
 }
 
 const multiEditPairs = (input: Json): EditPair[] | undefined => {
@@ -63,13 +47,6 @@ const multiEditPairs = (input: Json): EditPair[] | undefined => {
   }
   return pairs
 }
-
-interface PathContext {
-  projectRoot: string
-  cwd: string
-}
-
-const absoluteOf = (raw: string, paths: PathContext): string => (isAbsolute(raw) ? raw : resolve(paths.cwd, raw))
 
 const rawFileOf = (toolName: string | undefined, input: Json): string | undefined =>
   toolName === 'NotebookEdit' ? text(input, 'notebook_path') : (text(input, 'file_path') ?? text(input, 'path') ?? text(input, 'notebook_path'))
@@ -206,14 +183,6 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
     }
     default:
       return undefined
-  }
-}
-
-const parseJson = (raw: string): unknown => {
-  try {
-    return JSON.parse(raw)
-  } catch {
-    return undefined
   }
 }
 

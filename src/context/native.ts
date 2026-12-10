@@ -66,4 +66,5 @@ export const NATIVE_RULES = {
   codex: { atStart: (launchDir: string) => firstPerDir(launchDir, CODEX_NAMES), onRead: NO_READ_LOADS },
   opencode: { atStart: opencodeStart, onRead: opencodeOnRead },
   grok: { atStart: (launchDir: string) => chainFor(launchDir)?.rules ?? [], onRead: NO_READ_LOADS },
+  agy: { atStart: (launchDir: string) => firstPerDir(launchDir, ['AGENTS.md']), onRead: NO_READ_LOADS },
 } satisfies Record<string, NativeRules>

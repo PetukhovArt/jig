@@ -1,11 +1,11 @@
 # Factory roles
 
-jig defines the roles of a software factory; a runner (an ADE, CI, a script) starts them and moves a ticket between stages. jig knows nothing of the runner: a role gets its input in the brief and ends with the report of [agents](agents.md#the-report-a-runner-reads), which the runner reads.
+jig defines the roles of a software factory; a coordinator (a single main session running `flows/factory.md`, or a runner/ADE such as T3 Code) drives a ticket through the stages in `blueprints/factory.json` inside **one primary session per ticket**. jig knows nothing of the runner: a role gets its input in the brief and ends with the report of [agents](agents.md#the-report-a-runner-reads), which the coordinator reads.
 
-A runner starts a role in one of two ways:
+A ticket runs in one coordinator session instead of spawning a new top-level session per stage (avoiding session sprawl and subscription abuse):
 
-- **As a subagent** of a host with plugin agents: agent type `jig:<role>`.
-- **As a top-level session**: the role file `agents/<role>.md` as the system prompt or the first prompt, with `JIG_ROLE=<role>` in the session's environment, so the end-of-turn hook checks the report against the role's schema.
+- **Default — single coordinator session + role subagents (`session: "single"`)**: one main session owns the ticket, holds the decision log and gate pauses, and delegates each `work` stage to its role subagent (`jig:<role>`, or `<role>` on hosts whose plugin subagents omit the prefix, or via the host's delegation tool). Hosts with `SubagentStop` validate reports automatically; hosts without it (such as `agy`) validate with `jig blueprint report <role>`.
+- **Fallback — top-level role session (`session: "per-stage"`)**: only on hosts without subagents: `agents/<role>.md` as the system prompt or first prompt, with `JIG_ROLE=<role>` in the session's environment, so the `Stop` hook checks the report against the role's schema.
 
 ## The factory
 

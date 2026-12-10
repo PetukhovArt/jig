@@ -84,7 +84,7 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 
 <!-- flows:start -->
 
-<details><summary><b>All 6 flows and their 12 variants</b></summary>
+<details><summary><b>All 7 flows and their 12 variants</b></summary>
 
 | flow | for |
 | --- | --- |
@@ -95,6 +95,7 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 | [bug-fix](skills/jig/flows/bug-fix.md) | reproduce, find the root cause, fix, prove; also a cause found without a fix, and slowness. |
 | [bug-fix/diagnose](skills/jig/flows/bug-fix/diagnose.md) | find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix. |
 | [bug-fix/perf](skills/jig/flows/bug-fix/perf.md) | measure, explain the limiter, fix, measure again. |
+| [factory](skills/jig/flows/factory.md) | drive a ticket through the factory blueprint in one coordinator session via role subagents. |
 | [feature](skills/jig/flows/feature.md) | build new behavior with the right data shape, or change structure (refactoring, deepening, a new interface, a design fork, large cross-cutting work), and prove it on the running product. |
 | [feature/custom-flow](skills/jig/flows/feature/custom-flow.md) | no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail. |
 | [feature/deepening](skills/jig/flows/feature/deepening.md) | find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks. |

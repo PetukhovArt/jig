@@ -41,10 +41,12 @@ const NO_MAPPING =
 const DEFAULT_TIERS: Readonly<Record<string, TierMap>> = {
   claude: { deep: ['opus', 'sonnet'], standard: ['sonnet'], fast: ['haiku'] },
   codex: { deep: ['gpt-6.1-sol', 'gpt-6.1-terra'], standard: ['gpt-6.1-terra'], fast: ['gpt-6-luna'] },
+  agy: { deep: ['pro'], standard: ['flash'], fast: ['flash_lite'] },
 }
 
 const AGENT_ENV: readonly { agent: string; vars: readonly string[] }[] = [
   { agent: 'claude', vars: ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT'] },
+  { agent: 'agy', vars: ['ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CLI_ALIAS', 'PLUGIN_ROOT'] },
   { agent: 'cursor', vars: ['CURSOR_AGENT', 'CURSOR_VERSION'] },
   { agent: 'codex', vars: ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED'] },
   { agent: 'opencode', vars: ['OPENCODE'] },
