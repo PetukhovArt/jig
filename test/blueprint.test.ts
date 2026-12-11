@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { blueprintProblems, FACTORY_BLUEPRINT } from '../src/blueprint/check'
+import { reportProblems } from '../src/hook/agent-report'
 
 const ROOT = resolve(__dirname, '..')
 const dirs: string[] = []
@@ -40,16 +41,27 @@ describe('the factory blueprint a runner compiles', () => {
     const blueprint = join(root, FACTORY_BLUEPRINT)
     edit(blueprint, (json) => {
       json.stages[0].role = 'jig:triager'
-      json.stages[5].exits[1].to = 'implemnt'
-      json.stages[5].exits[2].when.field = 'verdikt'
+      json.stages[6].exits[1].to = 'implemnt'
+      json.stages[6].exits[2].when.field = 'verdikt'
       json.stages[4].inputs.push('examine')
     })
     expect(blueprintProblems(root, blueprint)).toEqual([
       '$.stages[0].role: unknown role "jig:triager": no agents/triager.md',
-      '$.stages[4].inputs[7]: stage "examine" is for verify only',
-      '$.stages[5].exits[1].to: unknown state "implemnt"',
-      '$.stages[5].exits[2].when.field: "verdikt" is not in schema/reports/verifier.schema.json',
-      '$.stages[5].exits: no exit for verdict PASS, PASS+NOTES of jig:verifier',
+      '$.stages[4].inputs[8]: stage "examine" is for verify only',
+      '$.stages[6].exits[1].to: unknown state "implemnt"',
+      '$.stages[6].exits[2].when.field: "verdikt" is not in schema/reports/verifier.schema.json',
+      '$.stages[6].exits: no exit for verdict PASS, PASS+NOTES of jig:verifier',
     ])
+  })
+
+  it('rejects a pre-review clean verdict when actOn is non-empty', () => {
+    const schema = join(ROOT, 'schema', 'reports', 'review-runner.schema.json')
+    const make = (overrides: Record<string, unknown>): string => {
+      const body = { status: 'done', summary: 'reviewed', evidence: ['jig review-plan'], notChecked: [], decisions: [], questions: [], verdict: 'clean', actOn: [], consider: [], ...overrides }
+      return `STATUS: done\n\n\`\`\`json\n${JSON.stringify(body)}\n\`\`\`\n`
+    }
+    expect(reportProblems(make({}), schema)).toEqual([])
+    expect(reportProblems(make({ actOn: ['src/a.ts:10: fix null check'] }), schema)).toContain('$.actOn: expected at most 0 items')
+    expect(reportProblems(make({ verdict: 'act-on', actOn: ['src/a.ts:10: fix null check'] }), schema)).toEqual([])
   })
 })

@@ -17,7 +17,7 @@
 - agent `jig:poster` (`agents/poster.md`, haiku/low): jig-review-cycle only: posts as told.
 - agent `jig:referee` (`agents/referee.md`, opus/high): jig coliseum only: cross-judges candidates.
 - agent `jig:review-cycle-pass` (`agents/review-cycle-pass.md`, sonnet/high): jig-review-cycle only: runs one pass.
-- agent `jig:review-runner` (`agents/review-runner.md`, sonnet/medium): jig-review only: runs one review end to end.
+- agent `jig:review-runner` (`agents/review-runner.md`, sonnet/medium): jig-review and pre-review: runs one review.
 - agent `jig:splitter` (`agents/splitter.md`, opus/high): jig factory only: splits a task.
 - agent `jig:test-reviewer` (`agents/test-reviewer.md`, sonnet/medium): jig-review only: finds wrong or redundant tests.
 - agent `jig:triage` (`agents/triage.md`, opus/high): jig factory only: routes a ticket.

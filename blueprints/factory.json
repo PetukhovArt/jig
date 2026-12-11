@@ -11,7 +11,8 @@
     { "id": "spec", "kind": "work", "description": "The planner grills itself, shapes the module and writes the plan card" },
     { "id": "plan-review", "kind": "human", "description": "The owner approves the plan card and answers its questions" },
     { "id": "examine", "kind": "work", "description": "The examiner writes the hidden scenarios from the approved plan" },
-    { "id": "implement", "kind": "work", "description": "The implementer builds the plan in the ticket's worktree, runs the pre-merge review and rates the risk" },
+    { "id": "implement", "kind": "work", "description": "The implementer builds the plan in the ticket's worktree, records UI receipts and rates the risk" },
+    { "id": "pre-review", "kind": "work", "description": "The review runner runs jig-review pre-mr on the diff in a fresh context before verification" },
     { "id": "verify", "kind": "work", "description": "The verifier checks the visible and the hidden scenarios" },
     { "id": "review", "kind": "human", "description": "The runner opens the merge request; the owner reviews it" },
     { "id": "merge", "kind": "human", "description": "The owner merges, or the team where the project has a review process" },
@@ -76,10 +77,22 @@
       "state": "implement",
       "role": "jig:implementer",
       "report": "schema/reports/implementer.schema.json",
-      "inputs": ["ticket", "plan", "decisions", "answers", "worktree", "rules", "verify"],
+      "inputs": ["ticket", "plan", "decisions", "answers", "worktree", "rules", "pre-review", "verify"],
       "exits": [
         { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
-        { "to": "verify" }
+        { "to": "pre-review" }
+      ]
+    },
+    {
+      "id": "pre-review",
+      "state": "pre-review",
+      "role": "jig:review-runner",
+      "report": "schema/reports/review-runner.schema.json",
+      "inputs": ["ticket", "plan", "decisions", "implement", "worktree", "rules"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "when": { "field": "verdict", "in": ["act-on"] }, "to": "implement", "rounds": 2 },
+        { "when": { "field": "verdict", "in": ["clean"] }, "to": "verify" }
       ]
     },
     {
@@ -120,7 +133,7 @@
   "gates": [
     { "state": "split-review", "shows": ["split"], "approve": "split-done", "reject": "split" },
     { "state": "plan-review", "shows": ["plan"], "approve": "examine", "reject": "spec" },
-    { "state": "review", "shows": ["implement", "verify"], "approve": "merge", "reject": "implement" },
+    { "state": "review", "shows": ["implement", "pre-review", "verify"], "approve": "merge", "reject": "implement" },
     {
       "state": "merge",
       "shows": ["implement", "verify"],
@@ -134,7 +147,7 @@
     { "on": "ticket.edited", "in": ["triage", "split", "split-review", "spec"], "to": "triage" },
     {
       "on": "ticket.edited",
-      "in": ["plan-review", "examine", "implement", "verify", "review", "merge"],
+      "in": ["plan-review", "examine", "implement", "pre-review", "verify", "review", "merge"],
       "ask": "The ticket changed after its plan: plan it again, or keep the plan?"
     },
     { "on": "ticket.closed", "to": "closed" },
