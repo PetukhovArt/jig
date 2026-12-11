@@ -232,3 +232,240 @@ export const parseFrontmatter = (text: string): Frontmatter | undefined => {
   const data = parseBlock(lines.slice(1, closing), 2)
   return { data, body: lines.slice(closing + 1).join('\n'), bodyLine: closing + 2 }
 }
+
+export interface StructuredFrontmatter {
+  data: Record<string, unknown>
+  body: string
+  bodyLine: number
+}
+
+const NUMBER_LITERAL = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/
+const INDENTED_KEY = /^([A-Za-z_][\w-]*):(?:\s+(.*))?$/
+
+const indentOf = (line: string): number => {
+  let count = 0
+  while (line[count] === ' ') count++
+  return count
+}
+
+const coercePlainScalar = (raw: string): unknown => {
+  if (raw === 'true') return true
+  if (raw === 'false') return false
+  if (raw === 'null' || raw === '~') return null
+  if (NUMBER_LITERAL.test(raw)) return Number(raw)
+  return raw
+}
+
+const readStructuredFlowValue = (cursor: Cursor): unknown => {
+  skipSpaces(cursor)
+  const char = cursor.text[cursor.index]
+  if (char === '"') return readDoubleQuoted(cursor)
+  if (char === "'") return readSingleQuoted(cursor)
+  if (char === '[') return readStructuredFlowArray(cursor)
+  if (char === '{') return readStructuredFlowObject(cursor)
+  const rest = cursor.text.slice(cursor.index)
+  const match = /^[^,\]}]*/.exec(rest)
+  const raw = match?.[0] ?? ''
+  cursor.index += raw.length
+  const value = raw.trim()
+  if (value === '') fail(cursor, 'empty flow value')
+  return coercePlainScalar(value)
+}
+
+const readStructuredFlowArray = (cursor: Cursor): unknown[] => {
+  const items: unknown[] = []
+  cursor.index++
+  skipSpaces(cursor)
+  if (cursor.text[cursor.index] === ']') {
+    cursor.index++
+    return items
+  }
+  while (cursor.index < cursor.text.length) {
+    items.push(readStructuredFlowValue(cursor))
+    skipSpaces(cursor)
+    const separator = cursor.text[cursor.index]
+    cursor.index++
+    if (separator === ']') return items
+    if (separator !== ',') fail(cursor, 'expected "," or "]" in array')
+  }
+  return fail(cursor, 'unterminated array')
+}
+
+const readStructuredFlowObject = (cursor: Cursor): Record<string, unknown> => {
+  const obj: Record<string, unknown> = {}
+  cursor.index++
+  skipSpaces(cursor)
+  if (cursor.text[cursor.index] === '}') {
+    cursor.index++
+    return obj
+  }
+  while (cursor.index < cursor.text.length) {
+    skipSpaces(cursor)
+    const char = cursor.text[cursor.index]
+    let key: string
+    if (char === '"') key = readDoubleQuoted(cursor)
+    else if (char === "'") key = readSingleQuoted(cursor)
+    else {
+      const rest = cursor.text.slice(cursor.index)
+      const match = /^[^:,}\s]+/.exec(rest)
+      key = match?.[0] ?? ''
+      cursor.index += key.length
+    }
+    if (key === '') fail(cursor, 'expected object key')
+    skipSpaces(cursor)
+    if (cursor.text[cursor.index] !== ':') fail(cursor, `expected ":" after "${key}"`)
+    cursor.index++
+    if (Object.hasOwn(obj, key)) fail(cursor, `duplicate key "${key}"`)
+    obj[key] = readStructuredFlowValue(cursor)
+    skipSpaces(cursor)
+    const separator = cursor.text[cursor.index]
+    cursor.index++
+    if (separator === '}') return obj
+    if (separator !== ',') fail(cursor, 'expected "," or "}" in object')
+  }
+  return fail(cursor, 'unterminated object')
+}
+
+const readStructuredInline = (text: string, line: number): unknown => {
+  const cursor: Cursor = { text, index: 0, line }
+  const char = cursor.text[0]
+  if (char === '"' || char === "'" || char === '[' || char === '{') {
+    const value = readStructuredFlowValue(cursor)
+    if (!isRestEmpty(cursor)) fail(cursor, 'unexpected text after value')
+    return value
+  }
+  return coercePlainScalar(stripPlainComment(text))
+}
+
+const nextContentIndex = (lines: string[], from: number): number => {
+  let index = from
+  while (index < lines.length && isSkippable(lines[index] ?? '')) index++
+  return index
+}
+
+const isDashLine = (trimmed: string): boolean => trimmed === '-' || trimmed.startsWith('- ')
+
+const parseStructuredList = (lines: string[], from: number, firstLine: number, listIndent: number): { value: unknown[]; next: number } => {
+  const items: unknown[] = []
+  let index = from
+  while (index < lines.length) {
+    const next = nextContentIndex(lines, index)
+    if (next >= lines.length) {
+      index = next
+      break
+    }
+    const line = lines[next] ?? ''
+    const ind = indentOf(line)
+    const trimmed = line.slice(ind)
+    if (ind !== listIndent || !isDashLine(trimmed)) break
+    const lineNumber = firstLine + next
+    const afterDash = line.slice(listIndent + 1)
+    const trimmedAfter = afterDash.trim()
+    index = next + 1
+    if (trimmedAfter === '' || trimmedAfter.startsWith('#')) {
+      const childIdx = nextContentIndex(lines, index)
+      if (childIdx < lines.length && indentOf(lines[childIdx] ?? '') > listIndent) {
+        const child = parseStructuredValue(lines, childIdx, firstLine, indentOf(lines[childIdx] ?? ''))
+        items.push(child.value)
+        index = child.next
+      } else {
+        items.push(null)
+      }
+      continue
+    }
+    const leadingSpaces = afterDash.length - afterDash.trimStart().length
+    const entryText = afterDash.slice(leadingSpaces)
+    const entryMatch = INDENTED_KEY.exec(entryText)
+    if (entryMatch) {
+      const entryIndent = listIndent + 1 + leadingSpaces
+      const obj: Record<string, unknown> = {}
+      const key = entryMatch[1] ?? ''
+      const inline = entryMatch[2]?.trim() ?? ''
+      if (inline !== '' && !inline.startsWith('#')) {
+        obj[key] = readStructuredInline(inline, lineNumber)
+      } else {
+        const childIdx = nextContentIndex(lines, index)
+        if (childIdx < lines.length && indentOf(lines[childIdx] ?? '') > entryIndent) {
+          const child = parseStructuredValue(lines, childIdx, firstLine, indentOf(lines[childIdx] ?? ''))
+          obj[key] = child.value
+          index = child.next
+        } else {
+          obj[key] = ''
+        }
+      }
+      const rest = parseStructuredMap(lines, index, firstLine, entryIndent, obj)
+      items.push(rest.value)
+      index = rest.next
+      continue
+    }
+    items.push(readStructuredInline(entryText.trim(), lineNumber))
+  }
+  return { value: items, next: index }
+}
+
+const parseStructuredMap = (
+  lines: string[],
+  from: number,
+  firstLine: number,
+  mapIndent: number,
+  seed: Record<string, unknown> = {},
+): { value: Record<string, unknown>; next: number } => {
+  const data = seed
+  let index = from
+  while (index < lines.length) {
+    const next = nextContentIndex(lines, index)
+    if (next >= lines.length) {
+      index = next
+      break
+    }
+    const line = lines[next] ?? ''
+    const ind = indentOf(line)
+    if (ind < mapIndent) break
+    const lineNumber = firstLine + next
+    const cursor: Cursor = { text: line, index: 0, line: lineNumber }
+    if (ind > mapIndent) fail(cursor, `unexpected indentation before "${line.trim()}"`)
+    const trimmed = line.slice(ind)
+    if (isDashLine(trimmed)) break
+    const match = INDENTED_KEY.exec(trimmed)
+    if (!match) return fail(cursor, `expected "key: value", got "${line}"`)
+    const key = match[1] ?? ''
+    const inline = match[2]?.trim() ?? ''
+    if (Object.hasOwn(data, key)) fail(cursor, `duplicate key "${key}"`)
+    index = next + 1
+    if (inline !== '' && !inline.startsWith('#')) {
+      data[key] = readStructuredInline(inline, lineNumber)
+      continue
+    }
+    const childIdx = nextContentIndex(lines, index)
+    if (childIdx < lines.length) {
+      const childLine = lines[childIdx] ?? ''
+      const childIndent = indentOf(childLine)
+      if (childIndent > mapIndent || (childIndent === mapIndent && isDashLine(childLine.slice(childIndent)))) {
+        const child = parseStructuredValue(lines, childIdx, firstLine, childIndent)
+        data[key] = child.value
+        index = child.next
+        continue
+      }
+    }
+    data[key] = ''
+  }
+  return { value: data, next: index }
+}
+
+const parseStructuredValue = (lines: string[], from: number, firstLine: number, indent: number): { value: unknown; next: number } => {
+  const line = lines[from] ?? ''
+  const trimmed = line.slice(indent)
+  if (isDashLine(trimmed)) return parseStructuredList(lines, from, firstLine, indent)
+  return parseStructuredMap(lines, from, firstLine, indent)
+}
+
+export const parseStructuredFrontmatter = (text: string): StructuredFrontmatter | undefined => {
+  const lines = text.replace(/^﻿/, '').replace(/\r\n/g, '\n').split('\n')
+  if (lines[0]?.trimEnd() !== FENCE) return undefined
+  const closing = lines.findIndex((line, index) => index > 0 && line.trimEnd() === FENCE)
+  if (closing === -1) throw new FrontmatterError('missing closing "---"', lines.length)
+  const block = lines.slice(1, closing)
+  const start = nextContentIndex(block, 0)
+  const data = start >= block.length ? {} : parseStructuredMap(block, start, 2, indentOf(block[start] ?? '')).value
+  return { data, body: lines.slice(closing + 1).join('\n'), bodyLine: closing + 2 }
+}

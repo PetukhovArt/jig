@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { blueprintProblems, FACTORY_BLUEPRINT } from '../src/blueprint/check'
+import { SchemaChecker, unsupportedKeywords } from '../src/core/json-schema'
 import { reportProblems } from '../src/hook/agent-report'
 
 const ROOT = resolve(__dirname, '..')
@@ -63,5 +64,80 @@ describe('the factory blueprint a runner compiles', () => {
     expect(reportProblems(make({}), schema)).toEqual([])
     expect(reportProblems(make({ actOn: ['src/a.ts:10: fix null check'] }), schema)).toContain('$.actOn: expected at most 0 items')
     expect(reportProblems(make({ verdict: 'act-on', actOn: ['src/a.ts:10: fix null check'] }), schema)).toEqual([])
+  })
+
+  it('accepts x- extensions across blueprint objects and rejects unknown non-x- keys', () => {
+    const root = pluginCopy()
+    const blueprint = join(root, FACTORY_BLUEPRINT)
+    edit(blueprint, (json) => {
+      json['x-owner'] = 'platform'
+      json.states[0]['x-color'] = 'blue'
+      json.stages[0]['x-timeoutMs'] = 60000
+      json.stages[0].exits[0]['x-priority'] = 1
+      json.stages[0].exits[0].when['x-note'] = 'escalate'
+      json.gates[0]['x-channel'] = 'chat'
+      json.events[0]['x-source'] = 'webhook'
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual([])
+    edit(blueprint, (json) => {
+      json.unknownTop = true
+      json.gates[0].extra = 'nope'
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual(['$.gates[0].extra: unknown key', '$.unknownTop: unknown key'])
+  })
+
+  it('validates gate.when and rejects a gate declaring both when and skip', () => {
+    const root = pluginCopy()
+    const blueprint = join(root, FACTORY_BLUEPRINT)
+    edit(blueprint, (json) => {
+      json.gates[2].when = { stage: 'implement', field: 'risk.level', in: ['high'] }
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual([])
+
+    edit(blueprint, (json) => {
+      json.gates[2].when = { field: 'risk.level', in: ['high'] }
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual(['$.gates[2].when: name the stage whose report decides'])
+
+    edit(blueprint, (json) => {
+      json.gates[2].when = { stage: 'implement', field: 'risk.level', in: ['extreme'] }
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual(['$.gates[2].when.in[0]: "extreme" is not a value of risk.level: low, medium, high'])
+
+    edit(blueprint, (json) => {
+      json.gates[2].when = { stage: 'implement', field: 'risk.level', in: ['high'] }
+      json.gates[3].when = { stage: 'implement', field: 'risk.level', in: ['medium', 'high'] }
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual(['$.gates[3]: gate cannot declare both when and skip'])
+  })
+})
+
+describe('SchemaChecker patternProperties and numeric bounds', () => {
+  it('validates patternProperties subschemas, allows pattern-matched keys with additionalProperties: false, and checks minimum/maximum', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'jig-schema-'))
+    dirs.push(dir)
+    const schemaFile = join(dir, 'sample.schema.json')
+    const schema = {
+      type: 'object',
+      required: ['score'],
+      additionalProperties: false,
+      properties: {
+        score: { type: 'number', minimum: 0, maximum: 1 },
+      },
+      patternProperties: {
+        '^x-': {},
+        '^tag-': { type: 'string', minLength: 1 },
+      },
+    }
+    writeFileSync(schemaFile, JSON.stringify(schema))
+    expect(unsupportedKeywords(schema)).toEqual([])
+    const checker = new SchemaChecker()
+    expect(checker.violations(schemaFile, { score: 0.5, 'x-meta': { a: 1 }, 'tag-env': 'prod' })).toEqual([])
+    expect(checker.violations(schemaFile, { score: -0.1, 'tag-env': '', bogus: 1 })).toEqual([
+      '$.score: expected at least 0',
+      '$["tag-env"]: expected at least 1 characters',
+      '$.bogus: unknown key',
+    ])
+    expect(checker.violations(schemaFile, { score: 1.5 })).toEqual(['$.score: expected at most 1'])
   })
 })

@@ -41,7 +41,7 @@ interface Stage {
 interface Blueprint {
   states: { id: string; kind: 'work' | 'human' | 'end' }[]
   stages: Stage[]
-  gates: { state: string; shows: string[]; approve: string; reject: string; skip?: When }[]
+  gates: { state: string; shows: string[]; approve: string; reject: string; when?: When; skip?: When }[]
   events: { on: string; in?: string[]; to?: string; stage?: string; ask?: string }[]
 }
 
@@ -190,6 +190,13 @@ export const blueprintProblems = (pluginRoot: string, file: string): string[] =>
     state(gate.approve, at('gates', index, 'approve'))
     state(gate.reject, at('gates', index, 'reject'))
     gate.shows.forEach((shown, shownIndex) => stage(shown, at('gates', index, 'shows', shownIndex)))
+    if (gate.when !== undefined && gate.skip !== undefined) {
+      problems.push(`${at('gates', index)}: gate cannot declare both when and skip`)
+    }
+    if (gate.when !== undefined) {
+      if (gate.when.stage === undefined) problems.push(`${at('gates', index, 'when')}: name the stage whose report decides`)
+      else checkWhen(gate.when, gate.when.stage, `${at('gates', index, 'when')}`)
+    }
     if (gate.skip !== undefined) {
       if (gate.skip.stage === undefined) problems.push(`${at('gates', index, 'skip')}: name the stage whose report decides`)
       else checkWhen(gate.skip, gate.skip.stage, `${at('gates', index, 'skip')}`)

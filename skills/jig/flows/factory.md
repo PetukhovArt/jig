@@ -16,7 +16,7 @@ Skills: worker.
    - `to`: move to that state (respecting `rounds`; past the cap, ask the owner instead).
    - `ask`: present the report's `summary` and `questions` to the owner in this same session and wait; resume this same session with the owner's answer in `answers` and rerun the stage.
    - `post`: post the named report field on the ticket before moving.
-6. When `state` is a `human` gate (`split-review`, `plan-review`, `review`, `merge`), check `skip` first (when policy allows). Otherwise show the reports named in `shows` to the owner in this same session and wait for approve/reject; move to `approve` or `reject` (saving feedback in `answers`).
+6. When `state` is a `human` gate (`split-review`, `plan-review`, `review`, `merge`), check `when` first (if set and it does not hold, move straight to `approve`), then `skip` (when policy allows). Otherwise show the reports named in `shows` to the owner in this same session and wait for approve/reject; move to `approve` or `reject` (saving feedback in `answers`).
 7. Before entering `review`, push the branch and open the merge request with `jig pre-mr --json` evidence (the implementer never pushes or opens one). Stop when `state` reaches an `end` state (`done`, `answered`, `split-done`, `closed`).
 
 Reply: ticket state reached, stages run with subagent verdicts, decisions recorded, MR link (if any), and any remaining owner action.

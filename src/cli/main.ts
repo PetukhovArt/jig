@@ -16,6 +16,7 @@ import { runMr } from '../mr/status'
 import { runReview } from '../review/review'
 import { runReviewPlan } from '../review/review-plan'
 import { runReviewCycle } from '../review-cycle/review-cycle'
+import { runScore } from '../scorer/command'
 import { runSlot } from '../slot/slot'
 import { runTaskStatus } from '../task-status/task-status'
 import { runTiers } from '../tiers/tiers'
@@ -44,6 +45,7 @@ const commands = new Map<string, Command>([
   ['policy', runPolicy],
   ['architecture', runArchitecture],
   ['blueprint', runBlueprint],
+  ['score', runScore],
   ['rules', runRules],
   ['correct', runCorrect],
   ['loop', runLoop],

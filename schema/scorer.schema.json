@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/scorer.schema.json",
+  "title": "jig post-run scorer",
+  "description": "A declarative rubric that grades a factory stage or role run and turns failing scores into improvement notes for jig:learning-triage.",
+  "type": "object",
+  "required": ["name", "labels", "passingScore"],
+  "additionalProperties": false,
+  "patternProperties": { "^x-": {} },
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "stages": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Factory stages this scorer applies to (mutually exclusive with roles)",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "roles": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Factory roles this scorer applies to (mutually exclusive with stages)",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "labels": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Ordered outcome labels with numeric scores in [0, 1]",
+      "items": {
+        "type": "object",
+        "required": ["value", "score"],
+        "additionalProperties": false,
+        "patternProperties": { "^x-": {} },
+        "properties": {
+          "value": { "type": "string", "minLength": 1 },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "passingScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Minimum label score considered passing; scores below this emit a learning note"
+    },
+    "samplingRate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Percentage of runs to score, in [0, 100]"
+    },
+    "model": { "type": "string", "minLength": 1 },
+    "effort": { "type": "string", "minLength": 1 }
+  }
+}

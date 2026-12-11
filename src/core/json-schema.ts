@@ -4,11 +4,11 @@ import { childPath, isObject, type Json } from './validator'
 
 export const SUPPORTED_KEYWORDS = [
   '$schema', '$id', '$ref', '$defs', 'title', 'description',
-  'type', 'enum', 'const', 'required', 'properties', 'additionalProperties',
-  'items', 'minItems', 'maxItems', 'minLength', 'allOf', 'if', 'then',
+  'type', 'enum', 'const', 'required', 'properties', 'patternProperties', 'additionalProperties',
+  'items', 'minItems', 'maxItems', 'minLength', 'minimum', 'maximum', 'allOf', 'if', 'then',
 ] as const
 
-const SCHEMA_MAPS = new Set(['properties', '$defs'])
+const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs'])
 const SCHEMA_LISTS = new Set(['allOf'])
 const SCHEMA_VALUES = new Set(['items', 'if', 'then'])
 
@@ -101,6 +101,12 @@ export class SchemaChecker {
     if (typeof value === 'string' && typeof schema['minLength'] === 'number' && value.length < schema['minLength']) {
       errors.push(`${path}: expected at least ${schema['minLength']} characters`)
     }
+    if (typeof value === 'number' && typeof schema['minimum'] === 'number' && value < schema['minimum']) {
+      errors.push(`${path}: expected at least ${schema['minimum']}`)
+    }
+    if (typeof value === 'number' && typeof schema['maximum'] === 'number' && value > schema['maximum']) {
+      errors.push(`${path}: expected at most ${schema['maximum']}`)
+    }
     if (Array.isArray(value)) this.walkArray({ schema, file }, value, path, errors)
     if (isObject(value)) this.walkObject({ schema, file }, value, path, errors)
   }
@@ -114,14 +120,28 @@ export class SchemaChecker {
 
   private walkObject({ schema, file }: Located, value: Json, path: string, errors: string[]): void {
     const properties = isObject(schema['properties']) ? schema['properties'] : {}
+    const patterns = isObject(schema['patternProperties'])
+      ? Object.entries(schema['patternProperties'])
+          .filter((entry): entry is [string, Json] => isObject(entry[1]))
+          .map(([pattern, sub]) => [new RegExp(pattern), sub] as const)
+      : []
     if (Array.isArray(schema['required'])) {
       for (const key of schema['required']) if (typeof key === 'string' && !(key in value)) errors.push(`${childPath(path, key)}: missing`)
     }
     for (const [key, sub] of Object.entries(properties)) {
       if (key in value && isObject(sub)) this.walk({ schema: sub, file }, value[key], childPath(path, key), errors)
     }
-    if (schema['additionalProperties'] === false) {
-      for (const key of Object.keys(value)) if (!(key in properties)) errors.push(`${childPath(path, key)}: unknown key`)
+    for (const key of Object.keys(value)) {
+      let matchedPattern = false
+      for (const [regex, sub] of patterns) {
+        if (regex.test(key)) {
+          matchedPattern = true
+          this.walk({ schema: sub, file }, value[key], childPath(path, key), errors)
+        }
+      }
+      if (schema['additionalProperties'] === false && !(key in properties) && !matchedPattern) {
+        errors.push(`${childPath(path, key)}: unknown key`)
+      }
     }
   }
 }

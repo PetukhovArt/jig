@@ -53,16 +53,20 @@ A change to a [factory role](factory.md) must not make the role worse. `evals/ro
 | `grill-questions` | `planner` | no question matches a fact the code holds (`factsInCode`), and the card asks a question only when the label says the case needs one (`shouldAsk`) | 90% |
 | `verifier-seeded` | `verifier` | the verdict is `FAIL` and a failed item names the seeded UI or architecture bug (`bug`) | 9 of 10 |
 
-A case is a folder `evals/roles/<target>/cases/<id>/`: `brief.md` (what the runner hands the role), `case.json` (`source`, `label`) and an optional `repo/` (the project the role reads, committed into a fresh repository per run).
+A case is a folder `evals/roles/<target>/cases/<id>/`: `brief.md` (what the runner hands the role), `case.json` (`source`, `label`, and optional `startingRepoRefs`) and an optional `repo/` (the project the role reads, committed into a fresh repository per run). When `startingRepoRefs` is set — an array of `"<repo>@<40-hex-sha>"` strings (local path, `https://...`, or `github.com:owner/repo@<sha>`) or `{ repo, ref, path? }` objects — `roles.mjs` clones and checks out each pinned commit into the run directory instead of copying `repo/`, enabling reproducible replay benchmarks against historical commits.
 
 **Sources and labels.** The corpus is 20 to 30 real tasks: tasks the owner worked on, rewritten so no company, product, person or tracker key remains, and public issues of open source projects for a case that needs a public repository. The owner labels each case blind: the label goes into `case.json` before any role runs on it, and is never changed after seeing a role's report. A verifier case's label is its seeded bug, written by whoever seeds it.
 
 ```text
-node evals/roles.mjs run <target> [--model <m>] [--effort <e>] [--case <id>]
+node evals/roles.mjs run <target> [--model <m>] [--effort <e>] [--harness <h>] [--config <name>] [--matrix] [--case <id>]
 node evals/roles.mjs check
 ```
 
-`run` starts the role per case with `claude -p --agent jig:<role>` on the plugin, isolated from the user's settings, scores the json block of its report and writes `evals/roles/<target>/baseline.json` with the hash of the role file and its report schema. `check` (in `npm run check`) fails when a case leaks a tracker key, a local home path or a pattern of `~/.jig/private-patterns` (or `JIG_PRIVATE_PATTERNS`); when a target with cases has no baseline, or its role or schema changed since the baseline; and when a target scores below its bar, naming it. A target with no cases yet is reported as pending.
+`run` starts the role per case (default `claude -p --agent jig:<role>` on the plugin, isolated from the user's settings; `--harness` also supports `codex`, `grok`, and `opencode`), scores the json block of its report and writes `evals/roles/<target>/baseline.json` with the hash of the role file and its report schema. A target in `evals/roles/targets.json` may also declare a `configurations` array of `{ name, harness?, model?, effort? }` entries: `--config <name>` runs one named configuration, and `--matrix` runs every configuration across the target's cases, prints a side-by-side comparison table (pass rate and duration), and writes `evals/roles/<target>/matrix.json` without modifying `baseline.json`. `check` (in `npm run check`) fails when a case leaks a tracker key, a local home path or a pattern of `~/.jig/private-patterns` (or `JIG_PRIVATE_PATTERNS`); when `startingRepoRefs` contains a malformed ref or non-40-char SHA; when a target with cases has no baseline, or its role or schema changed since the baseline; and when a target scores below its bar, naming it. A target with no cases yet is reported as pending.
+
+## Post-run scorers
+
+Declarative rubrics (`scorers/<slug>.md` or `scorers/<slug>/scorer.md`, schema `schema/scorer.schema.json`) grade completed factory runs on a sampling rate and convert failing scores into improvement notes for `jig:learning-triage` (`jig score check|sample|note`, [factory](factory.md#post-run-scorers)).
 
 ## Proofs
 
