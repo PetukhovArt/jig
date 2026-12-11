@@ -15,6 +15,7 @@ The project's video choices, made once and tested, so later runs ask nothing. `f
 | Key | Value |
 |---|---|
 | `voice`, `rate`, `pitch`, `volume` | Edge TTS settings, used when `tts` is not set (`edge-tts --list-voices`). |
+| `proxy` | Optional Edge TTS proxy URL (e.g. `http://127.0.0.1:8080`), or `false` to disable proxy auto-detection. When omitted, resolves from `HTTPS_PROXY`/`HTTP_PROXY`/`ALL_PROXY` (honoring `NO_PROXY` for `speech.platform.bing.com`), falling back to the OS system proxy on Windows and macOS. |
 | `tts` | Any speech command, run without a shell. `{out}` is the output path without extension: the command writes `{out}.<mp3, wav, ogg, m4a, ...>`. `{text}` is the line; without `{text}` the line arrives on stdin. Quote with `"` or `'`. |
 | `subtitles` | As in `scenario.json`. |
 | `attach.to` | `github` (`gh pr comment --attach`), `gitlab` (the uploads API with the `glab` token or `GITLAB_TOKEN`, then a note on the MR), `local` (copy to `attach.dir`). Default: from the `origin` remote. |

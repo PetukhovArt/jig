@@ -44,7 +44,8 @@
 
 ## Voice and subtitles
 
-- `voice`, `rate`, `pitch`, `volume`, `tts`, `subtitles` default to `.jig/video.json`; a key in `scenario.json` overrides it for this video. A step may set its own `rate`, `pitch`, `volume`.
+- `voice`, `rate`, `pitch`, `volume`, `proxy`, `tts`, `subtitles` default to `.jig/video.json`; a key in `scenario.json` overrides it for this video. A step may set its own `rate`, `pitch`, `volume`.
 - `voice`: an Edge TTS voice for the narration language (`edge-tts --list-voices`), e.g. `en-US-GuyNeural`. `rate` such as `+10%` shortens the whole video; `pitch` (`-5Hz`) and `volume` (`+10%`) work the same way. Edge TTS takes no SSML: a pause inside a sentence comes from punctuation (a full stop pauses longer than a comma) or from splitting the sentence into two steps.
+- `proxy`: optional Edge TTS proxy URL (overrides env vars and OS system proxy), or `false` to disable proxy auto-detection. Does not affect the narration cache key.
 - A step's `delay` (seconds) starts its narration and subtitle that much after the step starts, for a sentence that describes an action's result rather than the action.
 - `subtitles`: `false` burns none; otherwise `{ "size": 18, "color": "#ffffff", "position": "bottom", "margin": 24 }`, every key optional (these are the defaults). `size` is in ASS units, 1/288 of the frame height. `position` is `bottom`, `top` or `below`. At `bottom` and `top` each line sits on a translucent box over the capture, with `margin` from the edge: when a step's Proof is near the bottom edge (dialog buttons, a toolbar), use `top` or a larger `margin`. `below` adds a strip under the capture that holds two lines, so the subtitles never cover the UI (`margin` is ignored).
