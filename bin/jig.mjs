@@ -10331,7 +10331,7 @@ var runRules = (args) => {
 import { spawnSync as spawnSync5 } from "node:child_process";
 import { copyFileSync as copyFileSync5, existsSync as existsSync31, mkdtempSync, rmSync as rmSync12 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
-import { join as join47, resolve as resolve20 } from "node:path";
+import { join as join48, resolve as resolve20 } from "node:path";
 import { parseArgs as parseArgs6 } from "node:util";
 
 // src/ui/council/roster.ts
@@ -10418,6 +10418,196 @@ var factoryVerdictEvidence = (evidence) => {
   return publicItems.join("; ");
 };
 
+// src/review/berth-selection.ts
+import { execFileSync } from "node:child_process";
+import { createPublicKey } from "node:crypto";
+var parseBerthReviewRoute = (value) => {
+  if (!isObject(value) || value.stage !== "pre_review" || value.executor !== "cli" && value.executor !== "dot" || value.profile !== "full" && value.profile !== "lite") throw new Error("invalid factory review route from Berth");
+  const { executor, profile, publicKey } = value;
+  if (executor === "dot" && publicKey !== null && typeof publicKey !== "string") throw new Error("invalid Dot key from Berth");
+  return { executor, profile, ...typeof publicKey === "string" ? { publicKey } : {} };
+};
+var readBerthReviewRoute = (root, project) => {
+  const args = ["factory-review-route", ...project ? ["--project", project] : []];
+  try {
+    const json = execFileSync("berth", args, { cwd: root, encoding: "utf8", windowsHide: true, timeout: 5e3 });
+    return parseBerthReviewRoute(JSON.parse(json));
+  } catch (error) {
+    const failed2 = error;
+    if (failed2.status === 2 && /unrecognized subcommand ['"]factory-review-route['"]/.test(failed2.stderr ?? "")) {
+      return { executor: "cli", profile: "full" };
+    }
+    throw error;
+  }
+};
+var reviewPublicKey = (encoded) => createPublicKey({ key: Buffer.from(encoded, "base64"), format: "der", type: "spki" });
+
+// src/review/handoff.ts
+import { createHash as createHash9, randomBytes as randomBytes3, verify } from "node:crypto";
+import { linkSync as linkSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync22, readFileSync as readFileSync42, readdirSync as readdirSync20, unlinkSync as unlinkSync2, writeFileSync as writeFileSync16 } from "node:fs";
+import { join as join47 } from "node:path";
+var STAGE = "pre-review";
+var DIR = ".jig/runs/review-handoff";
+var ID = /^[a-f0-9]{64}$/;
+var SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+var RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/;
+var MAX_RECORD = 256 * 1024;
+var CLAIM_MS = 30 * 60 * 1e3;
+var errorCode = (error) => error.code;
+var read = (path2) => {
+  try {
+    const info = lstatSync5(path2);
+    if (!info.isFile() || info.size > MAX_RECORD) throw new Error("invalid review handoff record");
+    return JSON.parse(readFileSync42(path2, "utf8"));
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return void 0;
+    throw error;
+  }
+};
+var putOnce = (path2, value) => {
+  const contents = JSON.stringify(value);
+  if (Buffer.byteLength(contents) > MAX_RECORD) throw new Error("review handoff record is too large");
+  const temporary = `${path2}.${randomBytes3(12).toString("hex")}.tmp`;
+  writeFileSync16(temporary, contents, { flag: "wx", mode: 384 });
+  try {
+    linkSync2(temporary, path2);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === "EEXIST") return false;
+    throw error;
+  } finally {
+    unlinkSync2(temporary);
+  }
+};
+var requestId = (run3, base, head) => createHash9("sha256").update(JSON.stringify([run3, STAGE, "dot", base, head])).digest("hex");
+var reviewPayload = (id, claim, report) => Buffer.from(JSON.stringify(["jig/factory/dot-review/v1", id, claim, report]), "utf8");
+var ReviewHandoff = class {
+  constructor(root, pluginRoot, reviewerKey, now = Date.now) {
+    this.root = root;
+    this.reviewerKey = reviewerKey;
+    this.now = now;
+    if (reviewerKey.type !== "public" || reviewerKey.asymmetricKeyType !== "ed25519") {
+      throw new Error("an Ed25519 public key for the reviewer is required");
+    }
+    this.#directory = join47(root, DIR);
+    this.#schema = reportSchemaFile(pluginRoot, "review-runner");
+  }
+  root;
+  reviewerKey;
+  now;
+  #directory;
+  #schema;
+  #directoryReady(create) {
+    const sections = DIR.split("/");
+    for (let i = 0; i < sections.length; i++) {
+      const directory = join47(this.root, ...sections.slice(0, i + 1));
+      if (create) {
+        try {
+          mkdirSync22(directory, { mode: 448 });
+        } catch (error) {
+          if (errorCode(error) !== "EEXIST") throw error;
+        }
+      }
+      try {
+        if (!lstatSync5(directory).isDirectory()) throw new Error("review queue must not be a symlink");
+      } catch (error) {
+        if (errorCode(error) === "ENOENT" && !create) return false;
+        throw error;
+      }
+    }
+    return true;
+  }
+  #path(id, record2) {
+    if (!ID.test(id)) throw new Error("invalid review request id");
+    return join47(this.#directory, `${id}.${record2}.json`);
+  }
+  #rev(ref) {
+    const result = git(["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], this.root);
+    const value = result.stdout.trim();
+    if (!result.ok || !SHA.test(value)) throw new Error(`cannot resolve review commit ${ref}`);
+    return value;
+  }
+  #clean() {
+    const status = git(["status", "--porcelain=v1", "--untracked-files=all", "--", ".", `:(exclude)${DIR}/**`], this.root);
+    if (!status.ok) throw new Error("cannot verify review candidate worktree");
+    return status.stdout.trim() === "";
+  }
+  #readRequest(id) {
+    if (!this.#directoryReady(false)) throw new Error("unknown review request");
+    const req = read(this.#path(id, "request"));
+    if (req === void 0) throw new Error("unknown review request");
+    if (req.id !== id || !RUN.test(req.run) || req.reviewer !== "dot" || req.stage !== STAGE || !SHA.test(req.base) || !SHA.test(req.head) || requestId(req.run, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
+      throw new Error("invalid review request record");
+    }
+    return req;
+  }
+  request(run3, baseRef) {
+    if (!RUN.test(run3)) throw new Error("invalid factory run id");
+    if (!this.#clean()) throw new Error("commit the candidate before requesting review");
+    const head = this.#rev("HEAD");
+    const target = this.#rev(baseRef);
+    const fork = git(["merge-base", target, head], this.root);
+    const base = fork.stdout.trim();
+    if (!fork.ok || !SHA.test(base) || head === base) throw new Error("no committed candidate diff to review");
+    const id = requestId(run3, base, head);
+    this.#directoryReady(true);
+    putOnce(this.#path(id, "request"), { id, run: run3, reviewer: "dot", stage: STAGE, base, head, createdAt: this.now() });
+    return this.#readRequest(id);
+  }
+  #validateReport(report) {
+    const problems = new SchemaChecker().violations(this.#schema, report);
+    if (problems.length) throw new Error(`invalid pre-review report: ${problems.join("; ")}`);
+    const spec2 = report;
+    if (spec2.status === "done" && (spec2.verdict !== "clean" && spec2.verdict !== "act-on" || spec2.verdict === "act-on" && !spec2.actOn?.length || !spec2.evidence.length)) {
+      throw new Error("completed review needs verdict, evidence, and Act on findings for act-on");
+    }
+    if (spec2.status === "done" && spec2.verdict === "clean" && spec2.notChecked.length) {
+      throw new Error("clean pre-review cannot omit checks within its assigned review scope");
+    }
+  }
+  #checkSignature(id, claim, response) {
+    if (claim === void 0 || !ID.test(claim.token) || typeof response.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(response.signature) || !verify(null, reviewPayload(id, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, "base64url"))) {
+      throw new Error("invalid review signature");
+    }
+  }
+  status(id) {
+    const req = this.#readRequest(id);
+    if (this.#rev("HEAD") !== req.head || !this.#clean()) return { ...req, state: "stale" };
+    const claim = read(this.#path(id, "claim"));
+    const result = read(this.#path(id, "response"));
+    if (result !== void 0) {
+      this.#checkSignature(id, claim, result);
+      this.#validateReport(result.report);
+      return { ...req, state: "completed", report: result.report };
+    }
+    if (claim === void 0) return { ...req, state: "pending" };
+    if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: "blocked" };
+    return { ...req, state: "running", expiresAt: claim.expiresAt };
+  }
+  list() {
+    if (!this.#directoryReady(false)) return [];
+    return readdirSync20(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => this.status(name.slice(0, 64)));
+  }
+  claim(id) {
+    const state = this.status(id);
+    if (state.state !== "pending") throw new Error(`review request already claimed or unavailable: ${state.state}`);
+    const claim = { token: randomBytes3(32).toString("hex"), expiresAt: this.now() + CLAIM_MS };
+    if (!putOnce(this.#path(id, "claim"), claim)) throw new Error("review request already claimed");
+    return claim;
+  }
+  complete(id, token, report, signature) {
+    const state = this.status(id);
+    if (state.state !== "running") throw new Error(`cannot complete a ${state.state} review`);
+    const claim = read(this.#path(id, "claim"));
+    if (claim?.token !== token || !ID.test(token)) throw new Error("invalid review claim");
+    const response = { report, signature };
+    this.#checkSignature(id, claim, response);
+    this.#validateReport(report);
+    if (!putOnce(this.#path(id, "response"), response)) throw new Error("review result already exists");
+    return report;
+  }
+};
+
 // src/pre-mr/pre-mr.ts
 var VERIFY_LEVELS = ["unit-test", "type-check", "none"];
 var EXIT_MISSING = 1;
@@ -10429,7 +10619,7 @@ var WAIVED_BY_SKIP = /* @__PURE__ */ new Set(["ui-matrix", "ui-council"]);
 var VERDICTS = ["PASS", "PASS+NOTES", "FAIL"];
 var VERDICT_USAGE = `usage: jig pre-mr verdict [--factory] ${VERDICTS.join("|")} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`;
 var BEHAVIOR_USAGE = 'jig pre-mr behavior changed|none "<reason>"';
-var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"';
+var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [--external-review <id>] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"';
 var SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join("|")} --why "<reason>"`;
 var UsageError = class extends Error {
 };
@@ -10445,9 +10635,9 @@ var requireRoot = (cwd) => {
   return root;
 };
 var workingTree = (root) => {
-  const dir2 = mkdtempSync(join47(tmpdir3(), "jig-pre-mr-"));
+  const dir2 = mkdtempSync(join48(tmpdir3(), "jig-pre-mr-"));
   try {
-    const index = join47(dir2, "index");
+    const index = join48(dir2, "index");
     const current = gitLine2(["rev-parse", "--git-path", "index"], root);
     if (current !== void 0 && existsSync31(resolve20(root, current))) copyFileSync5(resolve20(root, current), index);
     const withIndex = (args) => spawnSync5("git", args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: "utf8", windowsHide: true, maxBuffer: MAX_BUFFER2 });
@@ -10673,10 +10863,29 @@ var evaluateRisk = (evaluation, stats) => {
   const ratings = evaluation.records.filter((entry) => entry.kind === "risk");
   return riskVerdict(riskFloor(evaluation.config.risk, evaluation.files, stats, evaluation.root), ratings.find(isFresh), ratings[0]);
 };
+var externalReviewProof = (root, base, head, request, berth) => {
+  if (!berth && request === void 0) return { state: "not-needed" };
+  try {
+    const route2 = readBerthReviewRoute(root);
+    if (route2.executor === "cli" && request === void 0) return { state: "not-needed" };
+    if (route2.executor !== "dot" || !route2.publicKey) return { state: "blocked", reason: "Berth has no connected Dot reviewer for this request" };
+    if (!request) return { state: "blocked", reason: "Dot pre-review needs --external-review with a signed request id" };
+    const state = new ReviewHandoff(root, resolvePluginRoot(), reviewPublicKey(route2.publicKey)).status(request);
+    if (state.base !== base || state.head !== head) return { state: "blocked", reason: "Dot reviewed a different base or SHA" };
+    const run3 = process.env["BERTH_AGENT_ID"];
+    if (berth && run3 && state.run !== run3) return { state: "blocked", reason: "Dot reviewed a different Berth coordinator session" };
+    if (state.state !== "completed") return { state: "blocked", reason: `Dot pre-review is ${state.state}` };
+    const result = state.report;
+    if (result.status !== "done" || result.verdict !== "clean") return { state: "blocked", reason: "Dot did not return a clean pre-review" };
+    return { state: "clean", id: request };
+  } catch (error) {
+    return { state: "blocked", reason: error instanceof Error ? error.message : String(error) };
+  }
+};
 var check = (args, ctx) => {
   const split = splitPathspec(args);
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE);
-  const { positionals, values } = parseArgs6({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, factory: { type: "boolean" } } });
+  const { positionals, values } = parseArgs6({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, factory: { type: "boolean" }, "external-review": { type: "string" } } });
   if (positionals.length > 1) throw new UsageError(PRE_MR_USAGE);
   const root = requireRoot(ctx.cwd);
   const paths = toRootPaths(root, ctx.cwd, split.paths ?? []);
@@ -10690,7 +10899,8 @@ var check = (args, ctx) => {
   const agentVerdict = values.factory === true && rawVerdict.type !== "missing" ? { ...rawVerdict, verdict: { ...rawVerdict.verdict, message: factoryVerdictEvidence(rawVerdict.verdict.message ?? "") } } : rawVerdict;
   const risk = evaluateRisk(evaluation, base.stats);
   const behavior = behaviorProof(evaluation, values.factory === true);
-  const isReady = verdict2.type !== "missing" && agentVerdict.type === "given" && behavior.state !== "missing";
+  const externalReview = externalReviewProof(root, base.mergeBase, head, values["external-review"], values.factory === true && Boolean(process.env["BERTH_AGENT_ID"]));
+  const isReady = verdict2.type !== "missing" && agentVerdict.type === "given" && behavior.state !== "missing" && externalReview.state !== "blocked";
   const evidence = evidenceOf(verdict2, agentVerdict).filter((entry) => behavior.state === "not-needed" || entry.source !== "break-it");
   if (behavior.state === "recorded") evidence.push({ source: "break-it", check: "break-it", result: behavior.receipt.message ?? "", at: behavior.receipt.ts });
   if (values.json === true) {
@@ -10699,6 +10909,7 @@ var check = (args, ctx) => {
       base: { ref: base.ref, mergeBase: base.mergeBase, source: base.source },
       verdict: agentVerdictJson(agentVerdict),
       risk: riskJson(risk),
+      ...externalReview.state === "not-needed" ? {} : { externalReview },
       ui: uiJson(verdict2),
       breakIt: behavior.state === "not-needed" ? breakItJson(verdict2) : behavior.state === "recorded" ? { state: "recorded", result: behavior.receipt.message ?? "", at: behavior.receipt.ts } : { state: "missing", rule: behavior.gap.rule, hint: behavior.gap.hint },
       evidence,
@@ -10714,6 +10925,7 @@ var check = (args, ctx) => {
     ...formatVerdict(verdict2, baseLine).filter((line) => behavior.state === "not-needed" || !line.startsWith("Break-it:")),
     ...behavior.state === "missing" ? [describeGap(behavior.gap)] : behavior.state === "recorded" ? [breakItLine({ breakIt: behavior.receipt, breakItMinutes: 0 })] : [],
     ...agentVerdict.type === "given" ? verdictLines : ["pre-mr: the branch lacks an independent verdict:", ...verdictLines],
+    ...externalReview.state === "blocked" ? [`pre-mr: ${externalReview.reason}`] : [],
     formatRisk(risk)
   ];
   if (!isReady) {
@@ -10908,14 +11120,14 @@ var parseJsonPages = (text5) => {
 };
 
 // src/review-cycle/review-cycle.ts
-import { existsSync as existsSync35, readdirSync as readdirSync21, readFileSync as readFileSync44 } from "node:fs";
+import { existsSync as existsSync35, readdirSync as readdirSync22, readFileSync as readFileSync45 } from "node:fs";
 import { basename as basename9, relative as relative10, resolve as resolve22 } from "node:path";
 import { parseArgs as parseArgs7 } from "node:util";
 
 // src/review-cycle/adapter.ts
 import { existsSync as existsSync32 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
-import { dirname as dirname21, extname as extname4, isAbsolute as isAbsolute10, join as join48, resolve as resolve21 } from "node:path";
+import { dirname as dirname21, extname as extname4, isAbsolute as isAbsolute10, join as join49, resolve as resolve21 } from "node:path";
 var UNSUPPORTED_OP = 2;
 var nativePath2 = (path2, platform = process.platform) => {
   if (platform !== "win32") return path2;
@@ -10959,7 +11171,7 @@ var findBash = (env = process.env, platform = process.platform) => {
   const git2 = findInPath("git.exe", env);
   if (git2 !== void 0) {
     for (const root of [dirname21(dirname21(git2)), dirname21(dirname21(dirname21(git2)))]) {
-      const candidate = join48(root, "bin", "bash.exe");
+      const candidate = join49(root, "bin", "bash.exe");
       if (existsSync32(candidate)) return candidate;
     }
   }
@@ -10978,7 +11190,7 @@ var adapterCommand = (path2, env = process.env, platform = process.platform) => 
   return [path2];
 };
 var resolveAdapterPath = (path2, base) => {
-  if (path2 === "~" || path2.startsWith("~/")) return join48(homedir5(), path2.slice(1));
+  if (path2 === "~" || path2.startsWith("~/")) return join49(homedir5(), path2.slice(1));
   return isAbsolute10(path2) ? path2 : resolve21(base, path2);
 };
 var scriptAdapter = (path2, exec, cwd) => {
@@ -11036,14 +11248,14 @@ var defaultAdapter = (forge, repoDir) => ({
 });
 
 // src/review-cycle/team-adapter.ts
-import { mkdirSync as mkdirSync22, mkdtempSync as mkdtempSync3, rmSync as rmSync14, writeFileSync as writeFileSync17 } from "node:fs";
+import { mkdirSync as mkdirSync23, mkdtempSync as mkdtempSync3, rmSync as rmSync14, writeFileSync as writeFileSync18 } from "node:fs";
 import { tmpdir as tmpdir5 } from "node:os";
-import { join as join50 } from "node:path";
+import { join as join51 } from "node:path";
 
 // src/review-cycle/forge.ts
-import { mkdtempSync as mkdtempSync2, rmSync as rmSync13, writeFileSync as writeFileSync16 } from "node:fs";
+import { mkdtempSync as mkdtempSync2, rmSync as rmSync13, writeFileSync as writeFileSync17 } from "node:fs";
 import { tmpdir as tmpdir4 } from "node:os";
-import { join as join49 } from "node:path";
+import { join as join50 } from "node:path";
 var detectForge = (remote) => /github/i.test(remote) ? "github" : "gitlab";
 var isObject4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text3 = (value) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
@@ -11180,10 +11392,10 @@ var gitlabForge = (exec, cwd) => {
     },
     reply(iid, discussionId, body) {
       const path2 = `${mr(iid)}/discussions/${discussionId}/notes`;
-      const dir2 = mkdtempSync2(join49(tmpdir4(), "jig-note-"));
+      const dir2 = mkdtempSync2(join50(tmpdir4(), "jig-note-"));
       try {
-        const payload = join49(dir2, "payload.json");
-        writeFileSync16(payload, JSON.stringify({ body }));
+        const payload = join50(dir2, "payload.json");
+        writeFileSync17(payload, JSON.stringify({ body }));
         cli.run(["api", "--method", "POST", path2, "-H", "Content-Type: application/json", "--input", payload], `api POST ${path2}`);
       } finally {
         rmSync13(dir2, { recursive: true, force: true });
@@ -11306,10 +11518,10 @@ var listed = (raw) => ({
   labels: Array.isArray(raw["labels"]) ? raw["labels"].map(text3) : []
 });
 var withTempFile = (content, use) => {
-  const dir2 = mkdtempSync3(join50(tmpdir5(), "jig-process-"));
+  const dir2 = mkdtempSync3(join51(tmpdir5(), "jig-process-"));
   try {
-    const path2 = join50(dir2, "body");
-    writeFileSync17(path2, content);
+    const path2 = join51(dir2, "body");
+    writeFileSync18(path2, content);
     return use(path2);
   } finally {
     rmSync14(dir2, { recursive: true, force: true });
@@ -11461,10 +11673,10 @@ var teamAdapter = (team, forge, exec, mainRoot, env = process.env) => {
       if (jira === void 0) return void 0;
       const keys = refs.split(",").map((ref) => ref.trim()).filter((ref) => !ref.startsWith("!"));
       if (keys.length === 0) return void 0;
-      const dir2 = join50(ensureJigDir(mainRoot).cache, "specs");
-      mkdirSync22(dir2, { recursive: true });
-      const path2 = join50(dir2, `${keys.join("_")}.md`);
-      writeFileSync17(path2, `${keys.map((key) => jira.spec(key)).join("\n\n")}
+      const dir2 = join51(ensureJigDir(mainRoot).cache, "specs");
+      mkdirSync23(dir2, { recursive: true });
+      const path2 = join51(dir2, `${keys.join("_")}.md`);
+      writeFileSync18(path2, `${keys.map((key) => jira.spec(key)).join("\n\n")}
 `);
       return path2;
     },
@@ -11571,21 +11783,21 @@ var reviewDecision = (facts2) => {
 };
 
 // src/review-cycle/import-state.ts
-import { createHash as createHash10 } from "node:crypto";
-import { copyFileSync as copyFileSync7, existsSync as existsSync34, mkdirSync as mkdirSync23, readdirSync as readdirSync20, readFileSync as readFileSync43, statSync as statSync16, writeFileSync as writeFileSync19 } from "node:fs";
+import { createHash as createHash11 } from "node:crypto";
+import { copyFileSync as copyFileSync7, existsSync as existsSync34, mkdirSync as mkdirSync24, readdirSync as readdirSync21, readFileSync as readFileSync44, statSync as statSync16, writeFileSync as writeFileSync20 } from "node:fs";
 import { tmpdir as tmpdir6 } from "node:os";
-import { basename as basename8, dirname as dirname22, join as join52 } from "node:path";
+import { basename as basename8, dirname as dirname22, join as join53 } from "node:path";
 
 // src/review-cycle/state.ts
-import { createHash as createHash9 } from "node:crypto";
-import { copyFileSync as copyFileSync6, existsSync as existsSync33, readFileSync as readFileSync42, writeFileSync as writeFileSync18 } from "node:fs";
-import { join as join51 } from "node:path";
+import { createHash as createHash10 } from "node:crypto";
+import { copyFileSync as copyFileSync6, existsSync as existsSync33, readFileSync as readFileSync43, writeFileSync as writeFileSync19 } from "node:fs";
+import { join as join52 } from "node:path";
 var FINDING_STATUSES = ["open", "fixed", "skipped", "unverified", "no_change_needed", "optional"];
 var reviewStateKey = (remote, target) => {
   const content = Buffer.from(`${remote}:${target}`, "utf8");
-  return createHash9("sha1").update(`blob ${content.length}\0`).update(content).digest("hex").slice(0, 12);
+  return createHash10("sha1").update(`blob ${content.length}\0`).update(content).digest("hex").slice(0, 12);
 };
-var reviewStatePath = (mainRoot, remote, target) => join51(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
+var reviewStatePath = (mainRoot, remote, target) => join52(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
 var isObject5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var optionalText = (value) => typeof value === "string" && value !== "" ? value : void 0;
 var isStatus = (value) => typeof value === "string" && FINDING_STATUSES.includes(value);
@@ -11623,7 +11835,7 @@ var readReviewState = (path2) => {
   if (!existsSync33(path2)) return void 0;
   let text5;
   try {
-    text5 = readFileSync42(path2, "utf8");
+    text5 = readFileSync43(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -11668,7 +11880,7 @@ var specHold = (state, spec2) => {
 };
 var updateFindings = (path2, ids, backup, change, now) => {
   if (ids.length === 0 || !existsSync33(path2)) return 0;
-  const raw = JSON.parse(readFileSync42(path2, "utf8"));
+  const raw = JSON.parse(readFileSync43(path2, "utf8"));
   if (!isObject5(raw) || !Array.isArray(raw["findings"])) throw new EnvironmentError(`${path2}: no findings array`);
   const hits2 = raw["findings"].filter(
     (finding) => isObject5(finding) && typeof finding["discussion_id"] === "string" && ids.includes(finding["discussion_id"])
@@ -11676,7 +11888,7 @@ var updateFindings = (path2, ids, backup, change, now) => {
   if (hits2.length === 0) return 0;
   copyFileSync6(path2, `${path2}.bak-${backup}-${now.toISOString().replace(/[:.]/g, "-")}`);
   hits2.forEach(change);
-  writeFileSync18(path2, `${JSON.stringify(raw, null, 2)}
+  writeFileSync19(path2, `${JSON.stringify(raw, null, 2)}
 `);
   return hits2.length;
 };
@@ -11690,8 +11902,8 @@ var withdrawFromState = (path2, gone, now = /* @__PURE__ */ new Date()) => updat
 
 // src/review-cycle/import-state.ts
 var LEGACY_STATE_DIR = "claude-review";
-var defaultImportDir = () => join52(tmpdir6(), LEGACY_STATE_DIR);
-var legacyStateKey = (remote, iid) => createHash10("sha1").update(`${remote}:${iid}`).digest("hex").slice(0, 12);
+var defaultImportDir = () => join53(tmpdir6(), LEGACY_STATE_DIR);
+var legacyStateKey = (remote, iid) => createHash11("sha1").update(`${remote}:${iid}`).digest("hex").slice(0, 12);
 var LEGACY_FILE = /^(.+)-([0-9a-f]{12})\.json$/;
 var MAX_IID = 99999;
 var TOP_FIELDS = /* @__PURE__ */ new Set([
@@ -11773,7 +11985,7 @@ var finishedAt = (raw, path2) => {
 };
 var readJson = (path2) => {
   try {
-    return JSON.parse(readFileSync43(path2, "utf8"));
+    return JSON.parse(readFileSync44(path2, "utf8"));
   } catch {
     return void 0;
   }
@@ -11790,10 +12002,10 @@ var importLegacyStates = (options) => {
     skipped++;
     lines2.push(`SKIP	${label}	${reason}`);
   };
-  for (const name of readdirSync20(from).sort()) {
+  for (const name of readdirSync21(from).sort()) {
     const fileKey = LEGACY_FILE.exec(name)?.[2];
     if (fileKey === void 0) continue;
-    const source = join52(from, name);
+    const source = join53(from, name);
     const raw = readJson(source);
     if (!isObject6(raw) || raw["remote"] !== remote) {
       other++;
@@ -11826,8 +12038,8 @@ var importLegacyStates = (options) => {
       if (!dryRun) copyFileSync7(destination, `${destination}.bak-import-${(options.now ?? /* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`);
     }
     if (!dryRun) {
-      mkdirSync23(dirname22(destination), { recursive: true });
-      writeFileSync19(destination, `${JSON.stringify(state, null, 2)}
+      mkdirSync24(dirname22(destination), { recursive: true });
+      writeFileSync20(destination, `${JSON.stringify(state, null, 2)}
 `);
     }
     imported++;
@@ -11952,7 +12164,7 @@ var occupancyOf = (repo, worktree) => {
   if (entry !== void 0) git(["worktree", "prune"], repo.mainRoot);
   if (!existsSync35(worktree)) return "free";
   try {
-    return readdirSync21(worktree).length === 0 ? "free" : "foreign";
+    return readdirSync22(worktree).length === 0 ? "free" : "foreign";
   } catch {
     return "foreign";
   }
@@ -12122,7 +12334,7 @@ var spec = (args, deps) => {
 };
 var readText5 = (path2) => {
   try {
-    return readFileSync44(path2, "utf8");
+    return readFileSync45(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -12427,7 +12639,7 @@ var runMr = (args, exec = spawnExec) => {
 };
 
 // src/review/route.ts
-import { readFileSync as readFileSync45 } from "node:fs";
+import { readFileSync as readFileSync46 } from "node:fs";
 import { parseArgs as parseArgs9 } from "node:util";
 var FORGE_CONTEXT_LINES = 3;
 var gitOut2 = (root, args) => {
@@ -12516,15 +12728,15 @@ var runReviewRoute = (args) => {
   const { values, positionals } = parseArgs9({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
   const [path2, base, head] = positionals;
   if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE10);
-  const state = JSON.parse(readFileSync45(path2, "utf8"));
+  const state = JSON.parse(readFileSync46(path2, "utf8"));
   process.stdout.write(`${formatRoutes(routeFindings(process.cwd(), state, base, head, values.hold ?? [])).join("\n")}
 `);
   return 0;
 };
 
 // src/review/glossary-avoid.ts
-import { readFileSync as readFileSync46 } from "node:fs";
-import { join as join53 } from "node:path";
+import { readFileSync as readFileSync47 } from "node:fs";
+import { join as join54 } from "node:path";
 var AVOID_MARKER = /(?:^|[\s(|>*_-])[_*]{0,2}(?:avoid|не\s+использовать|избегать)[_*]{0,2}\s*:\s*[_*]{0,2}/iu;
 var isMarkdown2 = createMatcher(["**/*.md"]);
 var wordsOf = (text5) => (text5.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((token) => token.split(new RegExp("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})", "u"))).map((word) => word.toLowerCase());
@@ -12557,7 +12769,7 @@ var addedLines = (root, mergeBase, paths) => {
 };
 var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
 var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
-  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync46(join53(root, path2), "utf8")) }));
+  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync47(join54(root, path2), "utf8")) }));
   if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
   const hits2 = /* @__PURE__ */ new Map();
   for (const added of addedLines(root, mergeBase, paths)) {
@@ -12605,7 +12817,7 @@ var runReviewRules = (args) => {
 };
 
 // src/review/state-summary.ts
-import { readFileSync as readFileSync47 } from "node:fs";
+import { readFileSync as readFileSync48 } from "node:fs";
 var SUMMARY_WIDTH = 100;
 var SHA_WIDTH = 12;
 var short = (value, width) => {
@@ -12639,7 +12851,7 @@ var summarizeState = (state) => {
 var runReviewState = (args) => {
   const [path2] = args;
   if (path2 === void 0 || args.length > 1) throw new Error("usage: jig review state <state file>");
-  process.stdout.write(`${summarizeState(JSON.parse(readFileSync47(path2, "utf8")))}
+  process.stdout.write(`${summarizeState(JSON.parse(readFileSync48(path2, "utf8")))}
 `);
   return 0;
 };
@@ -12659,176 +12871,10 @@ var runReview = (args) => {
 };
 
 // src/review/handoff-cli.ts
-import { createPublicKey } from "node:crypto";
 import { readFileSync as readFileSync49 } from "node:fs";
 import { setTimeout as sleep2 } from "node:timers/promises";
 import { parseArgs as parseArgs10 } from "node:util";
-
-// src/review/handoff.ts
-import { createHash as createHash11, randomBytes as randomBytes3, verify } from "node:crypto";
-import { linkSync as linkSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync24, readFileSync as readFileSync48, readdirSync as readdirSync22, unlinkSync as unlinkSync2, writeFileSync as writeFileSync20 } from "node:fs";
-import { join as join54 } from "node:path";
-var STAGE = "pre-review";
-var DIR = ".jig/runs/review-handoff";
-var ID = /^[a-f0-9]{64}$/;
-var SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
-var RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/;
-var MAX_RECORD = 256 * 1024;
-var CLAIM_MS = 30 * 60 * 1e3;
-var errorCode = (error) => error.code;
-var read = (path2) => {
-  try {
-    const info = lstatSync5(path2);
-    if (!info.isFile() || info.size > MAX_RECORD) throw new Error("invalid review handoff record");
-    return JSON.parse(readFileSync48(path2, "utf8"));
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return void 0;
-    throw error;
-  }
-};
-var putOnce = (path2, value) => {
-  const contents = JSON.stringify(value);
-  if (Buffer.byteLength(contents) > MAX_RECORD) throw new Error("review handoff record is too large");
-  const temporary = `${path2}.${randomBytes3(12).toString("hex")}.tmp`;
-  writeFileSync20(temporary, contents, { flag: "wx", mode: 384 });
-  try {
-    linkSync2(temporary, path2);
-    return true;
-  } catch (error) {
-    if (errorCode(error) === "EEXIST") return false;
-    throw error;
-  } finally {
-    unlinkSync2(temporary);
-  }
-};
-var requestId = (run3, base, head) => createHash11("sha256").update(JSON.stringify([run3, STAGE, "dot", base, head])).digest("hex");
-var reviewPayload = (id, claim, report) => Buffer.from(JSON.stringify(["jig/factory/dot-review/v1", id, claim, report]), "utf8");
-var ReviewHandoff = class {
-  constructor(root, pluginRoot, reviewerKey, now = Date.now) {
-    this.root = root;
-    this.reviewerKey = reviewerKey;
-    this.now = now;
-    if (reviewerKey.type !== "public" || reviewerKey.asymmetricKeyType !== "ed25519") {
-      throw new Error("an Ed25519 public key for the reviewer is required");
-    }
-    this.#directory = join54(root, DIR);
-    this.#schema = reportSchemaFile(pluginRoot, "review-runner");
-  }
-  root;
-  reviewerKey;
-  now;
-  #directory;
-  #schema;
-  #directoryReady(create) {
-    const sections = DIR.split("/");
-    for (let i = 0; i < sections.length; i++) {
-      const directory = join54(this.root, ...sections.slice(0, i + 1));
-      if (create) {
-        try {
-          mkdirSync24(directory, { mode: 448 });
-        } catch (error) {
-          if (errorCode(error) !== "EEXIST") throw error;
-        }
-      }
-      try {
-        if (!lstatSync5(directory).isDirectory()) throw new Error("review queue must not be a symlink");
-      } catch (error) {
-        if (errorCode(error) === "ENOENT" && !create) return false;
-        throw error;
-      }
-    }
-    return true;
-  }
-  #path(id, record2) {
-    if (!ID.test(id)) throw new Error("invalid review request id");
-    return join54(this.#directory, `${id}.${record2}.json`);
-  }
-  #rev(ref) {
-    const result = git(["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], this.root);
-    const value = result.stdout.trim();
-    if (!result.ok || !SHA.test(value)) throw new Error(`cannot resolve review commit ${ref}`);
-    return value;
-  }
-  #clean() {
-    const status = git(["status", "--porcelain=v1", "--untracked-files=all", "--", ".", `:(exclude)${DIR}/**`], this.root);
-    if (!status.ok) throw new Error("cannot verify review candidate worktree");
-    return status.stdout.trim() === "";
-  }
-  #readRequest(id) {
-    if (!this.#directoryReady(false)) throw new Error("unknown review request");
-    const req = read(this.#path(id, "request"));
-    if (req === void 0) throw new Error("unknown review request");
-    if (req.id !== id || !RUN.test(req.run) || req.reviewer !== "dot" || req.stage !== STAGE || !SHA.test(req.base) || !SHA.test(req.head) || requestId(req.run, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
-      throw new Error("invalid review request record");
-    }
-    return req;
-  }
-  request(run3, baseRef) {
-    if (!RUN.test(run3)) throw new Error("invalid factory run id");
-    if (!this.#clean()) throw new Error("commit the candidate before requesting review");
-    const head = this.#rev("HEAD");
-    const target = this.#rev(baseRef);
-    const fork = git(["merge-base", target, head], this.root);
-    const base = fork.stdout.trim();
-    if (!fork.ok || !SHA.test(base) || head === base) throw new Error("no committed candidate diff to review");
-    const id = requestId(run3, base, head);
-    this.#directoryReady(true);
-    putOnce(this.#path(id, "request"), { id, run: run3, reviewer: "dot", stage: STAGE, base, head, createdAt: this.now() });
-    return this.#readRequest(id);
-  }
-  #validateReport(report) {
-    const problems = new SchemaChecker().violations(this.#schema, report);
-    if (problems.length) throw new Error(`invalid pre-review report: ${problems.join("; ")}`);
-    const spec2 = report;
-    if (spec2.status === "done" && (spec2.verdict !== "clean" && spec2.verdict !== "act-on" || spec2.verdict === "act-on" && !spec2.actOn?.length || !spec2.evidence.length)) {
-      throw new Error("completed review needs verdict, evidence, and Act on findings for act-on");
-    }
-  }
-  #checkSignature(id, claim, response) {
-    if (claim === void 0 || !ID.test(claim.token) || typeof response.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(response.signature) || !verify(null, reviewPayload(id, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, "base64url"))) {
-      throw new Error("invalid review signature");
-    }
-  }
-  status(id) {
-    const req = this.#readRequest(id);
-    if (this.#rev("HEAD") !== req.head || !this.#clean()) return { ...req, state: "stale" };
-    const claim = read(this.#path(id, "claim"));
-    const result = read(this.#path(id, "response"));
-    if (result !== void 0) {
-      this.#checkSignature(id, claim, result);
-      this.#validateReport(result.report);
-      return { ...req, state: "completed", report: result.report };
-    }
-    if (claim === void 0) return { ...req, state: "pending" };
-    if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: "blocked" };
-    return { ...req, state: "running", expiresAt: claim.expiresAt };
-  }
-  list() {
-    if (!this.#directoryReady(false)) return [];
-    return readdirSync22(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => this.status(name.slice(0, 64)));
-  }
-  claim(id) {
-    const state = this.status(id);
-    if (state.state !== "pending") throw new Error(`review request already claimed or unavailable: ${state.state}`);
-    const claim = { token: randomBytes3(32).toString("hex"), expiresAt: this.now() + CLAIM_MS };
-    if (!putOnce(this.#path(id, "claim"), claim)) throw new Error("review request already claimed");
-    return claim;
-  }
-  complete(id, token, report, signature) {
-    const state = this.status(id);
-    if (state.state !== "running") throw new Error(`cannot complete a ${state.state} review`);
-    const claim = read(this.#path(id, "claim"));
-    if (claim?.token !== token || !ID.test(token)) throw new Error("invalid review claim");
-    const response = { report, signature };
-    this.#checkSignature(id, claim, response);
-    this.#validateReport(report);
-    if (!putOnce(this.#path(id, "response"), response)) throw new Error("review result already exists");
-    return report;
-  }
-};
-
-// src/review/handoff-cli.ts
-var USAGE12 = "usage: jig review-handoff select [--reviewer jig|dot] | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json";
+var USAGE12 = "usage: jig review-handoff [--berth [--project <name>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json";
 var KEY = "JIG_DOT_REVIEW_PUBLIC_KEY";
 var write = (value) => process.stdout.write(`${JSON.stringify(value)}
 `);
@@ -12844,21 +12890,29 @@ var reviewerOf = (root, override) => {
 var runReviewHandoff = async (args) => {
   const { positionals, values } = parseArgs10({ args, allowPositionals: true, options: {
     reviewer: { type: "string" },
-    seconds: { type: "string" }
+    seconds: { type: "string" },
+    berth: { type: "boolean" },
+    project: { type: "string" }
   } });
   const [command, first, second, extra] = positionals;
   if (command === void 0 || extra !== void 0) throw new Error(USAGE12);
   const root = gitToplevel(process.cwd());
   if (!root) throw new Error("not inside a git repository");
+  if (values.project !== void 0 && values.berth !== true) throw new Error("project requires --berth");
+  if (values.berth && values.reviewer !== void 0) throw new Error("do not override the reviewer selected in Berth");
+  const route2 = values.berth ? readBerthReviewRoute(root, values.project) : void 0;
   if (command === "select" && first === void 0 && values.seconds === void 0) {
-    write({ reviewer: reviewerOf(root, values.reviewer) });
+    write(route2 ? { reviewer: route2.executor === "dot" ? "dot" : "jig", profile: route2.profile, configured: route2.executor === "cli" || Boolean(route2.publicKey) } : { reviewer: reviewerOf(root, values.reviewer) });
     return 0;
   }
-  const encoded = process.env[KEY];
-  if (!encoded) throw new Error(`missing trusted reviewer public key (${KEY})`);
-  const key = createPublicKey({ key: Buffer.from(encoded, "base64"), format: "der", type: "spki" });
+  if (route2?.executor === "cli") throw new Error("Berth has not assigned Pre-review to Dot");
+  const encoded = route2 ? route2.publicKey : process.env[KEY];
+  if (!encoded) throw new Error(route2 ? "waiting for the trusted Dot reviewer key in Berth" : `missing trusted reviewer public key (${KEY})`);
+  const key = reviewPublicKey(encoded);
   const queue2 = new ReviewHandoff(root, resolvePluginRoot(), key);
-  if (command === "request" && first && second && values.seconds === void 0 && values.reviewer === "dot") {
+  if (command === "request" && first && second && values.seconds === void 0 && (route2?.executor === "dot" || values.reviewer === "dot")) {
+    const berthRun = values.berth ? process.env["BERTH_AGENT_ID"] : void 0;
+    if (berthRun && first !== berthRun) throw new Error("review request must use the current Berth coordinator session ID");
     write(queue2.request(first, second));
     return 0;
   }

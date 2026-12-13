@@ -149,10 +149,13 @@ export class ReviewHandoff {
   #validateReport(report: unknown): void {
     const problems = new SchemaChecker().violations(this.#schema, report)
     if (problems.length) throw new Error(`invalid pre-review report: ${problems.join('; ')}`)
-    const spec = report as { status: string; verdict?: string; actOn?: unknown[]; evidence: unknown[] }
+    const spec = report as { status: string; verdict?: string; actOn?: unknown[]; evidence: unknown[]; notChecked: unknown[] }
     if (spec.status === 'done' && ((spec.verdict !== 'clean' && spec.verdict !== 'act-on')
       || (spec.verdict === 'act-on' && !spec.actOn?.length) || !spec.evidence.length)) {
       throw new Error('completed review needs verdict, evidence, and Act on findings for act-on')
+    }
+    if (spec.status === 'done' && spec.verdict === 'clean' && spec.notChecked.length) {
+      throw new Error('clean pre-review cannot omit checks within its assigned review scope')
     }
   }
 

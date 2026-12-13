@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util'
 import { loadConfig, type JigConfig } from '../core/config'
 import { git, gitStatus, gitToplevel } from '../core/git'
 import { appendJournal, readJournal, type JournalEntry, type JournalRecord } from '../core/journal'
-import { ensureJigDir } from '../core/paths'
+import { ensureJigDir, resolvePluginRoot } from '../core/paths'
 import { MAIN_AGENT } from '../core/state'
 import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths, type FileStat } from '../review/review-plan'
 import { logToActiveJournal } from '../task-status/task-status'
@@ -14,6 +14,8 @@ import { listWorktrees } from '../worktree/list'
 import { councilRosterStamp } from '../ui/council/roster'
 import { formatRisk, isRiskLevel, RISK_HINT, riskFloor, riskJson, riskVerdict, type RiskVerdict } from './risk'
 import { factoryVerdictEvidence, type Evidence, verdictItems, verifierEvidence, verifierNotChecked } from './evidence'
+import { readBerthReviewRoute, reviewPublicKey } from '../review/berth-selection'
+import { ReviewHandoff } from '../review/handoff'
 import { breakItMinutes, scopeOf, SCOPE_HINT, uiRequirements } from './ui-requirements'
 
 export const VERIFY_LEVELS = ['unit-test', 'type-check', 'none'] as const
@@ -55,7 +57,7 @@ const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix', 'ui-co
 export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
 const VERDICT_USAGE = `usage: jig pre-mr verdict [--factory] ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
 const BEHAVIOR_USAGE = 'jig pre-mr behavior changed|none "<reason>"'
-const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"'
+const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [--external-review <id>] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"'
 const SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join('|')} --why "<reason>"`
 
 class UsageError extends Error {}
@@ -370,10 +372,32 @@ const evaluateRisk = (evaluation: Evaluation, stats: readonly FileStat[]): RiskV
   return riskVerdict(riskFloor(evaluation.config.risk, evaluation.files, stats, evaluation.root), ratings.find(isFresh), ratings[0])
 }
 
+type ExternalReviewProof = { state: 'not-needed' } | { state: 'clean'; id: string } | { state: 'blocked'; reason: string }
+
+const externalReviewProof = (root: string, base: string, head: string, request: string | undefined, berth: boolean): ExternalReviewProof => {
+  if (!berth && request === undefined) return { state: 'not-needed' }
+  try {
+    const route = readBerthReviewRoute(root)
+    if (route.executor === 'cli' && request === undefined) return { state: 'not-needed' }
+    if (route.executor !== 'dot' || !route.publicKey) return { state: 'blocked', reason: 'Berth has no connected Dot reviewer for this request' }
+    if (!request) return { state: 'blocked', reason: 'Dot pre-review needs --external-review with a signed request id' }
+    const state = new ReviewHandoff(root, resolvePluginRoot(), reviewPublicKey(route.publicKey)).status(request)
+    if (state.base !== base || state.head !== head) return { state: 'blocked', reason: 'Dot reviewed a different base or SHA' }
+    const run = process.env['BERTH_AGENT_ID']
+    if (berth && run && state.run !== run) return { state: 'blocked', reason: 'Dot reviewed a different Berth coordinator session' }
+    if (state.state !== 'completed') return { state: 'blocked', reason: `Dot pre-review is ${state.state}` }
+    const result = state.report as { status?: unknown; verdict?: unknown }
+    if (result.status !== 'done' || result.verdict !== 'clean') return { state: 'blocked', reason: 'Dot did not return a clean pre-review' }
+    return { state: 'clean', id: request }
+  } catch (error) {
+    return { state: 'blocked', reason: error instanceof Error ? error.message : String(error) }
+  }
+}
+
 const check = (args: string[], ctx: PreMrContext): number => {
   const split = splitPathspec(args)
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE)
-  const { positionals, values } = parseArgs({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: 'boolean' }, factory: { type: 'boolean' } } })
+  const { positionals, values } = parseArgs({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: 'boolean' }, factory: { type: 'boolean' }, 'external-review': { type: 'string' } } })
   if (positionals.length > 1) throw new UsageError(PRE_MR_USAGE)
   const root = requireRoot(ctx.cwd)
   const paths = toRootPaths(root, ctx.cwd, split.paths ?? [])
@@ -389,7 +413,8 @@ const check = (args: string[], ctx: PreMrContext): number => {
     : rawVerdict
   const risk = evaluateRisk(evaluation, base.stats)
   const behavior = behaviorProof(evaluation, values.factory === true)
-  const isReady = verdict.type !== 'missing' && agentVerdict.type === 'given' && behavior.state !== 'missing'
+  const externalReview = externalReviewProof(root, base.mergeBase, head, values['external-review'], values.factory === true && Boolean(process.env['BERTH_AGENT_ID']))
+  const isReady = verdict.type !== 'missing' && agentVerdict.type === 'given' && behavior.state !== 'missing' && externalReview.state !== 'blocked'
   const evidence = evidenceOf(verdict, agentVerdict).filter((entry) => behavior.state === 'not-needed' || entry.source !== 'break-it')
   if (behavior.state === 'recorded') evidence.push({ source: 'break-it', check: 'break-it', result: behavior.receipt.message ?? '', at: behavior.receipt.ts })
   if (values.json === true) {
@@ -398,6 +423,7 @@ const check = (args: string[], ctx: PreMrContext): number => {
       base: { ref: base.ref, mergeBase: base.mergeBase, source: base.source },
       verdict: agentVerdictJson(agentVerdict),
       risk: riskJson(risk),
+      ...(externalReview.state === 'not-needed' ? {} : { externalReview }),
       ui: uiJson(verdict),
       breakIt: behavior.state === 'not-needed' ? breakItJson(verdict)
         : behavior.state === 'recorded' ? { state: 'recorded', result: behavior.receipt.message ?? '', at: behavior.receipt.ts }
@@ -414,6 +440,7 @@ const check = (args: string[], ctx: PreMrContext): number => {
     ...formatVerdict(verdict, baseLine).filter((line) => behavior.state === 'not-needed' || !line.startsWith('Break-it:')),
     ...(behavior.state === 'missing' ? [describeGap(behavior.gap)] : behavior.state === 'recorded' ? [breakItLine({ breakIt: behavior.receipt, breakItMinutes: 0 })] : []),
     ...(agentVerdict.type === 'given' ? verdictLines : ['pre-mr: the branch lacks an independent verdict:', ...verdictLines]),
+    ...(externalReview.state === 'blocked' ? [`pre-mr: ${externalReview.reason}`] : []),
     formatRisk(risk),
   ]
   if (!isReady) {

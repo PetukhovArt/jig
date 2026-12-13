@@ -1,4 +1,3 @@
-import { createPublicKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
@@ -7,8 +6,9 @@ import { gitToplevel } from '../core/git'
 import { resolvePluginRoot } from '../core/paths'
 import { isObject } from '../core/validator'
 import { ReviewHandoff } from './handoff'
+import { readBerthReviewRoute, reviewPublicKey } from './berth-selection'
 
-const USAGE = 'usage: jig review-handoff select [--reviewer jig|dot] | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json'
+const USAGE = 'usage: jig review-handoff [--berth [--project <name>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json'
 const KEY = 'JIG_DOT_REVIEW_PUBLIC_KEY'
 const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`)
 
@@ -24,21 +24,28 @@ const reviewerOf = (root: string, override?: string): FactoryReviewer => {
 
 export const runReviewHandoff = async (args: string[]): Promise<number> => {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
-    reviewer: { type: 'string' }, seconds: { type: 'string' },
+    reviewer: { type: 'string' }, seconds: { type: 'string' }, berth: { type: 'boolean' }, project: { type: 'string' },
   } })
   const [command, first, second, extra] = positionals
   if (command === undefined || extra !== undefined) throw new Error(USAGE)
   const root = gitToplevel(process.cwd())
   if (!root) throw new Error('not inside a git repository')
+  if (values.project !== undefined && values.berth !== true) throw new Error('project requires --berth')
+  if (values.berth && values.reviewer !== undefined) throw new Error('do not override the reviewer selected in Berth')
+  const route = values.berth ? readBerthReviewRoute(root, values.project) : undefined
   if (command === 'select' && first === undefined && values.seconds === undefined) {
-    write({ reviewer: reviewerOf(root, values.reviewer) })
+    write(route ? { reviewer: route.executor === 'dot' ? 'dot' : 'jig', profile: route.profile, configured: route.executor === 'cli' || Boolean(route.publicKey) }
+      : { reviewer: reviewerOf(root, values.reviewer) })
     return 0
   }
-  const encoded = process.env[KEY]
-  if (!encoded) throw new Error(`missing trusted reviewer public key (${KEY})`)
-  const key = createPublicKey({ key: Buffer.from(encoded, 'base64'), format: 'der', type: 'spki' })
+  if (route?.executor === 'cli') throw new Error('Berth has not assigned Pre-review to Dot')
+  const encoded = route ? route.publicKey : process.env[KEY]
+  if (!encoded) throw new Error(route ? 'waiting for the trusted Dot reviewer key in Berth' : `missing trusted reviewer public key (${KEY})`)
+  const key = reviewPublicKey(encoded)
   const queue = new ReviewHandoff(root, resolvePluginRoot(), key)
-  if (command === 'request' && first && second && values.seconds === undefined && values.reviewer === 'dot') {
+  if (command === 'request' && first && second && values.seconds === undefined && (route?.executor === 'dot' || values.reviewer === 'dot')) {
+    const berthRun = values.berth ? process.env['BERTH_AGENT_ID'] : undefined
+    if (berthRun && first !== berthRun) throw new Error('review request must use the current Berth coordinator session ID')
     write(queue.request(first, second))
     return 0
   }

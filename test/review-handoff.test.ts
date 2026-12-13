@@ -10,7 +10,7 @@ const dirs: string[] = []
 const plugin = resolve(import.meta.dirname, '..')
 const report = {
   status: 'done', summary: 'Reviewed the pinned diff', evidence: ['Read changed code and callers'],
-  notChecked: ['Tests run in Verify'], decisions: [], questions: [], verdict: 'clean', actOn: [], consider: [],
+  notChecked: [], decisions: [], questions: [], verdict: 'clean', actOn: [], consider: [],
 }
 
 const fixture = () => {
@@ -53,6 +53,8 @@ describe('factory pre-review handoff', () => {
     expect(() => queue.complete(first.id, 'wrong-token', report, proof)).toThrow('claim')
     const badReport = { ...report, actOn: ['a.ts:1: fix'] }
     expect(() => queue.complete(first.id, claim.token, badReport, signature(first.id, claim.token, badReport))).toThrow('actOn')
+    const incomplete = { ...report, notChecked: ['changed callback'] }
+    expect(() => queue.complete(first.id, claim.token, incomplete, signature(first.id, claim.token, incomplete))).toThrow('omit checks')
     expect(() => queue.complete(first.id, claim.token, { ...report, summary: 'changed' }, proof)).toThrow('signature')
     expect(queue.complete(first.id, claim.token, report, proof)).toEqual(report)
     expect(restarted.status(first.id)).toMatchObject({ state: 'completed', report })
