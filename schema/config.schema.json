@@ -7,6 +7,17 @@
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
+    "factory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewer"],
+      "properties": {
+        "reviewer": {
+          "enum": ["jig", "external"],
+          "description": "The standalone pre-review executor. With Berth, the saved Berth route is authoritative."
+        }
+      }
+    },
     "rules": {
       "type": "object",
       "additionalProperties": false,

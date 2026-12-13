@@ -56,6 +56,12 @@ describe('parseConfig', () => {
     expect(config.checks).toEqual([])
   })
 
+  it('only opts in to an external reviewer when the project chooses it', () => {
+    expect(parseConfig('{}').factory).toBeUndefined()
+    expect(parseConfig('{ "factory": { "reviewer": "external" } }').factory).toEqual({ reviewer: 'external' })
+    expect(parseConfig('{ "factory": { "reviewer": "other" } }').error).toBe('$.factory.reviewer: expected one of jig, external')
+  })
+
   it('defaults the port target to .env', () => {
     const config = parseConfig('{ "slots": { "worktreesDir": "..", "ports": { "P": { "base": 1, "step": 1 } } } }')
     expect(config.slots?.ports?.['P']?.target).toBe('.env')

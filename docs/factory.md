@@ -88,6 +88,22 @@ Only `drop` and `strengthen` go ahead without the owner (`needsApproval: false`)
 
 A project or runner can declare post-run rubrics as Markdown files (`scorers/<slug>.md` or `scorers/<slug>/scorer.md`) validated against `schema/scorer.schema.json`. Each file carries YAML frontmatter (`name`, `stages` or `roles` — mutually exclusive — `labels` with numeric `score` in `[0, 1]`, `passingScore`, optional `samplingRate` in `[0, 100]`, `model`, `effort`, and `x-*` extensions) followed by a non-empty rubric body. `jig score check <dir-or-file>` validates the definitions against `blueprints/factory.json` and `agents/<role>.md`, `jig score sample <rate> [--seed <id>]` decides deterministically whether to score a run, and `jig score note <scorer-file> --label <value> --evidence <text>` turns any score below `passingScore` into a structured improvement note for `jig:learning-triage` ([commands](commands.md)).
 
+## External pre-review
+
+Berth can assign pre-review to an external worker by a reviewer ID and
+an Ed25519 public key. The ID and key are pinned for the coordinator;
+new settings do not reassign existing handoffs. Jig does not need to
+know which product or model the worker uses. The worker polls pending
+requests in the authorized worktree and uses
+`jig review-handoff claim <request> --berth --coordinator <run>`.
+The result signs the JSON array
+`["jig/factory/external-review/v1", requestId, reviewerId, claimToken, report]`.
+Use the UTF-8 bytes of `JSON.stringify` and a base64url signature, then
+send the `{report, signature}` envelope to `review-handoff complete`.
+The request ID already binds the review to the base and candidate
+commits. A changed candidate needs a new review. A pending, stale,
+blocked or incomplete review cannot release the pre-merge gate.
+
 ## Review threads
 
 Agent `jig:fixer` decides the open threads of one merge request: `fix` (only a defect a user or a caller meets in production, with that path or a reproduction), `decline` (counter-evidence, or the case is dev-only or no user reaches it), `defer` (a proposed issue) or `ask`. The report adds `mr` (`forge` `gitlab` or `github`, `project`, `iid`) and `threads`: each has `thread` (the forge's own id as `jig mr status` lists it: the discussion id on GitLab, the review thread node id on GitHub), `decision`, `detail`, `reply` (the text to post; none for `ask`) and `draft`. The fixer posts nothing: the runner posts each reply with `draft` false, and shows each draft (a decline or defer reply while `reviewCycle.declineReplies` is `draft`) to the owner, who sends it, edits it or sends the thread back. Schema: `schema/reports/fixer.schema.json`.

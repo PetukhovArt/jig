@@ -15,6 +15,7 @@ import { runPreMr, runSkipVerify } from '../pre-mr/pre-mr'
 import { runMr } from '../mr/status'
 import { runReview } from '../review/review'
 import { runReviewPlan } from '../review/review-plan'
+import { runReviewHandoff } from '../review/handoff-cli'
 import { runReviewCycle } from '../review-cycle/review-cycle'
 import { runScore } from '../scorer/command'
 import { runSlot } from '../slot/slot'
@@ -54,6 +55,7 @@ const commands = new Map<string, Command>([
   ['tiers', runTiers],
   ['review', runReview],
   ['review-plan', runReviewPlan],
+  ['review-handoff', runReviewHandoff],
   ['review-cycle', runReviewCycle],
   ['mr', (args) => runMr(args)],
   ['pre-mr', runPreMr],

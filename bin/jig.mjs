@@ -2437,10 +2437,10 @@ var readTokens = (validator, value, path2) => {
 var readDriver = (validator, value, path2) => {
   const object = validator.object(value, path2, DRIVER_KEYS);
   if (object === void 0 || !required(validator, object, path2, ["capture"])) return void 0;
-  const read = (key) => object[key] === void 0 ? void 0 : readCommand(validator, object[key], childPath(path2, key), DRIVER_PLACEHOLDERS);
-  const capture = read("capture");
-  const prepare = read("prepare");
-  const reset = read("reset");
+  const read2 = (key) => object[key] === void 0 ? void 0 : readCommand(validator, object[key], childPath(path2, key), DRIVER_PLACEHOLDERS);
+  const capture = read2("capture");
+  const prepare = read2("prepare");
+  const reset = read2("reset");
   if (capture === void 0) return void 0;
   return { capture, ...prepare === void 0 ? {} : { prepare }, ...reset === void 0 ? {} : { reset } };
 };
@@ -2518,6 +2518,7 @@ var MAX_PORT = 65535;
 var FORGES = ["gitlab", "github"];
 var DECLINE_REPLIES = ["post", "draft"];
 var JIRA_AUTH = ["bearer", "basic"];
+var FACTORY_REVIEWERS = ["jig", "external"];
 var TOOL_KEYS = ["level", "command", "ignoreRules", "timeout"];
 var MAX_TIMEOUT_S = 110;
 var readTimeout = (validator, value, path2) => validator.integer(value, path2, 1, MAX_TIMEOUT_S);
@@ -2706,9 +2707,9 @@ var readSlots = (validator, value) => {
     clearCache: (raw) => validator.strings(raw, at2("clearCache")),
     stand: (raw) => readStand(validator, raw, at2("stand"))
   };
-  for (const [key, read] of Object.entries(readers)) {
+  for (const [key, read2] of Object.entries(readers)) {
     if (!Object.hasOwn(object, key)) continue;
-    const parsed = read(object[key]);
+    const parsed = read2(object[key]);
     if (parsed !== void 0) {
       Object.assign(slots, { [key]: parsed });
     }
@@ -2844,7 +2845,7 @@ var defaultRules = () => {
   return rules;
 };
 var defaultConfig = () => ({ rules: defaultRules(), tools: {}, checks: [] });
-var SECTION_KEYS = ["$schema", "rules", "checks", "slots", "worktree", "reviewCycle", "ui", "risk", "architecture"];
+var SECTION_KEYS = ["$schema", "rules", "checks", "slots", "worktree", "reviewCycle", "factory", "ui", "risk", "architecture"];
 var DEPRECATED_KEYS = {
   "agent-view": '"agent-view" is ignored: jig no longer names a UI proof tool; UI proof is the ui section, jig ui prove with ui.driver or --collect'
 };
@@ -2862,6 +2863,8 @@ var validateConfig = (value) => {
   const slots = root["slots"] === void 0 ? void 0 : readSlots(validator, root["slots"]);
   const worktree = root["worktree"] === void 0 ? void 0 : readWorktree(validator, root["worktree"]);
   const reviewCycle = root["reviewCycle"] === void 0 ? void 0 : readReviewCycle(validator, root["reviewCycle"]);
+  const rawFactory = root["factory"] === void 0 ? void 0 : validator.object(root["factory"], "$.factory", ["reviewer"]);
+  const reviewer = rawFactory === void 0 || !required(validator, rawFactory, "$.factory", ["reviewer"]) ? void 0 : validator.oneOf(rawFactory["reviewer"], "$.factory.reviewer", FACTORY_REVIEWERS);
   const ui2 = root["ui"] === void 0 ? void 0 : readUi(validator, root["ui"]);
   const risk = root["risk"] === void 0 ? void 0 : readRisk(validator, root["risk"]);
   const architecture = root["architecture"] === void 0 ? void 0 : readArchitecture(validator, root["architecture"]);
@@ -2872,6 +2875,7 @@ var validateConfig = (value) => {
     ...slots === void 0 ? {} : { slots },
     ...worktree === void 0 ? {} : { worktree },
     ...reviewCycle === void 0 ? {} : { reviewCycle },
+    ...reviewer === void 0 ? {} : { factory: { reviewer } },
     ...ui2 === void 0 ? {} : { ui: ui2 },
     ...risk === void 0 ? {} : { risk },
     ...architecture === void 0 ? {} : { architecture }
@@ -4353,12 +4357,12 @@ var readRule = (root, file, source) => {
 var readLayers = (root) => {
   const files = ruleFiles(root);
   const ignored = files.length === 0 ? /* @__PURE__ */ new Set() : ignoredRuleFiles(root);
-  const read = files.map((file) => readRule(root, file, ignored.has(file) ? "personal" : "team"));
-  const rules = read.filter((item) => typeof item !== "string");
+  const read2 = files.map((file) => readRule(root, file, ignored.has(file) ? "personal" : "team"));
+  const rules = read2.filter((item) => typeof item !== "string");
   return {
     team: rules.filter((rule) => rule.source === "team"),
     personal: rules.filter((rule) => rule.source === "personal"),
-    problems: read.filter((item) => typeof item === "string")
+    problems: read2.filter((item) => typeof item === "string")
   };
 };
 var sameDir = (a, b) => toSlash(a).toLowerCase() === toSlash(b).toLowerCase();
@@ -5012,9 +5016,9 @@ var dispatch = (args, now) => {
     if (rows2 === void 0) throw noJournal(location2);
     return JSON.stringify(taskState(location2, rows2), null, 2);
   }
-  const record2 = (write) => {
+  const record2 = (write2) => {
     ensureJigDir(projectRoot);
-    write();
+    write2();
     return toSlash(location2.journal);
   };
   if (sub === "log") {
@@ -9566,13 +9570,13 @@ var readAgents = (sessionDir2, prices) => {
   const subagents = join43(sessionDir2, "subagents");
   const sessionTranscript = `${sessionDir2}.jsonl`;
   const sessionIds = existsSync27(sessionTranscript) ? messageIds(readFileSync38(sessionTranscript, "utf8")) : /* @__PURE__ */ new Set();
-  const read = readdirSync17(subagents).filter((name) => name.endsWith(".jsonl")).map((name) => {
+  const read2 = readdirSync17(subagents).filter((name) => name.endsWith(".jsonl")).map((name) => {
     const metaPath = join43(subagents, name.replace(/\.jsonl$/, ".meta.json"));
     const meta = existsSync27(metaPath) ? JSON.parse(readFileSync38(metaPath, "utf8")) : {};
     return { id: name.replace(/^agent-/, "").replace(/\.jsonl$/, ""), meta, text: readFileSync38(join43(subagents, name), "utf8") };
   });
-  const idsByAgent = new Map(read.map((agent) => [agent.id, messageIds(agent.text)]));
-  return read.map(({ id, meta, text: text5 }) => {
+  const idsByAgent = new Map(read2.map((agent) => [agent.id, messageIds(agent.text)]));
+  return read2.map(({ id, meta, text: text5 }) => {
     const description = meta.description ?? "";
     const transcript = readTranscript(text5, (meta.parentAgentId === void 0 ? void 0 : idsByAgent.get(meta.parentAgentId)) ?? sessionIds);
     return {
@@ -10145,8 +10149,8 @@ var USAGE7 = "usage: jig blueprint check [file] | jig blueprint report <role> [f
 var runBlueprint = (args) => {
   const [sub, target, fileArg] = args;
   if (sub === "verify-evidence") {
-    const [ready, verify] = args.slice(3);
-    if (target === void 0 || fileArg === void 0 || ready === void 0 || verify === void 0 || args.length !== 5) {
+    const [ready, verify2] = args.slice(3);
+    if (target === void 0 || fileArg === void 0 || ready === void 0 || verify2 === void 0 || args.length !== 5) {
       process.stderr.write(USAGE7);
       return 2;
     }
@@ -10160,7 +10164,7 @@ var runBlueprint = (args) => {
     const plan = loadJson(resolve19(target));
     const examiner = loadJson(resolve19(fileArg));
     const readiness = loadJson(resolve19(ready));
-    const verified = loadJson(resolve19(verify));
+    const verified = loadJson(resolve19(verify2));
     const pluginRoot2 = resolvePluginRoot();
     const checker = new SchemaChecker();
     const roles = [
@@ -10327,7 +10331,7 @@ var runRules = (args) => {
 import { spawnSync as spawnSync5 } from "node:child_process";
 import { copyFileSync as copyFileSync5, existsSync as existsSync31, mkdtempSync, rmSync as rmSync12 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
-import { join as join47, resolve as resolve20 } from "node:path";
+import { join as join48, resolve as resolve20 } from "node:path";
 import { parseArgs as parseArgs6 } from "node:util";
 
 // src/ui/council/roster.ts
@@ -10414,6 +10418,218 @@ var factoryVerdictEvidence = (evidence) => {
   return publicItems.join("; ");
 };
 
+// src/review/berth-selection.ts
+import { execFileSync } from "node:child_process";
+import { createPublicKey } from "node:crypto";
+
+// src/review/handoff.ts
+import { createHash as createHash9, randomBytes as randomBytes3, verify } from "node:crypto";
+import { linkSync as linkSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync22, readFileSync as readFileSync42, readdirSync as readdirSync20, unlinkSync as unlinkSync2, writeFileSync as writeFileSync16 } from "node:fs";
+import { isAbsolute as isAbsolute10, join as join47 } from "node:path";
+var STAGE = "pre-review";
+var DIR = "jig-review-handoff";
+var ID = /^[a-f0-9]{64}$/;
+var SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+var RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/;
+var validReviewerId = (id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id);
+var MAX_RECORD = 256 * 1024;
+var CLAIM_MS = 30 * 60 * 1e3;
+var errorCode = (error) => error.code;
+var read = (path2) => {
+  try {
+    const info = lstatSync5(path2);
+    if (!info.isFile() || info.size > MAX_RECORD) throw new Error("invalid review handoff record");
+    return JSON.parse(readFileSync42(path2, "utf8"));
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return void 0;
+    throw error;
+  }
+};
+var putOnce = (path2, value) => {
+  const contents = JSON.stringify(value);
+  if (Buffer.byteLength(contents) > MAX_RECORD) throw new Error("review handoff record is too large");
+  const temporary = `${path2}.${randomBytes3(12).toString("hex")}.tmp`;
+  writeFileSync16(temporary, contents, { flag: "wx", mode: 384 });
+  try {
+    linkSync2(temporary, path2);
+    return true;
+  } catch (error) {
+    if (errorCode(error) === "EEXIST") return false;
+    throw error;
+  } finally {
+    unlinkSync2(temporary);
+  }
+};
+var requestId = (run3, reviewerId, base, head) => createHash9("sha256").update(JSON.stringify([run3, STAGE, reviewerId, base, head])).digest("hex");
+var reviewPayload = (id, reviewerId, claim, report) => Buffer.from(JSON.stringify(["jig/factory/external-review/v1", id, reviewerId, claim, report]), "utf8");
+var ReviewHandoff = class {
+  constructor(root, pluginRoot, reviewerId, reviewerKey, now = Date.now) {
+    this.root = root;
+    this.reviewerId = reviewerId;
+    this.reviewerKey = reviewerKey;
+    this.now = now;
+    if (!validReviewerId(reviewerId)) throw new Error("invalid reviewer identity");
+    if (reviewerKey.type !== "public" || reviewerKey.asymmetricKeyType !== "ed25519") {
+      throw new Error("an Ed25519 public key for the reviewer is required");
+    }
+    const admin = git(["rev-parse", "--absolute-git-dir"], root);
+    const path2 = admin.stdout.trimEnd();
+    if (!admin.ok || !isAbsolute10(path2)) throw new Error("cannot find the Git worktree metadata directory");
+    this.#directory = join47(path2, DIR);
+    this.#schema = reportSchemaFile(pluginRoot, "review-runner");
+  }
+  root;
+  reviewerId;
+  reviewerKey;
+  now;
+  #directory;
+  #schema;
+  #directoryReady(create) {
+    if (create) {
+      try {
+        mkdirSync22(this.#directory, { mode: 448 });
+      } catch (error) {
+        if (errorCode(error) !== "EEXIST") throw error;
+      }
+    }
+    try {
+      if (!lstatSync5(this.#directory).isDirectory()) throw new Error("review queue must not be a symlink");
+    } catch (error) {
+      if (errorCode(error) === "ENOENT" && !create) return false;
+      throw error;
+    }
+    return true;
+  }
+  #path(id, record2) {
+    if (!ID.test(id)) throw new Error("invalid review request id");
+    return join47(this.#directory, `${id}.${record2}.json`);
+  }
+  #rev(ref) {
+    const result = git(["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`], this.root);
+    const value = result.stdout.trim();
+    if (!result.ok || !SHA.test(value)) throw new Error(`cannot resolve review commit ${ref}`);
+    return value;
+  }
+  #clean() {
+    const status = git(["status", "--porcelain=v1", "--untracked-files=all"], this.root);
+    if (!status.ok) throw new Error("cannot verify review candidate worktree");
+    return status.stdout.trim() === "";
+  }
+  #readRequest(id) {
+    if (!this.#directoryReady(false)) throw new Error("unknown review request");
+    const req = read(this.#path(id, "request"));
+    if (req === void 0) throw new Error("unknown review request");
+    if (req.id !== id || !RUN.test(req.run) || !validReviewerId(req.reviewerId) || req.stage !== STAGE || !SHA.test(req.base) || !SHA.test(req.head) || requestId(req.run, req.reviewerId, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
+      throw new Error("invalid review request record");
+    }
+    return req;
+  }
+  request(run3, baseRef) {
+    if (!RUN.test(run3)) throw new Error("invalid factory run id");
+    if (!this.#clean()) throw new Error("commit the candidate before requesting review");
+    const head = this.#rev("HEAD");
+    const target = this.#rev(baseRef);
+    const fork = git(["merge-base", target, head], this.root);
+    const base = fork.stdout.trim();
+    if (!fork.ok || !SHA.test(base) || head === base) throw new Error("no committed candidate diff to review");
+    const id = requestId(run3, this.reviewerId, base, head);
+    this.#directoryReady(true);
+    putOnce(this.#path(id, "request"), { id, run: run3, reviewerId: this.reviewerId, stage: STAGE, base, head, createdAt: this.now() });
+    return this.#readRequest(id);
+  }
+  #validateReport(report) {
+    const problems = new SchemaChecker().violations(this.#schema, report);
+    if (problems.length) throw new Error(`invalid pre-review report: ${problems.join("; ")}`);
+    const spec2 = report;
+    if (spec2.status === "done" && (spec2.verdict !== "clean" && spec2.verdict !== "act-on" || spec2.verdict === "act-on" && !spec2.actOn?.length || !spec2.evidence.length)) {
+      throw new Error("completed review needs verdict, evidence, and Act on findings for act-on");
+    }
+    if (spec2.status === "done" && spec2.verdict === "clean" && spec2.notChecked.length) {
+      throw new Error("clean pre-review cannot omit checks within its assigned review scope");
+    }
+  }
+  #checkSignature(id, claim, response) {
+    if (claim === void 0 || !ID.test(claim.token) || typeof response.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(response.signature) || !verify(null, reviewPayload(id, this.reviewerId, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, "base64url"))) {
+      throw new Error("invalid review signature");
+    }
+  }
+  status(id, expectedRun) {
+    const req = this.#readRequest(id);
+    if (req.reviewerId !== this.reviewerId) throw new Error("review request belongs to a different reviewer");
+    if (expectedRun !== void 0 && req.run !== expectedRun) throw new Error("review request belongs to a different coordinator");
+    if (this.#rev("HEAD") !== req.head || !this.#clean()) return { ...req, state: "stale" };
+    const claim = read(this.#path(id, "claim"));
+    const result = read(this.#path(id, "response"));
+    if (result !== void 0) {
+      this.#checkSignature(id, claim, result);
+      this.#validateReport(result.report);
+      return { ...req, state: "completed", report: result.report };
+    }
+    if (claim === void 0) return { ...req, state: "pending" };
+    if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: "blocked" };
+    return { ...req, state: "running", expiresAt: claim.expiresAt };
+  }
+  list(expectedRun) {
+    if (!this.#directoryReady(false)) return [];
+    return readdirSync20(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => name.slice(0, 64)).filter((id) => {
+      const req = this.#readRequest(id);
+      return req.reviewerId === this.reviewerId && (expectedRun === void 0 || req.run === expectedRun);
+    }).map((id) => this.status(id, expectedRun));
+  }
+  claim(id, expectedRun) {
+    const state = this.status(id, expectedRun);
+    if (state.state !== "pending") throw new Error(`review request already claimed or unavailable: ${state.state}`);
+    const claim = { token: randomBytes3(32).toString("hex"), expiresAt: this.now() + CLAIM_MS };
+    if (!putOnce(this.#path(id, "claim"), claim)) throw new Error("review request already claimed");
+    return claim;
+  }
+  complete(id, token, report, signature, expectedRun) {
+    const state = this.status(id, expectedRun);
+    if (state.state !== "running") throw new Error(`cannot complete a ${state.state} review`);
+    const claim = read(this.#path(id, "claim"));
+    if (claim?.token !== token || !ID.test(token)) throw new Error("invalid review claim");
+    const response = { report, signature };
+    this.#checkSignature(id, claim, response);
+    this.#validateReport(report);
+    if (!putOnce(this.#path(id, "response"), response)) throw new Error("review result already exists");
+    return report;
+  }
+};
+
+// src/review/berth-selection.ts
+var parseBerthReviewRoute = (value) => {
+  if (!isObject(value) || value.stage !== "pre_review" || value.executor !== "cli" && value.executor !== "dot" && value.executor !== "external" || value.profile !== "full" && value.profile !== "lite") throw new Error("invalid factory review route from Berth");
+  const { executor, profile, publicKey, reviewerName } = value;
+  if (executor === "cli") return { executor, profile };
+  const reviewerId = executor === "dot" ? "dot" : value.reviewerId;
+  if (reviewerId !== null && !validReviewerId(reviewerId) || publicKey !== null && (typeof publicKey !== "string" || !validReviewerId(reviewerId)) || reviewerName != null && typeof reviewerName !== "string") throw new Error("invalid external reviewer from Berth");
+  return {
+    executor: "external",
+    profile,
+    ...validReviewerId(reviewerId) ? { reviewerId } : {},
+    ...typeof reviewerName === "string" ? { reviewerName } : {},
+    ...typeof publicKey === "string" ? { publicKey } : {}
+  };
+};
+var readBerthReviewRoute = (root, project, coordinator) => {
+  const args = [
+    "factory-review-route",
+    ...project ? ["--project", project] : [],
+    ...coordinator ? ["--coordinator", coordinator] : []
+  ];
+  try {
+    const json = execFileSync("berth", args, { cwd: root, encoding: "utf8", windowsHide: true, timeout: 5e3 });
+    return parseBerthReviewRoute(JSON.parse(json));
+  } catch (error) {
+    const failed2 = error;
+    if (failed2.status === 2 && /unrecognized subcommand ['"]factory-review-route['"]/.test(failed2.stderr ?? "")) {
+      return { executor: "cli", profile: "full" };
+    }
+    throw error;
+  }
+};
+var reviewPublicKey = (encoded) => createPublicKey({ key: Buffer.from(encoded, "base64"), format: "der", type: "spki" });
+
 // src/pre-mr/pre-mr.ts
 var VERIFY_LEVELS = ["unit-test", "type-check", "none"];
 var EXIT_MISSING = 1;
@@ -10425,7 +10641,7 @@ var WAIVED_BY_SKIP = /* @__PURE__ */ new Set(["ui-matrix", "ui-council"]);
 var VERDICTS = ["PASS", "PASS+NOTES", "FAIL"];
 var VERDICT_USAGE = `usage: jig pre-mr verdict [--factory] ${VERDICTS.join("|")} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`;
 var BEHAVIOR_USAGE = 'jig pre-mr behavior changed|none "<reason>"';
-var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"';
+var PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [--external-review <id>] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"';
 var SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join("|")} --why "<reason>"`;
 var UsageError = class extends Error {
 };
@@ -10441,9 +10657,9 @@ var requireRoot = (cwd) => {
   return root;
 };
 var workingTree = (root) => {
-  const dir2 = mkdtempSync(join47(tmpdir3(), "jig-pre-mr-"));
+  const dir2 = mkdtempSync(join48(tmpdir3(), "jig-pre-mr-"));
   try {
-    const index = join47(dir2, "index");
+    const index = join48(dir2, "index");
     const current = gitLine2(["rev-parse", "--git-path", "index"], root);
     if (current !== void 0 && existsSync31(resolve20(root, current))) copyFileSync5(resolve20(root, current), index);
     const withIndex = (args) => spawnSync5("git", args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: "utf8", windowsHide: true, maxBuffer: MAX_BUFFER2 });
@@ -10669,10 +10885,29 @@ var evaluateRisk = (evaluation, stats) => {
   const ratings = evaluation.records.filter((entry) => entry.kind === "risk");
   return riskVerdict(riskFloor(evaluation.config.risk, evaluation.files, stats, evaluation.root), ratings.find(isFresh), ratings[0]);
 };
+var externalReviewProof = (root, base, head, request, berth) => {
+  if (!berth && request === void 0) return { state: "not-needed" };
+  try {
+    const route2 = readBerthReviewRoute(root);
+    if (route2.executor === "cli" && request === void 0) return { state: "not-needed" };
+    if (route2.executor !== "external" || !route2.reviewerId || !route2.publicKey) return { state: "blocked", reason: "Berth has no connected external reviewer for this request" };
+    if (!request) return { state: "blocked", reason: "External pre-review needs --external-review with a signed request id" };
+    const run3 = process.env["BERTH_AGENT_ID"];
+    if (!run3) return { state: "blocked", reason: "External pre-review requires the Berth coordinator session" };
+    const state = new ReviewHandoff(root, resolvePluginRoot(), route2.reviewerId, reviewPublicKey(route2.publicKey)).status(request, run3);
+    if (state.base !== base || state.head !== head) return { state: "blocked", reason: "External reviewer reviewed a different base or SHA" };
+    if (state.state !== "completed") return { state: "blocked", reason: `External pre-review is ${state.state}` };
+    const result = state.report;
+    if (result.status !== "done" || result.verdict !== "clean") return { state: "blocked", reason: "External reviewer did not return a clean pre-review" };
+    return { state: "clean", id: request };
+  } catch (error) {
+    return { state: "blocked", reason: error instanceof Error ? error.message : String(error) };
+  }
+};
 var check = (args, ctx) => {
   const split = splitPathspec(args);
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE);
-  const { positionals, values } = parseArgs6({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, factory: { type: "boolean" } } });
+  const { positionals, values } = parseArgs6({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, factory: { type: "boolean" }, "external-review": { type: "string" } } });
   if (positionals.length > 1) throw new UsageError(PRE_MR_USAGE);
   const root = requireRoot(ctx.cwd);
   const paths = toRootPaths(root, ctx.cwd, split.paths ?? []);
@@ -10686,7 +10921,8 @@ var check = (args, ctx) => {
   const agentVerdict = values.factory === true && rawVerdict.type !== "missing" ? { ...rawVerdict, verdict: { ...rawVerdict.verdict, message: factoryVerdictEvidence(rawVerdict.verdict.message ?? "") } } : rawVerdict;
   const risk = evaluateRisk(evaluation, base.stats);
   const behavior = behaviorProof(evaluation, values.factory === true);
-  const isReady = verdict2.type !== "missing" && agentVerdict.type === "given" && behavior.state !== "missing";
+  const externalReview = externalReviewProof(root, base.mergeBase, head, values["external-review"], values.factory === true && Boolean(process.env["BERTH_AGENT_ID"]));
+  const isReady = verdict2.type !== "missing" && agentVerdict.type === "given" && behavior.state !== "missing" && externalReview.state !== "blocked";
   const evidence = evidenceOf(verdict2, agentVerdict).filter((entry) => behavior.state === "not-needed" || entry.source !== "break-it");
   if (behavior.state === "recorded") evidence.push({ source: "break-it", check: "break-it", result: behavior.receipt.message ?? "", at: behavior.receipt.ts });
   if (values.json === true) {
@@ -10695,6 +10931,7 @@ var check = (args, ctx) => {
       base: { ref: base.ref, mergeBase: base.mergeBase, source: base.source },
       verdict: agentVerdictJson(agentVerdict),
       risk: riskJson(risk),
+      ...externalReview.state === "not-needed" ? {} : { externalReview },
       ui: uiJson(verdict2),
       breakIt: behavior.state === "not-needed" ? breakItJson(verdict2) : behavior.state === "recorded" ? { state: "recorded", result: behavior.receipt.message ?? "", at: behavior.receipt.ts } : { state: "missing", rule: behavior.gap.rule, hint: behavior.gap.hint },
       evidence,
@@ -10710,6 +10947,7 @@ var check = (args, ctx) => {
     ...formatVerdict(verdict2, baseLine).filter((line) => behavior.state === "not-needed" || !line.startsWith("Break-it:")),
     ...behavior.state === "missing" ? [describeGap(behavior.gap)] : behavior.state === "recorded" ? [breakItLine({ breakIt: behavior.receipt, breakItMinutes: 0 })] : [],
     ...agentVerdict.type === "given" ? verdictLines : ["pre-mr: the branch lacks an independent verdict:", ...verdictLines],
+    ...externalReview.state === "blocked" ? [`pre-mr: ${externalReview.reason}`] : [],
     formatRisk(risk)
   ];
   if (!isReady) {
@@ -10904,14 +11142,14 @@ var parseJsonPages = (text5) => {
 };
 
 // src/review-cycle/review-cycle.ts
-import { existsSync as existsSync35, readdirSync as readdirSync21, readFileSync as readFileSync44 } from "node:fs";
+import { existsSync as existsSync35, readdirSync as readdirSync22, readFileSync as readFileSync45 } from "node:fs";
 import { basename as basename9, relative as relative10, resolve as resolve22 } from "node:path";
 import { parseArgs as parseArgs7 } from "node:util";
 
 // src/review-cycle/adapter.ts
 import { existsSync as existsSync32 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
-import { dirname as dirname21, extname as extname4, isAbsolute as isAbsolute10, join as join48, resolve as resolve21 } from "node:path";
+import { dirname as dirname21, extname as extname4, isAbsolute as isAbsolute11, join as join49, resolve as resolve21 } from "node:path";
 var UNSUPPORTED_OP = 2;
 var nativePath2 = (path2, platform = process.platform) => {
   if (platform !== "win32") return path2;
@@ -10955,7 +11193,7 @@ var findBash = (env = process.env, platform = process.platform) => {
   const git2 = findInPath("git.exe", env);
   if (git2 !== void 0) {
     for (const root of [dirname21(dirname21(git2)), dirname21(dirname21(dirname21(git2)))]) {
-      const candidate = join48(root, "bin", "bash.exe");
+      const candidate = join49(root, "bin", "bash.exe");
       if (existsSync32(candidate)) return candidate;
     }
   }
@@ -10974,8 +11212,8 @@ var adapterCommand = (path2, env = process.env, platform = process.platform) => 
   return [path2];
 };
 var resolveAdapterPath = (path2, base) => {
-  if (path2 === "~" || path2.startsWith("~/")) return join48(homedir5(), path2.slice(1));
-  return isAbsolute10(path2) ? path2 : resolve21(base, path2);
+  if (path2 === "~" || path2.startsWith("~/")) return join49(homedir5(), path2.slice(1));
+  return isAbsolute11(path2) ? path2 : resolve21(base, path2);
 };
 var scriptAdapter = (path2, exec, cwd) => {
   if (!existsSync32(path2)) throw new EnvironmentError(`process adapter not found: ${path2}`);
@@ -11032,14 +11270,14 @@ var defaultAdapter = (forge, repoDir) => ({
 });
 
 // src/review-cycle/team-adapter.ts
-import { mkdirSync as mkdirSync22, mkdtempSync as mkdtempSync3, rmSync as rmSync14, writeFileSync as writeFileSync17 } from "node:fs";
+import { mkdirSync as mkdirSync23, mkdtempSync as mkdtempSync3, rmSync as rmSync14, writeFileSync as writeFileSync18 } from "node:fs";
 import { tmpdir as tmpdir5 } from "node:os";
-import { join as join50 } from "node:path";
+import { join as join51 } from "node:path";
 
 // src/review-cycle/forge.ts
-import { mkdtempSync as mkdtempSync2, rmSync as rmSync13, writeFileSync as writeFileSync16 } from "node:fs";
+import { mkdtempSync as mkdtempSync2, rmSync as rmSync13, writeFileSync as writeFileSync17 } from "node:fs";
 import { tmpdir as tmpdir4 } from "node:os";
-import { join as join49 } from "node:path";
+import { join as join50 } from "node:path";
 var detectForge = (remote) => /github/i.test(remote) ? "github" : "gitlab";
 var isObject4 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var text3 = (value) => typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
@@ -11176,10 +11414,10 @@ var gitlabForge = (exec, cwd) => {
     },
     reply(iid, discussionId, body) {
       const path2 = `${mr(iid)}/discussions/${discussionId}/notes`;
-      const dir2 = mkdtempSync2(join49(tmpdir4(), "jig-note-"));
+      const dir2 = mkdtempSync2(join50(tmpdir4(), "jig-note-"));
       try {
-        const payload = join49(dir2, "payload.json");
-        writeFileSync16(payload, JSON.stringify({ body }));
+        const payload = join50(dir2, "payload.json");
+        writeFileSync17(payload, JSON.stringify({ body }));
         cli.run(["api", "--method", "POST", path2, "-H", "Content-Type: application/json", "--input", payload], `api POST ${path2}`);
       } finally {
         rmSync13(dir2, { recursive: true, force: true });
@@ -11302,10 +11540,10 @@ var listed = (raw) => ({
   labels: Array.isArray(raw["labels"]) ? raw["labels"].map(text3) : []
 });
 var withTempFile = (content, use) => {
-  const dir2 = mkdtempSync3(join50(tmpdir5(), "jig-process-"));
+  const dir2 = mkdtempSync3(join51(tmpdir5(), "jig-process-"));
   try {
-    const path2 = join50(dir2, "body");
-    writeFileSync17(path2, content);
+    const path2 = join51(dir2, "body");
+    writeFileSync18(path2, content);
     return use(path2);
   } finally {
     rmSync14(dir2, { recursive: true, force: true });
@@ -11457,10 +11695,10 @@ var teamAdapter = (team, forge, exec, mainRoot, env = process.env) => {
       if (jira === void 0) return void 0;
       const keys = refs.split(",").map((ref) => ref.trim()).filter((ref) => !ref.startsWith("!"));
       if (keys.length === 0) return void 0;
-      const dir2 = join50(ensureJigDir(mainRoot).cache, "specs");
-      mkdirSync22(dir2, { recursive: true });
-      const path2 = join50(dir2, `${keys.join("_")}.md`);
-      writeFileSync17(path2, `${keys.map((key) => jira.spec(key)).join("\n\n")}
+      const dir2 = join51(ensureJigDir(mainRoot).cache, "specs");
+      mkdirSync23(dir2, { recursive: true });
+      const path2 = join51(dir2, `${keys.join("_")}.md`);
+      writeFileSync18(path2, `${keys.map((key) => jira.spec(key)).join("\n\n")}
 `);
       return path2;
     },
@@ -11567,21 +11805,21 @@ var reviewDecision = (facts2) => {
 };
 
 // src/review-cycle/import-state.ts
-import { createHash as createHash10 } from "node:crypto";
-import { copyFileSync as copyFileSync7, existsSync as existsSync34, mkdirSync as mkdirSync23, readdirSync as readdirSync20, readFileSync as readFileSync43, statSync as statSync16, writeFileSync as writeFileSync19 } from "node:fs";
+import { createHash as createHash11 } from "node:crypto";
+import { copyFileSync as copyFileSync7, existsSync as existsSync34, mkdirSync as mkdirSync24, readdirSync as readdirSync21, readFileSync as readFileSync44, statSync as statSync16, writeFileSync as writeFileSync20 } from "node:fs";
 import { tmpdir as tmpdir6 } from "node:os";
-import { basename as basename8, dirname as dirname22, join as join52 } from "node:path";
+import { basename as basename8, dirname as dirname22, join as join53 } from "node:path";
 
 // src/review-cycle/state.ts
-import { createHash as createHash9 } from "node:crypto";
-import { copyFileSync as copyFileSync6, existsSync as existsSync33, readFileSync as readFileSync42, writeFileSync as writeFileSync18 } from "node:fs";
-import { join as join51 } from "node:path";
+import { createHash as createHash10 } from "node:crypto";
+import { copyFileSync as copyFileSync6, existsSync as existsSync33, readFileSync as readFileSync43, writeFileSync as writeFileSync19 } from "node:fs";
+import { join as join52 } from "node:path";
 var FINDING_STATUSES = ["open", "fixed", "skipped", "unverified", "no_change_needed", "optional"];
 var reviewStateKey = (remote, target) => {
   const content = Buffer.from(`${remote}:${target}`, "utf8");
-  return createHash9("sha1").update(`blob ${content.length}\0`).update(content).digest("hex").slice(0, 12);
+  return createHash10("sha1").update(`blob ${content.length}\0`).update(content).digest("hex").slice(0, 12);
 };
-var reviewStatePath = (mainRoot, remote, target) => join51(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
+var reviewStatePath = (mainRoot, remote, target) => join52(mainRoot, ".jig", "runs", "review", `${reviewStateKey(remote, target)}.json`);
 var isObject5 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
 var optionalText = (value) => typeof value === "string" && value !== "" ? value : void 0;
 var isStatus = (value) => typeof value === "string" && FINDING_STATUSES.includes(value);
@@ -11619,7 +11857,7 @@ var readReviewState = (path2) => {
   if (!existsSync33(path2)) return void 0;
   let text5;
   try {
-    text5 = readFileSync42(path2, "utf8");
+    text5 = readFileSync43(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -11664,7 +11902,7 @@ var specHold = (state, spec2) => {
 };
 var updateFindings = (path2, ids, backup, change, now) => {
   if (ids.length === 0 || !existsSync33(path2)) return 0;
-  const raw = JSON.parse(readFileSync42(path2, "utf8"));
+  const raw = JSON.parse(readFileSync43(path2, "utf8"));
   if (!isObject5(raw) || !Array.isArray(raw["findings"])) throw new EnvironmentError(`${path2}: no findings array`);
   const hits2 = raw["findings"].filter(
     (finding) => isObject5(finding) && typeof finding["discussion_id"] === "string" && ids.includes(finding["discussion_id"])
@@ -11672,7 +11910,7 @@ var updateFindings = (path2, ids, backup, change, now) => {
   if (hits2.length === 0) return 0;
   copyFileSync6(path2, `${path2}.bak-${backup}-${now.toISOString().replace(/[:.]/g, "-")}`);
   hits2.forEach(change);
-  writeFileSync18(path2, `${JSON.stringify(raw, null, 2)}
+  writeFileSync19(path2, `${JSON.stringify(raw, null, 2)}
 `);
   return hits2.length;
 };
@@ -11686,8 +11924,8 @@ var withdrawFromState = (path2, gone, now = /* @__PURE__ */ new Date()) => updat
 
 // src/review-cycle/import-state.ts
 var LEGACY_STATE_DIR = "claude-review";
-var defaultImportDir = () => join52(tmpdir6(), LEGACY_STATE_DIR);
-var legacyStateKey = (remote, iid) => createHash10("sha1").update(`${remote}:${iid}`).digest("hex").slice(0, 12);
+var defaultImportDir = () => join53(tmpdir6(), LEGACY_STATE_DIR);
+var legacyStateKey = (remote, iid) => createHash11("sha1").update(`${remote}:${iid}`).digest("hex").slice(0, 12);
 var LEGACY_FILE = /^(.+)-([0-9a-f]{12})\.json$/;
 var MAX_IID = 99999;
 var TOP_FIELDS = /* @__PURE__ */ new Set([
@@ -11769,7 +12007,7 @@ var finishedAt = (raw, path2) => {
 };
 var readJson = (path2) => {
   try {
-    return JSON.parse(readFileSync43(path2, "utf8"));
+    return JSON.parse(readFileSync44(path2, "utf8"));
   } catch {
     return void 0;
   }
@@ -11786,10 +12024,10 @@ var importLegacyStates = (options) => {
     skipped++;
     lines2.push(`SKIP	${label}	${reason}`);
   };
-  for (const name of readdirSync20(from).sort()) {
+  for (const name of readdirSync21(from).sort()) {
     const fileKey = LEGACY_FILE.exec(name)?.[2];
     if (fileKey === void 0) continue;
-    const source = join52(from, name);
+    const source = join53(from, name);
     const raw = readJson(source);
     if (!isObject6(raw) || raw["remote"] !== remote) {
       other++;
@@ -11822,8 +12060,8 @@ var importLegacyStates = (options) => {
       if (!dryRun) copyFileSync7(destination, `${destination}.bak-import-${(options.now ?? /* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "-")}`);
     }
     if (!dryRun) {
-      mkdirSync23(dirname22(destination), { recursive: true });
-      writeFileSync19(destination, `${JSON.stringify(state, null, 2)}
+      mkdirSync24(dirname22(destination), { recursive: true });
+      writeFileSync20(destination, `${JSON.stringify(state, null, 2)}
 `);
     }
     imported++;
@@ -11948,7 +12186,7 @@ var occupancyOf = (repo, worktree) => {
   if (entry !== void 0) git(["worktree", "prune"], repo.mainRoot);
   if (!existsSync35(worktree)) return "free";
   try {
-    return readdirSync21(worktree).length === 0 ? "free" : "foreign";
+    return readdirSync22(worktree).length === 0 ? "free" : "foreign";
   } catch {
     return "foreign";
   }
@@ -12118,7 +12356,7 @@ var spec = (args, deps) => {
 };
 var readText5 = (path2) => {
   try {
-    return readFileSync44(path2, "utf8");
+    return readFileSync45(path2, "utf8");
   } catch (error) {
     throw new EnvironmentError(`${path2}: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -12423,7 +12661,7 @@ var runMr = (args, exec = spawnExec) => {
 };
 
 // src/review/route.ts
-import { readFileSync as readFileSync45 } from "node:fs";
+import { readFileSync as readFileSync46 } from "node:fs";
 import { parseArgs as parseArgs9 } from "node:util";
 var FORGE_CONTEXT_LINES = 3;
 var gitOut2 = (root, args) => {
@@ -12512,15 +12750,15 @@ var runReviewRoute = (args) => {
   const { values, positionals } = parseArgs9({ args, options: { hold: { type: "string", multiple: true } }, allowPositionals: true, strict: true });
   const [path2, base, head] = positionals;
   if (path2 === void 0 || base === void 0 || head === void 0 || positionals.length > 3) throw new Error(USAGE10);
-  const state = JSON.parse(readFileSync45(path2, "utf8"));
+  const state = JSON.parse(readFileSync46(path2, "utf8"));
   process.stdout.write(`${formatRoutes(routeFindings(process.cwd(), state, base, head, values.hold ?? [])).join("\n")}
 `);
   return 0;
 };
 
 // src/review/glossary-avoid.ts
-import { readFileSync as readFileSync46 } from "node:fs";
-import { join as join53 } from "node:path";
+import { readFileSync as readFileSync47 } from "node:fs";
+import { join as join54 } from "node:path";
 var AVOID_MARKER = /(?:^|[\s(|>*_-])[_*]{0,2}(?:avoid|не\s+использовать|избегать)[_*]{0,2}\s*:\s*[_*]{0,2}/iu;
 var isMarkdown2 = createMatcher(["**/*.md"]);
 var wordsOf = (text5) => (text5.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap((token) => token.split(new RegExp("(?<=\\p{Ll})(?=\\p{Lu})|(?<=\\p{Lu})(?=\\p{Lu}\\p{Ll})", "u"))).map((word) => word.toLowerCase());
@@ -12553,7 +12791,7 @@ var addedLines = (root, mergeBase, paths) => {
 };
 var covers3 = (scope2, file) => scope2 === "" || file.startsWith(`${scope2}/`);
 var glossaryAvoidHits = (root, mergeBase, paths, inputs) => {
-  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync46(join53(root, path2), "utf8")) }));
+  const glossaries = inputs.glossaries.map((path2) => ({ path: path2, scope: inputs.scopes[path2] ?? "", terms: avoidTerms(readFileSync47(join54(root, path2), "utf8")) }));
   if (glossaries.every((glossary) => glossary.terms.length === 0)) return [];
   const hits2 = /* @__PURE__ */ new Map();
   for (const added of addedLines(root, mergeBase, paths)) {
@@ -12601,7 +12839,7 @@ var runReviewRules = (args) => {
 };
 
 // src/review/state-summary.ts
-import { readFileSync as readFileSync47 } from "node:fs";
+import { readFileSync as readFileSync48 } from "node:fs";
 var SUMMARY_WIDTH = 100;
 var SHA_WIDTH = 12;
 var short = (value, width) => {
@@ -12635,7 +12873,7 @@ var summarizeState = (state) => {
 var runReviewState = (args) => {
   const [path2] = args;
   if (path2 === void 0 || args.length > 1) throw new Error("usage: jig review state <state file>");
-  process.stdout.write(`${summarizeState(JSON.parse(readFileSync47(path2, "utf8")))}
+  process.stdout.write(`${summarizeState(JSON.parse(readFileSync48(path2, "utf8")))}
 `);
   return 0;
 };
@@ -12654,21 +12892,113 @@ var runReview = (args) => {
   return command(rest);
 };
 
+// src/review/handoff-cli.ts
+import { readFileSync as readFileSync49 } from "node:fs";
+import { setTimeout as sleep2 } from "node:timers/promises";
+import { parseArgs as parseArgs10 } from "node:util";
+var USAGE12 = "usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | request <run> <base> | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)";
+var KEY = "JIG_EXTERNAL_REVIEW_PUBLIC_KEY";
+var write = (value) => process.stdout.write(`${JSON.stringify(value)}
+`);
+var reviewerOf = (root, override) => {
+  if (override !== void 0) {
+    for (const candidate of FACTORY_REVIEWERS) if (candidate === override) return candidate;
+    throw new Error("reviewer must be jig or external");
+  }
+  const config = loadConfig(root);
+  if (config.error) throw new Error(config.error);
+  return config.factory?.reviewer ?? "jig";
+};
+var runReviewHandoff = async (args) => {
+  const { positionals, values } = parseArgs10({ args, allowPositionals: true, options: {
+    reviewer: { type: "string" },
+    "reviewer-id": { type: "string" },
+    seconds: { type: "string" },
+    berth: { type: "boolean" },
+    project: { type: "string" },
+    coordinator: { type: "string" }
+  } });
+  const [command, first, second, extra] = positionals;
+  if (command === void 0 || extra !== void 0) throw new Error(USAGE12);
+  const root = gitToplevel(process.cwd());
+  if (!root) throw new Error("not inside a git repository");
+  if (values.project !== void 0 && values.berth !== true) throw new Error("project requires --berth");
+  if (values.berth && (values.reviewer !== void 0 || values["reviewer-id"] !== void 0)) throw new Error("do not override the reviewer selected in Berth");
+  const coordinator = values.coordinator;
+  const workerCommand = ["list", "claim", "status", "complete"].includes(command);
+  if (values.berth && workerCommand && coordinator === void 0) throw new Error("Berth worker commands require --coordinator");
+  if (coordinator !== void 0 && (values.berth !== true || values.project !== void 0 || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinator) || !workerCommand)) {
+    throw new Error("coordinator requires --berth and a worker command: list, claim, status, complete");
+  }
+  const route2 = values.berth ? readBerthReviewRoute(root, values.project, coordinator) : void 0;
+  if (command === "select" && first === void 0 && values.seconds === void 0 && values["reviewer-id"] === void 0) {
+    write(route2 ? { reviewer: route2.executor === "external" ? "external" : "jig", profile: route2.profile, reviewerId: route2.reviewerId, reviewerName: route2.reviewerName, configured: route2.executor === "cli" || Boolean(route2.publicKey && route2.reviewerId) } : { reviewer: reviewerOf(root, values.reviewer) });
+    return 0;
+  }
+  if (route2?.executor === "cli") throw new Error("Berth has not assigned Pre-review to an external reviewer");
+  const encoded = route2 ? route2.publicKey : process.env[KEY];
+  const reviewerId = route2 ? route2.reviewerId : values["reviewer-id"];
+  if (!encoded || !reviewerId) throw new Error(route2 ? "waiting for a connected external reviewer in Berth" : `missing --reviewer-id or trusted reviewer public key (${KEY})`);
+  const key = reviewPublicKey(encoded);
+  const queue2 = new ReviewHandoff(root, resolvePluginRoot(), reviewerId, key);
+  if (command === "request" && first && second && values.seconds === void 0 && (route2?.executor === "external" || values.reviewer === "external")) {
+    const berthRun = values.berth ? process.env["BERTH_AGENT_ID"] : void 0;
+    if (values.berth && (!berthRun || first !== berthRun)) throw new Error("review request must use the current Berth coordinator session ID");
+    write(queue2.request(first, second));
+    return 0;
+  }
+  if (values.reviewer !== void 0 || values.seconds !== void 0 && command !== "wait") throw new Error(USAGE12);
+  if (command === "list" && first === void 0) {
+    write(queue2.list(coordinator));
+    return 0;
+  }
+  if (command === "complete" && first && second) {
+    const body = JSON.parse(readFileSync49(0, "utf8"));
+    if (!isObject(body) || typeof body["signature"] !== "string") throw new Error("expected a signed review envelope");
+    write(queue2.complete(first, second, body["report"], body["signature"], coordinator));
+    return 0;
+  }
+  if (!first || second !== void 0) throw new Error(USAGE12);
+  if (command === "claim") {
+    write(queue2.claim(first, coordinator));
+    return 0;
+  }
+  if (command === "status") {
+    write(queue2.status(first, coordinator));
+    return 0;
+  }
+  if (command === "wait") {
+    const run3 = route2 ? process.env["BERTH_AGENT_ID"] : void 0;
+    if (route2 && !run3) throw new Error("review wait requires the current Berth coordinator session ID");
+    const seconds = Number(values.seconds ?? "60");
+    if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 110) throw new Error("seconds must be 1..110");
+    const deadline = Date.now() + seconds * 1e3;
+    let state = queue2.status(first, run3);
+    while ((state.state === "pending" || state.state === "running") && Date.now() < deadline) {
+      await sleep2(1e3);
+      state = queue2.status(first, run3);
+    }
+    write(state);
+    return state.state === "completed" ? 0 : 1;
+  }
+  throw new Error(USAGE12);
+};
+
 // src/scorer/command.ts
 import { relative as relative12, resolve as resolve23 } from "node:path";
 
 // src/scorer/scorer.ts
-import { createHash as createHash11 } from "node:crypto";
-import { existsSync as existsSync36, readdirSync as readdirSync22, readFileSync as readFileSync48, statSync as statSync17 } from "node:fs";
-import { join as join54, relative as relative11 } from "node:path";
-var SCORER_SCHEMA = join54("schema", "scorer.schema.json");
+import { createHash as createHash12 } from "node:crypto";
+import { existsSync as existsSync36, readdirSync as readdirSync23, readFileSync as readFileSync50, statSync as statSync17 } from "node:fs";
+import { join as join55, relative as relative11 } from "node:path";
+var SCORER_SCHEMA = join55("schema", "scorer.schema.json");
 var loadJson2 = (file) => {
-  const parsed = JSON.parse(readFileSync48(file, "utf8"));
+  const parsed = JSON.parse(readFileSync50(file, "utf8"));
   if (!isObject(parsed)) throw new Error(`${file} is not a JSON object`);
   return parsed;
 };
 var factoryStageIds = (pluginRoot) => {
-  const file = join54(pluginRoot, FACTORY_BLUEPRINT);
+  const file = join55(pluginRoot, FACTORY_BLUEPRINT);
   if (!existsSync36(file)) return /* @__PURE__ */ new Set();
   const blueprint = loadJson2(file);
   const stages = Array.isArray(blueprint["stages"]) ? blueprint["stages"] : [];
@@ -12680,13 +13010,13 @@ var discoverScorerFiles = (dirOrFile) => {
   const stat = statSync17(dirOrFile);
   if (stat.isFile()) return [dirOrFile];
   if (!stat.isDirectory()) return [];
-  const entries = readdirSync22(dirOrFile, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  const entries = readdirSync23(dirOrFile, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
   const files = [];
   for (const entry of entries) {
     if (entry.isFile() && entry.name.endsWith(".md") && entry.name.toLowerCase() !== "readme.md") {
-      files.push(join54(dirOrFile, entry.name));
+      files.push(join55(dirOrFile, entry.name));
     } else if (entry.isDirectory()) {
-      const nested = join54(dirOrFile, entry.name, "scorer.md");
+      const nested = join55(dirOrFile, entry.name, "scorer.md");
       if (existsSync36(nested) && statSync17(nested).isFile()) files.push(nested);
     }
   }
@@ -12699,7 +13029,7 @@ var displayName = (base, file) => {
 var validateScorerFile = (pluginRoot, schemaFile, checker, knownStages, file, label) => {
   let parsed;
   try {
-    parsed = parseStructuredFrontmatter(readFileSync48(file, "utf8"));
+    parsed = parseStructuredFrontmatter(readFileSync50(file, "utf8"));
   } catch (error) {
     if (error instanceof FrontmatterError) return { problems: [`${label}: frontmatter is invalid (${error.message})`] };
     throw error;
@@ -12724,7 +13054,7 @@ var validateScorerFile = (pluginRoot, schemaFile, checker, knownStages, file, la
   });
   data.roles?.forEach((entry, index) => {
     const role = roleOf(entry);
-    if (!/^[\w-]+$/.test(role) || !existsSync36(join54(pluginRoot, "agents", `${role}.md`))) {
+    if (!/^[\w-]+$/.test(role) || !existsSync36(join55(pluginRoot, "agents", `${role}.md`))) {
       problems.push(`${label}: $.roles[${index}]: unknown role "${entry}": no agents/${role}.md`);
     }
   });
@@ -12742,7 +13072,7 @@ var validateScorerFile = (pluginRoot, schemaFile, checker, knownStages, file, la
   return { problems, scorer: { ...data, rubric, file } };
 };
 var scorerProblems = (pluginRoot, dirOrFile) => {
-  const schemaFile = join54(pluginRoot, SCORER_SCHEMA);
+  const schemaFile = join55(pluginRoot, SCORER_SCHEMA);
   const outside = unsupportedKeywords(loadJson2(schemaFile));
   if (outside.length > 0) {
     return outside.map((path2) => `${SCORER_SCHEMA.replaceAll("\\", "/")}: ${path2} is outside the JSON Schema subset jig checks`);
@@ -12772,7 +13102,7 @@ var scorerProblems = (pluginRoot, dirOrFile) => {
   return problems;
 };
 var loadScorer = (pluginRoot, file) => {
-  const schemaFile = join54(pluginRoot, SCORER_SCHEMA);
+  const schemaFile = join55(pluginRoot, SCORER_SCHEMA);
   if (!existsSync36(file)) throw new Error(`${file}: file does not exist`);
   const checker = new SchemaChecker();
   const knownStages = factoryStageIds(pluginRoot);
@@ -12790,7 +13120,7 @@ var shouldSample = (samplingRate, seed) => {
   if (samplingRate === 0) return false;
   if (samplingRate === 100) return true;
   if (seed !== void 0) {
-    const digest2 = createHash11("sha256").update(seed).digest();
+    const digest2 = createHash12("sha256").update(seed).digest();
     const bucket = digest2.readUInt32BE(0) / 4294967296 * 100;
     return bucket < samplingRate;
   }
@@ -12831,7 +13161,7 @@ var toLearningNote = ({ scorer, label, evidence, run: run3, stage, role }) => {
 };
 
 // src/scorer/command.ts
-var USAGE12 = [
+var USAGE13 = [
   "usage: jig score check <dir-or-file>",
   "       jig score sample <rate> [--seed <id>]",
   "       jig score note <scorer-file> --label <value> --evidence <text> [--run <id>] [--stage <id>] [--role <name>] [--json]",
@@ -12840,7 +13170,7 @@ var USAGE12 = [
 var failUsage = (message) => {
   if (message) process.stderr.write(`score: ${message}
 `);
-  process.stderr.write(USAGE12);
+  process.stderr.write(USAGE13);
   return 2;
 };
 var runCheck2 = (args) => {
@@ -12947,14 +13277,14 @@ var runScore = (args) => {
 
 // src/slot/slot.ts
 import { spawnSync as spawnSync9 } from "node:child_process";
-import { existsSync as existsSync37, mkdirSync as mkdirSync26, readFileSync as readFileSync51, rmSync as rmSync17, writeFileSync as writeFileSync22 } from "node:fs";
-import { basename as basename10, dirname as dirname24, isAbsolute as isAbsolute11, join as join57, relative as relative13, resolve as resolve24 } from "node:path";
-import { parseArgs as parseArgs11 } from "node:util";
+import { existsSync as existsSync37, mkdirSync as mkdirSync27, readFileSync as readFileSync53, rmSync as rmSync17, writeFileSync as writeFileSync23 } from "node:fs";
+import { basename as basename10, dirname as dirname24, isAbsolute as isAbsolute12, join as join58, relative as relative13, resolve as resolve24 } from "node:path";
+import { parseArgs as parseArgs12 } from "node:util";
 
 // src/slot/guard.ts
 import { spawnSync as spawnSync7 } from "node:child_process";
-import { mkdirSync as mkdirSync24, readFileSync as readFileSync49, rmSync as rmSync15, writeFileSync as writeFileSync20 } from "node:fs";
-import { dirname as dirname23, join as join55 } from "node:path";
+import { mkdirSync as mkdirSync25, readFileSync as readFileSync51, rmSync as rmSync15, writeFileSync as writeFileSync21 } from "node:fs";
+import { dirname as dirname23, join as join56 } from "node:path";
 var HOLD_WINDOW_MS = 2 * 60 * 60 * 1e3;
 var MAX_ANCESTORS = 12;
 var REFLOG_LIMIT = "50";
@@ -12992,11 +13322,11 @@ var ownerIdOf = ({ flag, env = process.env, ppid = process.ppid, infoOf = proces
 };
 var ownerMarkerPath = (dir2) => {
   const gitDir = git(["rev-parse", "--absolute-git-dir"], dir2);
-  return join55(gitDir.ok ? gitDir.stdout.trim() : join55(dir2, ".git"), "jig", "slot-owner.json");
+  return join56(gitDir.ok ? gitDir.stdout.trim() : join56(dir2, ".git"), "jig", "slot-owner.json");
 };
 var readOwner = (dir2) => {
   try {
-    const marker = JSON.parse(readFileSync49(ownerMarkerPath(dir2), "utf8"));
+    const marker = JSON.parse(readFileSync51(ownerMarkerPath(dir2), "utf8"));
     return typeof marker.owner === "string" && typeof marker.commit === "string" && typeof marker.at === "number" ? marker : void 0;
   } catch {
     return void 0;
@@ -13004,8 +13334,8 @@ var readOwner = (dir2) => {
 };
 var writeOwner = (dir2, { owner, commit, now = Date.now() }) => {
   const path2 = ownerMarkerPath(dir2);
-  mkdirSync24(dirname23(path2), { recursive: true });
-  writeFileSync20(path2, `${JSON.stringify({ owner, commit, at: now })}
+  mkdirSync25(dirname23(path2), { recursive: true });
+  writeFileSync21(path2, `${JSON.stringify({ owner, commit, at: now })}
 `);
 };
 var clearOwner = (dir2) => {
@@ -13038,28 +13368,28 @@ var refusalOf = ({ dir: dir2, owner, now = Date.now() }) => {
 
 // src/slot/stand.ts
 import { spawn as spawn4, spawnSync as spawnSync8 } from "node:child_process";
-import { mkdirSync as mkdirSync25, openSync, readFileSync as readFileSync50, rmSync as rmSync16, writeFileSync as writeFileSync21 } from "node:fs";
-import { join as join56 } from "node:path";
-import { parseArgs as parseArgs10 } from "node:util";
+import { mkdirSync as mkdirSync26, openSync, readFileSync as readFileSync52, rmSync as rmSync16, writeFileSync as writeFileSync22 } from "node:fs";
+import { join as join57 } from "node:path";
+import { parseArgs as parseArgs11 } from "node:util";
 var DEFAULT_LEASE_MINUTES = 60;
 var DEFAULT_IDLE_MINUTES = 30;
 var TICK_MS = 3e4;
 var SSH_TIMEOUT_S = 5;
 var MINUTE_MS = 6e4;
-var standsDir = (mainRoot) => join56(ensureJigDir(mainRoot).cache, "stands");
+var standsDir = (mainRoot) => join57(ensureJigDir(mainRoot).cache, "stands");
 var readJson2 = (path2) => {
   try {
-    return JSON.parse(readFileSync50(path2, "utf8"));
+    return JSON.parse(readFileSync52(path2, "utf8"));
   } catch {
     return void 0;
   }
 };
-var leasePath = (mainRoot, slot) => join56(standsDir(mainRoot), `${slot}.lease.json`);
-var servePath = (mainRoot, slot) => join56(standsDir(mainRoot), `${slot}.serve.json`);
-var logPath = (mainRoot, slot) => join56(standsDir(mainRoot), `${slot}.log`);
+var leasePath = (mainRoot, slot) => join57(standsDir(mainRoot), `${slot}.lease.json`);
+var servePath = (mainRoot, slot) => join57(standsDir(mainRoot), `${slot}.serve.json`);
+var logPath = (mainRoot, slot) => join57(standsDir(mainRoot), `${slot}.log`);
 var writeJson = (path2, value) => {
-  mkdirSync25(join56(path2, ".."), { recursive: true });
-  writeFileSync21(path2, `${JSON.stringify(value)}
+  mkdirSync26(join57(path2, ".."), { recursive: true });
+  writeFileSync22(path2, `${JSON.stringify(value)}
 `);
 };
 var readLease = (mainRoot, slot) => readJson2(leasePath(mainRoot, slot)) ?? {};
@@ -13101,7 +13431,7 @@ var prepareRemote = (ops, remote, ref) => {
   return checkout.status === 0 ? void 0 : `checkout on ${remote.host} failed: ${(checkout.stderr ?? "").trim()}`;
 };
 var startServe = (ops, slot, remote) => {
-  const bin = join56(resolvePluginRoot(), "bin", "jig.mjs");
+  const bin = join57(resolvePluginRoot(), "bin", "jig.mjs");
   const child = spawn4(process.execPath, [bin, "slot", "serve", String(slot), ...remote ? ["--remote"] : []], {
     cwd: ops.mainRoot,
     detached: true,
@@ -13128,7 +13458,7 @@ var candidates = (ops, stand, owner, now, local, withRemote) => {
   return { free: free.sort((a, b) => a.rank - b.rank), held };
 };
 var standAcquire = async (args, ops) => {
-  const { values, positionals } = parseArgs10({ args, options: { owner: { type: "string" }, lease: { type: "string" } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs11({ args, options: { owner: { type: "string" }, lease: { type: "string" } }, allowPositionals: true, strict: true });
   const [ref] = positionals;
   const stand = ops.slots.stand;
   if (positionals.length !== 1 || ref === void 0) return fail3("usage: slot acquire <branch|commit> [--owner <id>] [--lease <minutes>]", 2);
@@ -13137,7 +13467,7 @@ var standAcquire = async (args, ops) => {
   const minutes = values.lease === void 0 ? stand.leaseMinutes ?? DEFAULT_LEASE_MINUTES : Number(values.lease);
   if (!(Number.isInteger(minutes) && minutes > 0)) return fail3("--lease takes whole minutes", 2);
   const owner = ownerIdOf({ flag: values.owner });
-  const lock = await acquireLock(join56(standsDir(ops.mainRoot), ".lock"));
+  const lock = await acquireLock(join57(standsDir(ops.mainRoot), ".lock"));
   if (lock === void 0) return fail3("another slot acquire is running, retry", 1);
   let chosen;
   const notes = [];
@@ -13194,7 +13524,7 @@ var lastHeldOf = (lease, now) => {
   return Math.max(lease.until ?? 0, lease.releasedAt ?? 0) || now;
 };
 var standServe = (args, ops) => {
-  const { values, positionals } = parseArgs10({ args, options: { remote: { type: "boolean" } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs11({ args, options: { remote: { type: "boolean" } }, allowPositionals: true, strict: true });
   const slot = Number(positionals[0]);
   const dev = ops.slots.dev;
   const remote = values.remote === true ? ops.slots.stand?.remote?.[String(slot)] : void 0;
@@ -13203,7 +13533,7 @@ var standServe = (args, ops) => {
   if (remote === void 0 && dir2 === void 0) return fail3(`no slot ${slot}`, 1);
   const ports = ops.ports(slot);
   const env = { ...Object.fromEntries(Object.entries(ports).map(([key, port]) => [key, String(port)])), JIG_SLOT: String(slot) };
-  mkdirSync25(standsDir(ops.mainRoot), { recursive: true });
+  mkdirSync26(standsDir(ops.mainRoot), { recursive: true });
   const log = openSync(logPath(ops.mainRoot, slot), "a");
   const [ssh = "ssh", ...sshArgs] = sshCommand();
   const child = remote === void 0 ? spawn4(dev, { cwd: dir2, env: { ...process.env, ...env }, shell: true, detached: process.platform !== "win32", stdio: ["ignore", log, log], windowsHide: true }) : spawn4(
@@ -13237,7 +13567,7 @@ var standServe = (args, ops) => {
       const lease = readLease(ops.mainRoot, slot);
       lastHeld = isHeld(lease, now) ? now : Math.max(lastHeld, lease.releasedAt ?? 0);
       if (now - lastHeld < idleMs) return;
-      writeFileSync21(log, `jig: stand ${slot} idle for ${Math.round((now - lastHeld) / MINUTE_MS)} min, stopping
+      writeFileSync22(log, `jig: stand ${slot} idle for ${Math.round((now - lastHeld) / MINUTE_MS)} min, stopping
 `);
       killTree(child, "SIGTERM");
       stop2(0);
@@ -13344,9 +13674,9 @@ var loadContext = () => {
 var formatDuplicates = (duplicates) => [...duplicates].map(([slot, group]) => `s${slot}: ${group.map((worktree) => toSlash(worktree.path)).join(", ")}`).join("; ");
 var isTracked2 = (dir2, file) => git(["ls-files", "--error-unmatch", "--", file], dir2).ok;
 var writeLocalFile = (dir2, file, content) => {
-  const path2 = join57(dir2, file);
-  mkdirSync26(dirname24(path2), { recursive: true });
-  writeFileSync22(path2, content);
+  const path2 = join58(dir2, file);
+  mkdirSync27(dirname24(path2), { recursive: true });
+  writeFileSync23(path2, content);
   if (isTracked2(dir2, file)) {
     git(["update-index", "--skip-worktree", "--", file], dir2);
   }
@@ -13354,12 +13684,12 @@ var writeLocalFile = (dir2, file, content) => {
 var insideDir = (dir2, file) => {
   const path2 = resolve24(dir2, file);
   const rel = relative13(dir2, path2);
-  if (rel === "" || rel.startsWith("..") || isAbsolute11(rel)) throw new Error(`path ${file} leaves the slot dir`);
+  if (rel === "" || rel.startsWith("..") || isAbsolute12(rel)) throw new Error(`path ${file} leaves the slot dir`);
   return path2;
 };
 var writeEnv = (dir2, target, key, value) => {
   const path2 = insideDir(dir2, target);
-  const text5 = existsSync37(path2) ? readFileSync51(path2, "utf8") : "";
+  const text5 = existsSync37(path2) ? readFileSync53(path2, "utf8") : "";
   writeLocalFile(dir2, target, setEnvValue(text5, key, String(value)));
 };
 var writePorts = (dir2, slots, slot) => {
@@ -13376,7 +13706,7 @@ var worktreeAddArgs = (cwd, dir2, branch) => {
   return branchExists(cwd, branch) ? ["worktree", "add", dir2, branch] : ["worktree", "add", dir2, "-b", branch];
 };
 var reserveSlot = async (context, slots, options) => {
-  const lock = await acquireLock(join57(ensureJigDir(context.mainRoot).cache, SLOT_LOCK));
+  const lock = await acquireLock(join58(ensureJigDir(context.mainRoot).cache, SLOT_LOCK));
   if (lock === void 0) return fail4("slot new is running elsewhere, retry", 1);
   try {
     git(["worktree", "prune"], context.projectRoot);
@@ -13410,7 +13740,7 @@ var poolDeps = (context, dir2) => {
 };
 var isPoolServed = (outcome) => outcome !== void 0 && outcome.kind !== "skipped";
 var slotNew = async (args) => {
-  const { values } = parseArgs11({ args, options: { slug: { type: "string" }, branch: { type: "string" } }, strict: true });
+  const { values } = parseArgs12({ args, options: { slug: { type: "string" }, branch: { type: "string" } }, strict: true });
   const slug2 = values.slug;
   if (slug2 !== void 0 && !SLUG.test(slug2)) return fail4(`invalid --slug ${slug2}: use letters, digits, ., _, -`, 2);
   const context = loadContext();
@@ -13440,7 +13770,7 @@ var slotNew = async (args) => {
   return 0;
 };
 var slotLs = (args) => {
-  const { values } = parseArgs11({ args, options: { json: { type: "boolean" } }, strict: true });
+  const { values } = parseArgs12({ args, options: { json: { type: "boolean" } }, strict: true });
   const context = loadContext();
   const rows2 = slotWorktrees(listWorktrees(context.projectRoot), context.repo).sort((left, right) => left.slot - right.slot).map((worktree) => ({
     slot: worktree.slot,
@@ -13470,7 +13800,7 @@ var findSlot = (context, slot) => {
 };
 var trackedChanges = (dir2) => git(["status", "--porcelain=v1", "--untracked-files=no"], dir2).stdout.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3));
 var slotRm = (args) => {
-  const { values, positionals } = parseArgs11({
+  const { values, positionals } = parseArgs12({
     args,
     options: { force: { type: "boolean" } },
     allowPositionals: true,
@@ -13504,7 +13834,7 @@ var pause2 = (ms) => {
 };
 var lastLine = (text5) => text5.trim().split(/\r?\n/).at(-1) ?? "";
 var slotReady = (args) => {
-  const { values, positionals } = parseArgs11({ args, options: { timeout: { type: "string" } }, allowPositionals: true, strict: true });
+  const { values, positionals } = parseArgs12({ args, options: { timeout: { type: "string" } }, allowPositionals: true, strict: true });
   const slot = parseSlotNumber(positionals[0]);
   const timeout = Number(values.timeout ?? READY_TIMEOUT_SECONDS);
   if (positionals.length !== 1 || slot === void 0 || !(timeout > 0)) return fail4("usage: slot ready <N> [--timeout <seconds>]", 2);
@@ -13531,7 +13861,7 @@ ${result.stderr ?? ""}`);
   return fail4(`slot ${slot} not ready after ${timeout} s: ${ready} ${output === "" ? "printed nothing" : `last printed: ${output}`}`, 1);
 };
 var slotRelease = (args) => {
-  const { positionals } = parseArgs11({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs12({ args, options: {}, allowPositionals: true, strict: true });
   const slot = parseSlotNumber(positionals[0]);
   if (positionals.length !== 1 || slot === void 0) return fail4("usage: slot release <N>", 2);
   const context = loadContext();
@@ -13557,7 +13887,7 @@ var withStand = (command) => (args) => {
   return command(args, standOps(context, context.slots));
 };
 var slotShow = (args) => {
-  const { values, positionals } = parseArgs11({
+  const { values, positionals } = parseArgs12({
     args,
     options: { force: { type: "boolean" }, owner: { type: "string" } },
     allowPositionals: true,
@@ -13618,7 +13948,7 @@ var runSlot = (args) => {
 };
 
 // src/ui/ui.ts
-import { parseArgs as parseArgs17 } from "node:util";
+import { parseArgs as parseArgs18 } from "node:util";
 
 // src/ui/command.ts
 var EXIT_FINDINGS2 = 1;
@@ -13640,8 +13970,8 @@ var requireReferences = (root) => {
 };
 
 // src/ui/mockup/mockup.ts
-import { readFileSync as readFileSync54 } from "node:fs";
-import { parseArgs as parseArgs12 } from "node:util";
+import { readFileSync as readFileSync56 } from "node:fs";
+import { parseArgs as parseArgs13 } from "node:util";
 
 // src/ui/base.ts
 var resolveUiBase = (root, given, command) => {
@@ -13670,16 +14000,16 @@ var recordPassed = (root, kind, message, io) => {
 
 // src/ui/reuse.ts
 import { existsSync as existsSync38 } from "node:fs";
-import { join as join58 } from "node:path";
+import { join as join59 } from "node:path";
 
 // src/ui/text.ts
-import { readFileSync as readFileSync52, statSync as statSync18 } from "node:fs";
+import { readFileSync as readFileSync54, statSync as statSync18 } from "node:fs";
 var MAX_BYTES = 1e6;
 var SNIFF_BYTES = 8e3;
 var readText6 = (path2) => {
   try {
     if (statSync18(path2).size > MAX_BYTES) return void 0;
-    const buffer = readFileSync52(path2);
+    const buffer = readFileSync54(path2);
     return buffer.subarray(0, SNIFF_BYTES).includes(0) ? void 0 : buffer.toString("utf8");
   } catch {
     return void 0;
@@ -13712,7 +14042,7 @@ var rawElementsIn = (text5, elements, lines2) => {
 };
 var changedFiles3 = (root, tracked) => {
   const untracked = (gitStatus(root) ?? []).filter((entry) => entry.status === "??").map((entry) => entry.path);
-  return [.../* @__PURE__ */ new Set([...tracked, ...untracked])].map((path2) => path2.replace(/\\/g, "/")).filter((path2) => existsSync38(join58(root, path2)));
+  return [.../* @__PURE__ */ new Set([...tracked, ...untracked])].map((path2) => path2.replace(/\\/g, "/")).filter((path2) => existsSync38(join59(root, path2)));
 };
 var checkReuse = (root, components, given) => {
   const base = resolveUiBase(root, given, "ui reuse");
@@ -13724,7 +14054,7 @@ var checkReuse = (root, components, given) => {
   for (const file of files) {
     const own = lines2.get(file);
     if (own === void 0) continue;
-    const text5 = readText6(join58(root, file));
+    const text5 = readText6(join59(root, file));
     if (text5 === void 0) continue;
     for (const { line, element } of rawElementsIn(text5, elements, own)) {
       const use = components.map[element] ?? "";
@@ -13766,7 +14096,7 @@ var failureOf = (result) => {
 };
 
 // src/ui/tokens.ts
-import { existsSync as existsSync39, readFileSync as readFileSync53 } from "node:fs";
+import { existsSync as existsSync39, readFileSync as readFileSync55 } from "node:fs";
 import { resolve as resolve25 } from "node:path";
 
 // src/ui/tree.ts
@@ -14019,7 +14349,7 @@ var loadTokens = (root, cwd, source, extraFiles, run3) => {
       errors.push(`${file}: no such token file`);
       continue;
     }
-    const parsed = parseTokens(readFileSync53(file, "utf8"), file);
+    const parsed = parseTokens(readFileSync55(file, "utf8"), file);
     raw.push(...parsed.raw);
     errors.push(...parsed.errors);
   }
@@ -14037,21 +14367,21 @@ var loadTokens = (root, cwd, source, extraFiles, run3) => {
 };
 
 // src/ui/mockup/code.ts
-import { readdirSync as readdirSync23, statSync as statSync19 } from "node:fs";
-import { join as join59, posix as posix9 } from "node:path";
+import { readdirSync as readdirSync24, statSync as statSync19 } from "node:fs";
+import { join as join60, posix as posix9 } from "node:path";
 var TEST_PATH = /^_?_?tests?_?_?$|\.(test|spec|stories)\.[a-z]+$/;
 var isTestFile2 = (file) => file.split(/[\\/]/).some((part) => TEST_PATH.test(part));
 var statOrUndefined = (path2) => statSync19(path2, { throwIfNoEntry: false });
 var loadCode = (root, paths, skip) => {
   const files = [];
   const walk2 = (path2) => {
-    const stat = statOrUndefined(join59(root, path2));
+    const stat = statOrUndefined(join60(root, path2));
     if (stat === void 0) {
       skip(`skip ${path2}: not found`);
       return;
     }
     if (stat.isDirectory()) {
-      for (const entry of readdirSync23(join59(root, path2))) {
+      for (const entry of readdirSync24(join60(root, path2))) {
         if (entry !== "node_modules" && !entry.startsWith(".") && !TEST_PATH.test(entry)) walk2(posix9.join(path2, entry));
       }
     } else if (!TEST_PATH.test(posix9.basename(path2))) {
@@ -14060,7 +14390,7 @@ var loadCode = (root, paths, skip) => {
   };
   paths.forEach((path2) => walk2(posix9.normalize(path2.replace(/\\/g, "/"))));
   return files.flatMap((file) => {
-    const text5 = readText6(join59(root, file));
+    const text5 = readText6(join60(root, file));
     return text5 === void 0 ? [] : [{ file, lines: text5.split(/\r?\n/) }];
   });
 };
@@ -14149,7 +14479,7 @@ var sizesInCode = (code, role, sizes = []) => {
 };
 
 // src/ui/mockup/report.ts
-import { join as join60 } from "node:path";
+import { join as join61 } from "node:path";
 var LIBRARY_UI_SHARE = 0.3;
 var NEAR = 4;
 var UI_KEY = /\b(label|title|text|placeholder|tooltip|caption|header|heading|description|hint)\s*[:=]\s*$/i;
@@ -14315,7 +14645,7 @@ var addedLines2 = (root, base, paths) => {
   }
   const untracked = git(["-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", ...pathspec2(paths)], root);
   for (const file of untracked.stdout.split("\n").filter((entry) => entry !== "" && !isTestFile2(entry))) {
-    const content = readText6(join60(root, file));
+    const content = readText6(join61(root, file));
     if (content === void 0) continue;
     for (const line of content.split(/\r?\n/)) added.push({ file, text: line });
   }
@@ -14422,7 +14752,7 @@ Compares the node tree attached to reference <n> (jig ui reference attach <n> --
 Exit 1 while a MISSING, NOT IN MOCKUP, DUPLICATE, typography or WRONG NODE line stands.`;
 var EXIT_FAILURE = 2;
 var mockup = (args, ctx) => {
-  const { values, positionals } = parseArgs12({
+  const { values, positionals } = parseArgs13({
     args,
     allowPositionals: true,
     strict: true,
@@ -14450,7 +14780,7 @@ var mockup = (args, ctx) => {
   const entry = requireReferences(root).entries.find((own) => own.n === n);
   if (entry === void 0) throw new UsageError3(`no reference ${n}: jig ui reference lists them`);
   if (entry.tree === void 0) throw new UsageError3(`reference ${n} has no tree: jig ui reference attach ${n} --tree <json>`);
-  const parsed = parseTree(readFileSync54(referencePath2(root, entry.tree), "utf8"));
+  const parsed = parseTree(readFileSync56(referencePath2(root, entry.tree), "utf8"));
   if (parsed.tree === void 0) throw new Error(`reference ${n} tree is not a jig node tree (schema/ui-tree.schema.json):
 ${parsed.errors.join("\n")}`);
   const { tree } = parsed;
@@ -14502,9 +14832,9 @@ ${MOCKUP_USAGE}`);
 };
 
 // src/ui/prove/prove.ts
-import { existsSync as existsSync40, mkdirSync as mkdirSync27, readFileSync as readFileSync55, rmSync as rmSync18, statSync as statSync20, writeFileSync as writeFileSync23 } from "node:fs";
-import { dirname as dirname25, join as join61, relative as relative14 } from "node:path";
-import { parseArgs as parseArgs13 } from "node:util";
+import { existsSync as existsSync40, mkdirSync as mkdirSync28, readFileSync as readFileSync57, rmSync as rmSync18, statSync as statSync20, writeFileSync as writeFileSync24 } from "node:fs";
+import { dirname as dirname25, join as join62, relative as relative14 } from "node:path";
+import { parseArgs as parseArgs14 } from "node:util";
 
 // src/ui/prove/formats.ts
 var SHOT_FILE = "shot.png";
@@ -14761,7 +15091,7 @@ var comboId = (combo) => slug(`${combo.target}-${combo.width}-${combo.theme}${co
 var comboLabel = (combo) => `${combo.target} ${combo.width}${combo.height === void 0 ? "" : `x${combo.height}`} ${combo.input ?? ""} theme ${combo.theme}${combo.locale === void 0 ? "" : ` locale ${combo.locale}`}`.replace(/\s+/g, " ");
 var splitList = (values) => (values ?? []).flatMap((value) => value.split(",")).map((item) => item.trim()).filter(Boolean);
 var parseOptions = (args) => {
-  const { values, positionals } = parseArgs13({
+  const { values, positionals } = parseArgs14({
     args,
     allowPositionals: true,
     strict: true,
@@ -14792,7 +15122,7 @@ var skipReason = (ui2, combo, launched) => {
 };
 var readPrevious = (file) => {
   try {
-    return JSON.parse(readFileSync55(file, "utf8"));
+    return JSON.parse(readFileSync57(file, "utf8"));
   } catch {
     return void 0;
   }
@@ -14800,7 +15130,7 @@ var readPrevious = (file) => {
 var loadRefImages = (root, entries, notes) => entries.flatMap((entry) => {
   if (entry.image === void 0) return [];
   try {
-    const image = readFileSync55(referencePath2(root, entry.image));
+    const image = readFileSync57(referencePath2(root, entry.image));
     return [{ entry, image, width: pngSize(image).width, rel: entry.image }];
   } catch (error) {
     notes.push(`reference ${entry.n} image not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -14831,10 +15161,10 @@ var compare = (state, combo, stateName, shotFile, scaleFactor) => {
       continue;
     }
     try {
-      const diff = diffImages(decodePng(ref.image), decodePng(readFileSync55(shotFile)), state.options.exact ? 0 : PIXEL_TOLERANCE);
-      const mapFile = join61(state.dir, comboId(combo), `${slug(stateName)}-ref${ref.entry.n}-diff.png`);
-      mkdirSync27(dirname25(mapFile), { recursive: true });
-      writeFileSync23(mapFile, diff.map);
+      const diff = diffImages(decodePng(ref.image), decodePng(readFileSync57(shotFile)), state.options.exact ? 0 : PIXEL_TOLERANCE);
+      const mapFile = join62(state.dir, comboId(combo), `${slug(stateName)}-ref${ref.entry.n}-diff.png`);
+      mkdirSync28(dirname25(mapFile), { recursive: true });
+      writeFileSync24(mapFile, diff.map);
       diffs.push({ n: ref.entry.n, reference: ref.rel, map: toSlash(relative14(state.dir, mapFile)), differing: diff.differing, total: diff.total, ratio: diff.ratio, sizeMismatch: diff.sizeMismatch });
     } catch (error) {
       referenceNotes.push(`reference ${ref.entry.n} not compared: ${error instanceof Error ? error.message : String(error)}`);
@@ -14843,40 +15173,40 @@ var compare = (state, combo, stateName, shotFile, scaleFactor) => {
   return { diffs, referenceNotes };
 };
 var loadState = (state, combo, comboDir, files, scaleFactor) => {
-  const shown = (file) => toSlash(relative14(state.dir, join61(comboDir, file)));
+  const shown = (file) => toSlash(relative14(state.dir, join62(comboDir, file)));
   if (files.failure !== void 0) return { state: { state: files.name, failure: files.failure, audits: [], diffs: [], referenceNotes: [] } };
-  const shot = join61(comboDir, files.shot ?? SHOT_FILE);
-  const auditFile = join61(comboDir, files.audit ?? AUDIT_FILE);
+  const shot = join62(comboDir, files.shot ?? SHOT_FILE);
+  const auditFile = join62(comboDir, files.audit ?? AUDIT_FILE);
   if (!existsSync40(shot)) return { problem: `${shown(files.shot ?? SHOT_FILE)}: no such file` };
   if (!existsSync40(auditFile)) return { problem: `${shown(files.audit ?? AUDIT_FILE)}: no such file` };
   let width;
   try {
-    width = pngSize(readFileSync55(shot)).width;
+    width = pngSize(readFileSync57(shot)).width;
   } catch (error) {
     return { problem: `${shown(files.shot ?? SHOT_FILE)}: ${error instanceof Error ? error.message : String(error)}` };
   }
   const expected = Math.round(combo.width * scaleFactor);
   if (width !== expected) return { problem: `${shown(files.shot ?? SHOT_FILE)} is ${width} px wide, the combination ${combo.width} px${scaleFactor === 1 ? "" : ` at device scale ${scaleFactor}`}: capture it at the combination's width` };
-  const parsed = parseAudit(readFileSync55(auditFile, "utf8"));
+  const parsed = parseAudit(readFileSync57(auditFile, "utf8"));
   if (parsed.audits === void 0) return { problem: `${shown(files.audit ?? AUDIT_FILE)} is not a jig audit (schema/ui-audit.schema.json): ${parsed.errors.join("; ")}` };
-  const audits = parsed.audits.map((audit) => audit.shot === void 0 ? audit : { ...audit, shot: toSlash(relative14(state.dir, join61(dirname25(auditFile), audit.shot))) });
+  const audits = parsed.audits.map((audit) => audit.shot === void 0 ? audit : { ...audit, shot: toSlash(relative14(state.dir, join62(dirname25(auditFile), audit.shot))) });
   return { state: { state: files.name, shot: shown(files.shot ?? SHOT_FILE), audits, ...compare(state, combo, files.name, shot, scaleFactor) } };
 };
 var latestEdit = (root) => {
   const base = resolveUiBase(root, void 0, "ui prove");
   let latest2;
   for (const file of changedFiles3(root, base.tracked).filter((path2) => !path2.startsWith(".jig/"))) {
-    const at2 = statSync20(join61(root, file)).mtimeMs;
+    const at2 = statSync20(join62(root, file)).mtimeMs;
     if (latest2 === void 0 || at2 > latest2.at) latest2 = { file, at: at2 };
   }
   return latest2;
 };
 var collectCombo = (state, combo, edit) => {
   const id = comboId(combo);
-  const comboDir = join61(state.dir, id);
-  const resultFile = join61(comboDir, COMBO_RESULT_FILE);
+  const comboDir = join62(state.dir, id);
+  const resultFile = join62(comboDir, COMBO_RESULT_FILE);
   if (!existsSync40(resultFile)) return { problems: [`${id}/${COMBO_RESULT_FILE}: no result for ${comboLabel(combo)}`] };
-  const parsed = parseComboResult(readFileSync55(resultFile, "utf8"));
+  const parsed = parseComboResult(readFileSync57(resultFile, "utf8"));
   if (parsed.result === void 0) return { problems: [`${id}/${COMBO_RESULT_FILE} is not a jig result (schema/ui-result.schema.json): ${parsed.errors.join("; ")}`] };
   const { scaleFactor, failure, states: files } = parsed.result;
   const problems = [];
@@ -14886,8 +15216,8 @@ var collectCombo = (state, combo, edit) => {
   const states = [];
   for (const file of files) {
     for (const name of [file.shot, file.audit]) {
-      if (name === void 0 || edit === void 0 || !existsSync40(join61(comboDir, name))) continue;
-      if (statSync20(join61(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
+      if (name === void 0 || edit === void 0 || !existsSync40(join62(comboDir, name))) continue;
+      if (statSync20(join62(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
     }
     const loaded = loadState(state, combo, comboDir, file, scaleFactor);
     if ("problem" in loaded) problems.push(loaded.problem);
@@ -14908,17 +15238,17 @@ var quotedValues = (combo, stateName, out) => ({
 });
 var driveCombo = (state, combo, driver, run3, root) => {
   const id = comboId(combo);
-  const comboDir = join61(state.dir, id);
+  const comboDir = join62(state.dir, id);
   const names = state.options.states.length > 0 ? state.options.states : [DEFAULT_STATE];
   const result = { id, combo, tree: state.tree, states: [] };
   const files = [];
   for (const name of names) {
-    const out = state.options.states.length > 0 ? join61(comboDir, slug(name)) : comboDir;
-    mkdirSync27(out, { recursive: true });
-    rmSync18(join61(out, SHOT_FILE), { force: true });
-    rmSync18(join61(out, AUDIT_FILE), { force: true });
+    const out = state.options.states.length > 0 ? join62(comboDir, slug(name)) : comboDir;
+    mkdirSync28(out, { recursive: true });
+    rmSync18(join62(out, SHOT_FILE), { force: true });
+    rmSync18(join62(out, AUDIT_FILE), { force: true });
     const values = quotedValues(combo, name, out);
-    const toCombo = (file) => toSlash(relative14(comboDir, join61(out, file)));
+    const toCombo = (file) => toSlash(relative14(comboDir, join62(out, file)));
     if (driver.prepare !== void 0) {
       const prepared = run3(fillTemplate(driver.prepare, values), root);
       if (prepared.code !== 0) {
@@ -14940,7 +15270,7 @@ var driveCombo = (state, combo, driver, run3, root) => {
       result.states.push(loaded.state);
     }
   }
-  writeFileSync23(join61(comboDir, COMBO_RESULT_FILE), `${JSON.stringify({ version: 1, states: files }, null, 2)}
+  writeFileSync24(join62(comboDir, COMBO_RESULT_FILE), `${JSON.stringify({ version: 1, states: files }, null, 2)}
 `);
   return result;
 };
@@ -14980,7 +15310,7 @@ var prove = async (args, ctx) => {
   }
   const run3 = ctx.run ?? shellRunner;
   const dir2 = uiBranchDir(root);
-  mkdirSync27(dir2, { recursive: true });
+  mkdirSync28(dir2, { recursive: true });
   const tree = (() => {
     try {
       return workingTree(root);
@@ -15019,7 +15349,7 @@ var prove = async (args, ctx) => {
       outcome = driveCombo(state, combo, driver, run3, root);
     } finally {
       if (driver.reset !== void 0) {
-        const reset = run3(fillTemplate(driver.reset, quotedValues(combo, "", join61(dir2, comboId(combo)))), root);
+        const reset = run3(fillTemplate(driver.reset, quotedValues(combo, "", join62(dir2, comboId(combo)))), root);
         if (reset.code !== 0) notes.push(`reset after ${comboLabel(combo)} failed: ${failureOf(reset)}`);
       }
     }
@@ -15033,7 +15363,7 @@ var prove = async (args, ctx) => {
   }
   if (aborted !== void 0) notes.push(`run stopped: ${aborted}`);
   notes.push(...problems.map((problem) => `collect: ${problem}`));
-  const resultFile = join61(dir2, RESULT_FILE);
+  const resultFile = join62(dir2, RESULT_FILE);
   const previous = readPrevious(resultFile);
   const kept = (previous?.combos ?? []).filter((old) => old.tree === tree && tree !== "" && !ran.some((fresh) => fresh.id === old.id));
   const merged2 = [...kept, ...ran];
@@ -15047,20 +15377,20 @@ var prove = async (args, ctx) => {
     manual: full.manual,
     notes
   };
-  writeFileSync23(resultFile, `${JSON.stringify(proven, null, 2)}
+  writeFileSync24(resultFile, `${JSON.stringify(proven, null, 2)}
 `);
-  const deviationsFile = join61(dir2, DEVIATIONS_FILE);
-  writeFileSync23(join61(dir2, EVIDENCE_PAGE), renderPage2(proven, existsSync40(deviationsFile) ? readFileSync55(deviationsFile, "utf8") : void 0));
+  const deviationsFile = join62(dir2, DEVIATIONS_FILE);
+  writeFileSync24(join62(dir2, EVIDENCE_PAGE), renderPage2(proven, existsSync40(deviationsFile) ? readFileSync57(deviationsFile, "utf8") : void 0));
   if (aborted !== void 0) {
     ctx.io.err(`jig: ${aborted}
-evidence of the ${ran.length} combinations done: ${join61(dir2, EVIDENCE_PAGE)}
+evidence of the ${ran.length} combinations done: ${join62(dir2, EVIDENCE_PAGE)}
 `);
     return EXIT_ENVIRONMENT;
   }
   if (problems.length > 0) {
     ctx.io.err(`jig: ui prove --collect found ${problems.length} problems:
 ${problems.map((problem) => `  ${problem}`).join("\n")}
-evidence of the ${ran.length} combinations read: ${join61(dir2, EVIDENCE_PAGE)}
+evidence of the ${ran.length} combinations read: ${join62(dir2, EVIDENCE_PAGE)}
 `);
     return EXIT_FINDINGS2;
   }
@@ -15072,7 +15402,7 @@ evidence of the ${ran.length} combinations read: ${join61(dir2, EVIDENCE_PAGE)}
   if (options.json) ctx.io.out(`${JSON.stringify(proven, null, 2)}
 `);
   ctx.io.out(`${summary}
-evidence: ${join61(dir2, EVIDENCE_PAGE)}
+evidence: ${join62(dir2, EVIDENCE_PAGE)}
 `);
   if (manual.length > 0) ctx.io.out(`check by hand: ${manual.map((target) => target.name).join(", ")}
 `);
@@ -15088,9 +15418,9 @@ evidence: ${join61(dir2, EVIDENCE_PAGE)}
 };
 
 // src/ui/reference.ts
-import { existsSync as existsSync41, readFileSync as readFileSync56 } from "node:fs";
-import { join as join62, resolve as resolve26 } from "node:path";
-import { parseArgs as parseArgs14 } from "node:util";
+import { existsSync as existsSync41, readFileSync as readFileSync58 } from "node:fs";
+import { join as join63, resolve as resolve26 } from "node:path";
+import { parseArgs as parseArgs15 } from "node:util";
 var REFERENCE_USAGE = `usage: jig ui reference
        jig ui reference add "<source>" [--covers "<screen or state>"] [--no-fetch]
        jig ui reference none "<reason>"
@@ -15129,8 +15459,8 @@ var fetchInto = (root, entry, ctx) => {
   const out = referenceDir(root, entry.n);
   const result = (ctx.run ?? shellRunner)(fillTemplate(template, { source: entry.source, out }), root);
   if (result.code !== 0) throw new Error(`ui.reference.fetch failed for reference ${entry.n}: ${failureOf(result)}`);
-  const image = join62(out, REFERENCE_IMAGE);
-  const tree = join62(out, REFERENCE_TREE);
+  const image = join63(out, REFERENCE_IMAGE);
+  const tree = join63(out, REFERENCE_TREE);
   if (!existsSync41(image) && !existsSync41(tree)) throw new Error(`ui.reference.fetch wrote neither ${image} nor ${tree}`);
   return attachChecked(root, entry, existsSync41(image) ? image : void 0, existsSync41(tree) ? tree : void 0);
 };
@@ -15138,12 +15468,12 @@ var attachChecked = (root, entry, image, tree) => {
   let next = entry;
   if (image !== void 0) {
     if (!existsSync41(image)) throw new UsageError3(`${image}: no such file`);
-    if (!readFileSync56(image).subarray(0, 8).equals(PNG_SIGNATURE)) throw new UsageError3(`${image}: not a PNG file`);
+    if (!readFileSync58(image).subarray(0, 8).equals(PNG_SIGNATURE)) throw new UsageError3(`${image}: not a PNG file`);
     next = attachFile(root, next, "image", image);
   }
   if (tree !== void 0) {
     if (!existsSync41(tree)) throw new UsageError3(`${tree}: no such file`);
-    const parsed = parseTree(readFileSync56(tree, "utf8"));
+    const parsed = parseTree(readFileSync58(tree, "utf8"));
     if (parsed.tree === void 0) throw new UsageError3(`${tree} is not a jig node tree (schema/ui-tree.schema.json):
 ${parsed.errors.join("\n")}`);
     next = attachFile(root, next, "tree", tree);
@@ -15153,7 +15483,7 @@ ${parsed.errors.join("\n")}`);
 var fetchConfigured = (root) => loadConfig(root).ui?.reference?.fetch !== void 0;
 var replaceEntry = (references, entry) => ({ ...references, entries: references.entries.map((own) => own.n === entry.n ? entry : own) });
 var add = (args, root, ctx) => {
-  const { values, positionals } = parseArgs14({ args, allowPositionals: true, strict: true, options: { covers: { type: "string" }, fetch: { type: "boolean" }, "no-fetch": { type: "boolean" } } });
+  const { values, positionals } = parseArgs15({ args, allowPositionals: true, strict: true, options: { covers: { type: "string" }, fetch: { type: "boolean" }, "no-fetch": { type: "boolean" } } });
   const source = positionals.join(" ").trim();
   if (source === "") throw new UsageError3(REFERENCE_USAGE);
   const current = readReferences(root) ?? emptyReferences();
@@ -15179,7 +15509,7 @@ Fix the cause and run jig ui reference attach ${n} --fetch
   return recordPassed(root, attachRule(n), `jig ui reference add ${n}: fetched`, ctx.io) ? 0 : EXIT_FINDINGS2;
 };
 var none = (args, root, ctx) => {
-  const { positionals } = parseArgs14({ args, allowPositionals: true, strict: true, options: {} });
+  const { positionals } = parseArgs15({ args, allowPositionals: true, strict: true, options: {} });
   const reason = positionals.join(" ").trim();
   if (reason === "") throw new UsageError3(REFERENCE_USAGE);
   const current = readReferences(root);
@@ -15188,7 +15518,7 @@ var none = (args, root, ctx) => {
   return recordPassed(root, "ui-reference", `jig ui reference none: ${reason}`, ctx.io) ? 0 : EXIT_FINDINGS2;
 };
 var attach = (args, root, ctx) => {
-  const { values, positionals } = parseArgs14({
+  const { values, positionals } = parseArgs15({
     args,
     allowPositionals: true,
     strict: true,
@@ -15233,10 +15563,10 @@ var reference = (args, ctx) => {
 
 // src/ui/council/council.ts
 import { spawnSync as spawnSync11 } from "node:child_process";
-import { createHash as createHash12 } from "node:crypto";
-import { existsSync as existsSync42, mkdirSync as mkdirSync28, readFileSync as readFileSync57, rmSync as rmSync19, writeFileSync as writeFileSync24 } from "node:fs";
-import { join as join63 } from "node:path";
-import { parseArgs as parseArgs15 } from "node:util";
+import { createHash as createHash13 } from "node:crypto";
+import { existsSync as existsSync42, mkdirSync as mkdirSync29, readFileSync as readFileSync59, rmSync as rmSync19, writeFileSync as writeFileSync25 } from "node:fs";
+import { join as join64 } from "node:path";
+import { parseArgs as parseArgs16 } from "node:util";
 
 // src/ui/council/verdict.ts
 var HARMS = ["broken", "ugly", "fragile"];
@@ -15352,18 +15682,18 @@ var reviewersOf = (ui2) => {
   return reviewers;
 };
 var readKey = (dir2) => {
-  const path2 = join63(dir2, KEY_FILE);
+  const path2 = join64(dir2, KEY_FILE);
   if (!existsSync42(path2)) throw new UsageError3("no council pack on this branch: capture before and after, then run jig ui council pack");
-  return JSON.parse(readFileSync57(path2, "utf8"));
+  return JSON.parse(readFileSync59(path2, "utf8"));
 };
-var scoreFile = (dir2, name) => join63(dir2, SCORES_DIR, `${name}.md`);
+var scoreFile = (dir2, name) => join64(dir2, SCORES_DIR, `${name}.md`);
 var provenanceFile = (dir2, name) => scoreFile(dir2, name) + ".command";
-var scoreHash = (dir2, reviewer, text5) => createHash12("sha256").update(JSON.stringify([reviewer.name, reviewer.command, reviewer.harness, reviewer.model, text5])).update(readFileSync57(join63(dir2, KEY_FILE))).digest("hex");
+var scoreHash = (dir2, reviewer, text5) => createHash13("sha256").update(JSON.stringify([reviewer.name, reviewer.command, reviewer.harness, reviewer.model, text5])).update(readFileSync59(join64(dir2, KEY_FILE))).digest("hex");
 var saveScore = (dir2, key, name, text5) => {
   const { problems } = parseReply(text5, key);
   if (problems.length > 0) return problems;
-  mkdirSync28(join63(dir2, SCORES_DIR), { recursive: true });
-  writeFileSync24(scoreFile(dir2, name), text5);
+  mkdirSync29(join64(dir2, SCORES_DIR), { recursive: true });
+  writeFileSync25(scoreFile(dir2, name), text5);
   return [];
 };
 var hostNames = (reviewers) => reviewers.filter((reviewer) => reviewer.command === void 0).map((reviewer) => reviewer.name).join(", ");
@@ -15385,8 +15715,8 @@ ${result.missing.map((line) => `  ${line}`).join("\n")}
   const hosts = hostNames(reviewers);
   ctx.io.out(
     [
-      `pack: ${join63(dir2, PACK_DIR)} (${result.pairs.length} pairs, ${result.context.length} neighbor screens)`,
-      `brief: ${join63(dir2, PACK_DIR, BRIEF_FILE)}`,
+      `pack: ${join64(dir2, PACK_DIR)} (${result.pairs.length} pairs, ${result.context.length} neighbor screens)`,
+      `brief: ${join64(dir2, PACK_DIR, BRIEF_FILE)}`,
       ...hosts === "" ? [] : [`host reviewers: ${hosts}: spawn agent jig:design-judge once per name, then jig ui council score <name>`],
       ...reviewers.some((reviewer) => reviewer.command !== void 0) ? ["command reviewers: jig ui council run"] : [],
       ""
@@ -15394,9 +15724,9 @@ ${result.missing.map((line) => `  ${line}`).join("\n")}
   );
   return 0;
 };
-var readAnswer = (file) => readFileSync57(file ?? 0, "utf8");
+var readAnswer = (file) => readFileSync59(file ?? 0, "utf8");
 var scoreStep = (args, ctx) => {
-  const { values, positionals } = parseArgs15({ args, allowPositionals: true, strict: true, options: { file: { type: "string" } } });
+  const { values, positionals } = parseArgs16({ args, allowPositionals: true, strict: true, options: { file: { type: "string" } } });
   const [name] = positionals;
   if (name === void 0 || positionals.length > 1) throw new UsageError3(COUNCIL_USAGE);
   const root = projectRootOf(ctx.cwd);
@@ -15426,15 +15756,15 @@ var runStep = (args, ctx) => {
     ctx.io.out("no command reviewers in ui.council.reviewers\n");
     return 0;
   }
-  const packDir = join63(dir2, PACK_DIR);
+  const packDir = join64(dir2, PACK_DIR);
   const run3 = ctx.run ?? reviewRunner;
   let failed2 = 0;
   for (const reviewer of commands2) {
     rmSync19(provenanceFile(dir2, reviewer.name), { force: true });
-    const result = run3(fillTemplate(reviewer.command ?? "", { brief: join63(packDir, BRIEF_FILE), pack: packDir }), packDir);
+    const result = run3(fillTemplate(reviewer.command ?? "", { brief: join64(packDir, BRIEF_FILE), pack: packDir }), packDir);
     const problems = result.code === 0 ? saveScore(dir2, key, reviewer.name, result.stdout) : [failureOf(result)];
     if (problems.length > 0) failed2++;
-    else writeFileSync24(provenanceFile(dir2, reviewer.name), scoreHash(dir2, reviewer, result.stdout));
+    else writeFileSync25(provenanceFile(dir2, reviewer.name), scoreHash(dir2, reviewer, result.stdout));
     ctx.io.out(problems.length === 0 ? `${reviewer.name}: saved
 ` : `${reviewer.name}: ${problems.join("; ")}
 `);
@@ -15456,9 +15786,9 @@ var summarizeStep = (args, ctx) => {
   }
   const replies = {};
   for (const reviewer of reviewers) {
-    const score = readFileSync57(scoreFile(dir2, reviewer.name), "utf8");
+    const score = readFileSync59(scoreFile(dir2, reviewer.name), "utf8");
     const proof = provenanceFile(dir2, reviewer.name);
-    if (ui2.council?.requireIndependent === true && (!existsSync42(proof) || readFileSync57(proof, "utf8") !== scoreHash(dir2, reviewer, score))) {
+    if (ui2.council?.requireIndependent === true && (!existsSync42(proof) || readFileSync59(proof, "utf8") !== scoreHash(dir2, reviewer, score))) {
       throw new UsageError3("reviewer " + reviewer.name + " has no command score for this pack and route; run jig ui council run");
     }
     const { reply, problems } = parseReply(score, key);
@@ -15467,7 +15797,7 @@ var summarizeStep = (args, ctx) => {
   }
   const verdict2 = judge2(key, replies);
   const summary = formatVerdict2(key, verdict2, replies);
-  writeFileSync24(join63(dir2, SUMMARY_FILE), summary);
+  writeFileSync25(join64(dir2, SUMMARY_FILE), summary);
   ctx.io.out(summary);
   if (!verdict2.passed) return EXIT_FINDINGS2;
   const votes = verdict2.axes.map((axis) => `${axis.axis} ${axis.after}/${axis.before}`).join(", ");
@@ -15489,11 +15819,11 @@ var council = (args, ctx) => {
 };
 
 // src/ui/scope.ts
-import { parseArgs as parseArgs16 } from "node:util";
+import { parseArgs as parseArgs17 } from "node:util";
 var SCOPE_USAGE = `usage: ${SCOPE_HINT}`;
 var isScope = (value) => UI_SCOPES.some((scope2) => scope2 === value);
 var scope = (args, ctx) => {
-  const { positionals } = parseArgs16({ args, allowPositionals: true, strict: true, options: {} });
+  const { positionals } = parseArgs17({ args, allowPositionals: true, strict: true, options: {} });
   const [value, ...rest] = positionals;
   const why = rest.join(" ").trim();
   if (!isScope(value) || why === "") throw new UsageError3(SCOPE_USAGE);
@@ -15504,7 +15834,7 @@ var scope = (args, ctx) => {
 var MATRIX_USAGE = "usage: jig ui matrix [--locales one|all] [--json]";
 var isLocaleCheck = (value) => value === void 0 || value === "one" || value === "all";
 var matrix = (args, ctx) => {
-  const { values, positionals } = parseArgs17({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, locales: { type: "string" } } });
+  const { values, positionals } = parseArgs18({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, locales: { type: "string" } } });
   if (positionals.length > 0 || !isLocaleCheck(values.locales)) throw new UsageError3(MATRIX_USAGE);
   const result = buildMatrix(requireUi(projectRootOf(ctx.cwd)), values.locales);
   ctx.io.out(values.json === true ? `${JSON.stringify(result, null, 2)}
@@ -15514,7 +15844,7 @@ var matrix = (args, ctx) => {
 };
 var REUSE_USAGE = "usage: jig ui reuse [--base <ref>] [--json]";
 var reuse2 = (args, ctx) => {
-  const { values, positionals } = parseArgs17({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, base: { type: "string" } } });
+  const { values, positionals } = parseArgs18({ args, allowPositionals: true, strict: true, options: { json: { type: "boolean" }, base: { type: "string" } } });
   if (positionals.length > 0) throw new UsageError3(REUSE_USAGE);
   const root = projectRootOf(ctx.cwd);
   requireReferences(root);
@@ -15575,7 +15905,7 @@ var runUi = (args) => uiAsync(args, { cwd: process.cwd(), io: { out: (text5) => 
 import { existsSync as existsSync43 } from "node:fs";
 import { basename as basename12, resolve as resolve28 } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { parseArgs as parseArgs18 } from "node:util";
+import { parseArgs as parseArgs19 } from "node:util";
 
 // src/worktree/sweep.ts
 import { spawnSync as spawnSync12 } from "node:child_process";
@@ -15680,7 +16010,7 @@ var checkoutTarget = (positionals, usage2) => {
   return { dir: dir2, main, config };
 };
 var worktreeSeed = (args) => {
-  const { positionals } = parseArgs18({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs19({ args, options: {}, allowPositionals: true, strict: true });
   const target = checkoutTarget(positionals, "worktree seed <dir>");
   if (typeof target === "number") return target;
   if (samePath(target.main, target.dir)) return fail5(`${toSlash(target.dir)} is the main checkout, seed fills another worktree from it`, 1);
@@ -15692,7 +16022,7 @@ var worktreeSeed = (args) => {
 };
 var DEPS_USAGE = "worktree deps <dir> [--save [--force] | --refresh] | worktree deps --prune [--dry-run]";
 var worktreeDeps = (args) => {
-  const { values, positionals } = parseArgs18({
+  const { values, positionals } = parseArgs19({
     args,
     options: { save: { type: "boolean" }, force: { type: "boolean" }, refresh: { type: "boolean" }, prune: { type: "boolean" }, "dry-run": { type: "boolean" } },
     allowPositionals: true,
@@ -15716,7 +16046,7 @@ var worktreeDeps = (args) => {
   return outcome.kind === "failed" ? 1 : 0;
 };
 var worktreeRemove = (args) => {
-  const { positionals } = parseArgs18({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs19({ args, options: {}, allowPositionals: true, strict: true });
   const [target] = positionals;
   if (positionals.length !== 1 || target === void 0) return fail5("usage: worktree remove <dir>", 2);
   const dir2 = resolve28(target);
@@ -15762,7 +16092,7 @@ var removeRows = (rows2, mainRoot) => {
   return code;
 };
 var worktreeSweep = async (args, confirm = terminalConfirm()) => {
-  const { values } = parseArgs18({
+  const { values } = parseArgs19({
     args,
     options: { json: { type: "boolean" }, ask: { type: "boolean" }, yes: { type: "string", multiple: true } },
     strict: true
@@ -15836,6 +16166,7 @@ var commands = /* @__PURE__ */ new Map([
   ["tiers", runTiers],
   ["review", runReview],
   ["review-plan", runReviewPlan],
+  ["review-handoff", runReviewHandoff],
   ["review-cycle", runReviewCycle],
   ["mr", (args) => runMr(args)],
   ["pre-mr", runPreMr],

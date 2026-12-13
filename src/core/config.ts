@@ -133,6 +133,13 @@ export interface ReviewCycleConfig {
   process?: TeamProcess
 }
 
+export const FACTORY_REVIEWERS = ['jig', 'external'] as const
+export type FactoryReviewer = (typeof FACTORY_REVIEWERS)[number]
+
+export interface FactoryConfig {
+  reviewer: FactoryReviewer
+}
+
 export interface JigConfig {
   rules: Record<JigRuleId, Severity>
   tools: Record<string, ToolSetting>
@@ -140,6 +147,7 @@ export interface JigConfig {
   slots?: SlotsConfig
   worktree?: WorktreeConfig
   reviewCycle?: ReviewCycleConfig
+  factory?: FactoryConfig
   ui?: UiConfig
   risk?: RiskConfig
   architecture?: ArchitectureConfig
@@ -509,7 +517,7 @@ export const defaultRules =(): Record<JigRuleId, Severity> => {
 
 export const defaultConfig = (): JigConfig => ({ rules: defaultRules(), tools: {}, checks: [] })
 
-const SECTION_KEYS = ['$schema', 'rules', 'checks', 'slots', 'worktree', 'reviewCycle', 'ui', 'risk', 'architecture'] as const
+const SECTION_KEYS = ['$schema', 'rules', 'checks', 'slots', 'worktree', 'reviewCycle', 'factory', 'ui', 'risk', 'architecture'] as const
 
 /** Root keys that earlier versions read and the config still carries: ignored, with a note, so an existing config stays valid. */
 const DEPRECATED_KEYS: Readonly<Record<string, string>> = {
@@ -532,6 +540,10 @@ export const validateConfig = (value: unknown): { config: JigConfig; errors: str
   const slots = root['slots'] === undefined ? undefined : readSlots(validator, root['slots'])
   const worktree = root['worktree'] === undefined ? undefined : readWorktree(validator, root['worktree'])
   const reviewCycle = root['reviewCycle'] === undefined ? undefined : readReviewCycle(validator, root['reviewCycle'])
+  const rawFactory = root['factory'] === undefined ? undefined : validator.object(root['factory'], '$.factory', ['reviewer'])
+  const reviewer = rawFactory === undefined || !required(validator, rawFactory, '$.factory', ['reviewer'])
+    ? undefined
+    : validator.oneOf(rawFactory['reviewer'], '$.factory.reviewer', FACTORY_REVIEWERS)
   const ui = root['ui'] === undefined ? undefined : readUi(validator, root['ui'])
   const risk = root['risk'] === undefined ? undefined : readRisk(validator, root['risk'])
   const architecture = root['architecture'] === undefined ? undefined : readArchitecture(validator, root['architecture'])
@@ -542,6 +554,7 @@ export const validateConfig = (value: unknown): { config: JigConfig; errors: str
     ...(slots === undefined ? {} : { slots }),
     ...(worktree === undefined ? {} : { worktree }),
     ...(reviewCycle === undefined ? {} : { reviewCycle }),
+    ...(reviewer === undefined ? {} : { factory: { reviewer } }),
     ...(ui === undefined ? {} : { ui }),
     ...(risk === undefined ? {} : { risk }),
     ...(architecture === undefined ? {} : { architecture }),

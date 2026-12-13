@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { transferLock } from '../src/core/proc'
+import { isAlive, transferLock } from '../src/core/proc'
 import { groupByTsconfig, runTypeCheck, tsconfigHash, writeClosureConfig } from '../src/catalog/tools/tsc'
 
 let root: string
@@ -21,9 +22,9 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'jig-tsc-'))
 })
 
-afterEach(() => {
-  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
-})
+afterEach(async () => {
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+}, 20_000)
 
 describe('tsc closure of the turn diff', () => {
   it('writes a config that extends the selected tsconfig and lists only the group files', () => {
@@ -65,12 +66,17 @@ describe('tsc closure of the turn diff', () => {
     write('.jig/cache/heavy.lock', JSON.stringify({ pid: process.pid, at: Date.now() }))
     const result = await runTypeCheck({ tsc: { bin: tscBin } }, root, groups[0]!, 1, lockPath)
     expect(result?.failure).toContain('detached')
-    transferLock(lockPath, result!.detachedPid!)
+    const pid = result?.detachedPid
+    expect(pid).toBeDefined()
+    if (pid === undefined) throw new Error('checker did not detach')
+    transferLock(lockPath, pid)
     const deadline = Date.now() + 60_000
-    while (existsSync(lockPath) && Date.now() < deadline) {
+    const stillRunning = () => process.platform === 'win32' && isAlive(pid)
+    while ((existsSync(lockPath) || stillRunning()) && Date.now() < deadline) {
       await new Promise((done) => setTimeout(done, 200))
     }
     expect(existsSync(lockPath)).toBe(false)
+    expect(stillRunning()).toBe(false)
     const buildInfo = join(root, '.jig', 'cache', 'tsc', `${tsconfigHash(groups[0]!.config)}.tsbuildinfo`)
     expect(existsSync(buildInfo)).toBe(true)
   }, 70_000)
