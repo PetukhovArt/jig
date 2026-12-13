@@ -12,8 +12,9 @@ export const parseBerthReviewRoute = (value: unknown): BerthReviewRoute => {
   return { executor, profile, ...(typeof publicKey === 'string' ? { publicKey } : {}) }
 }
 
-export const readBerthReviewRoute = (root: string, project?: string): BerthReviewRoute => {
-  const args = ['factory-review-route', ...(project ? ['--project', project] : [])]
+export const readBerthReviewRoute = (root: string, project?: string, coordinator?: string): BerthReviewRoute => {
+  const args = ['factory-review-route', ...(project ? ['--project', project] : []),
+    ...(coordinator ? ['--coordinator', coordinator] : [])]
   try {
     const json = execFileSync('berth', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000 })
     return parseBerthReviewRoute(JSON.parse(json))

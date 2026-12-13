@@ -10427,8 +10427,12 @@ var parseBerthReviewRoute = (value) => {
   if (executor === "dot" && publicKey !== null && typeof publicKey !== "string") throw new Error("invalid Dot key from Berth");
   return { executor, profile, ...typeof publicKey === "string" ? { publicKey } : {} };
 };
-var readBerthReviewRoute = (root, project) => {
-  const args = ["factory-review-route", ...project ? ["--project", project] : []];
+var readBerthReviewRoute = (root, project, coordinator) => {
+  const args = [
+    "factory-review-route",
+    ...project ? ["--project", project] : [],
+    ...coordinator ? ["--coordinator", coordinator] : []
+  ];
   try {
     const json = execFileSync("berth", args, { cwd: root, encoding: "utf8", windowsHide: true, timeout: 5e3 });
     return parseBerthReviewRoute(JSON.parse(json));
@@ -10445,9 +10449,9 @@ var reviewPublicKey = (encoded) => createPublicKey({ key: Buffer.from(encoded, "
 // src/review/handoff.ts
 import { createHash as createHash9, randomBytes as randomBytes3, verify } from "node:crypto";
 import { linkSync as linkSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync22, readFileSync as readFileSync42, readdirSync as readdirSync20, unlinkSync as unlinkSync2, writeFileSync as writeFileSync16 } from "node:fs";
-import { join as join47 } from "node:path";
+import { isAbsolute as isAbsolute10, join as join47 } from "node:path";
 var STAGE = "pre-review";
-var DIR = ".jig/runs/review-handoff";
+var DIR = "jig-review-handoff";
 var ID = /^[a-f0-9]{64}$/;
 var SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 var RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/;
@@ -10489,7 +10493,10 @@ var ReviewHandoff = class {
     if (reviewerKey.type !== "public" || reviewerKey.asymmetricKeyType !== "ed25519") {
       throw new Error("an Ed25519 public key for the reviewer is required");
     }
-    this.#directory = join47(root, DIR);
+    const admin = git(["rev-parse", "--absolute-git-dir"], root);
+    const path2 = admin.stdout.trimEnd();
+    if (!admin.ok || !isAbsolute10(path2)) throw new Error("cannot find the Git worktree metadata directory");
+    this.#directory = join47(path2, DIR);
     this.#schema = reportSchemaFile(pluginRoot, "review-runner");
   }
   root;
@@ -10498,22 +10505,18 @@ var ReviewHandoff = class {
   #directory;
   #schema;
   #directoryReady(create) {
-    const sections = DIR.split("/");
-    for (let i = 0; i < sections.length; i++) {
-      const directory = join47(this.root, ...sections.slice(0, i + 1));
-      if (create) {
-        try {
-          mkdirSync22(directory, { mode: 448 });
-        } catch (error) {
-          if (errorCode(error) !== "EEXIST") throw error;
-        }
-      }
+    if (create) {
       try {
-        if (!lstatSync5(directory).isDirectory()) throw new Error("review queue must not be a symlink");
+        mkdirSync22(this.#directory, { mode: 448 });
       } catch (error) {
-        if (errorCode(error) === "ENOENT" && !create) return false;
-        throw error;
+        if (errorCode(error) !== "EEXIST") throw error;
       }
+    }
+    try {
+      if (!lstatSync5(this.#directory).isDirectory()) throw new Error("review queue must not be a symlink");
+    } catch (error) {
+      if (errorCode(error) === "ENOENT" && !create) return false;
+      throw error;
     }
     return true;
   }
@@ -10528,7 +10531,7 @@ var ReviewHandoff = class {
     return value;
   }
   #clean() {
-    const status = git(["status", "--porcelain=v1", "--untracked-files=all", "--", ".", `:(exclude)${DIR}/**`], this.root);
+    const status = git(["status", "--porcelain=v1", "--untracked-files=all"], this.root);
     if (!status.ok) throw new Error("cannot verify review candidate worktree");
     return status.stdout.trim() === "";
   }
@@ -10570,8 +10573,9 @@ var ReviewHandoff = class {
       throw new Error("invalid review signature");
     }
   }
-  status(id) {
+  status(id, expectedRun) {
     const req = this.#readRequest(id);
+    if (expectedRun !== void 0 && req.run !== expectedRun) throw new Error("review request belongs to a different coordinator");
     if (this.#rev("HEAD") !== req.head || !this.#clean()) return { ...req, state: "stale" };
     const claim = read(this.#path(id, "claim"));
     const result = read(this.#path(id, "response"));
@@ -10584,19 +10588,19 @@ var ReviewHandoff = class {
     if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: "blocked" };
     return { ...req, state: "running", expiresAt: claim.expiresAt };
   }
-  list() {
+  list(expectedRun) {
     if (!this.#directoryReady(false)) return [];
-    return readdirSync20(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => this.status(name.slice(0, 64)));
+    return readdirSync20(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => name.slice(0, 64)).filter((id) => expectedRun === void 0 || this.#readRequest(id).run === expectedRun).map((id) => this.status(id, expectedRun));
   }
-  claim(id) {
-    const state = this.status(id);
+  claim(id, expectedRun) {
+    const state = this.status(id, expectedRun);
     if (state.state !== "pending") throw new Error(`review request already claimed or unavailable: ${state.state}`);
     const claim = { token: randomBytes3(32).toString("hex"), expiresAt: this.now() + CLAIM_MS };
     if (!putOnce(this.#path(id, "claim"), claim)) throw new Error("review request already claimed");
     return claim;
   }
-  complete(id, token, report, signature) {
-    const state = this.status(id);
+  complete(id, token, report, signature, expectedRun) {
+    const state = this.status(id, expectedRun);
     if (state.state !== "running") throw new Error(`cannot complete a ${state.state} review`);
     const claim = read(this.#path(id, "claim"));
     if (claim?.token !== token || !ID.test(token)) throw new Error("invalid review claim");
@@ -11127,7 +11131,7 @@ import { parseArgs as parseArgs7 } from "node:util";
 // src/review-cycle/adapter.ts
 import { existsSync as existsSync32 } from "node:fs";
 import { homedir as homedir5 } from "node:os";
-import { dirname as dirname21, extname as extname4, isAbsolute as isAbsolute10, join as join49, resolve as resolve21 } from "node:path";
+import { dirname as dirname21, extname as extname4, isAbsolute as isAbsolute11, join as join49, resolve as resolve21 } from "node:path";
 var UNSUPPORTED_OP = 2;
 var nativePath2 = (path2, platform = process.platform) => {
   if (platform !== "win32") return path2;
@@ -11191,7 +11195,7 @@ var adapterCommand = (path2, env = process.env, platform = process.platform) => 
 };
 var resolveAdapterPath = (path2, base) => {
   if (path2 === "~" || path2.startsWith("~/")) return join49(homedir5(), path2.slice(1));
-  return isAbsolute10(path2) ? path2 : resolve21(base, path2);
+  return isAbsolute11(path2) ? path2 : resolve21(base, path2);
 };
 var scriptAdapter = (path2, exec, cwd) => {
   if (!existsSync32(path2)) throw new EnvironmentError(`process adapter not found: ${path2}`);
@@ -12874,7 +12878,7 @@ var runReview = (args) => {
 import { readFileSync as readFileSync49 } from "node:fs";
 import { setTimeout as sleep2 } from "node:timers/promises";
 import { parseArgs as parseArgs10 } from "node:util";
-var USAGE12 = "usage: jig review-handoff [--berth [--project <name>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json";
+var USAGE12 = "usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json";
 var KEY = "JIG_DOT_REVIEW_PUBLIC_KEY";
 var write = (value) => process.stdout.write(`${JSON.stringify(value)}
 `);
@@ -12892,7 +12896,8 @@ var runReviewHandoff = async (args) => {
     reviewer: { type: "string" },
     seconds: { type: "string" },
     berth: { type: "boolean" },
-    project: { type: "string" }
+    project: { type: "string" },
+    coordinator: { type: "string" }
   } });
   const [command, first, second, extra] = positionals;
   if (command === void 0 || extra !== void 0) throw new Error(USAGE12);
@@ -12900,7 +12905,11 @@ var runReviewHandoff = async (args) => {
   if (!root) throw new Error("not inside a git repository");
   if (values.project !== void 0 && values.berth !== true) throw new Error("project requires --berth");
   if (values.berth && values.reviewer !== void 0) throw new Error("do not override the reviewer selected in Berth");
-  const route2 = values.berth ? readBerthReviewRoute(root, values.project) : void 0;
+  const coordinator = values.coordinator;
+  if (coordinator !== void 0 && (values.berth !== true || values.project !== void 0 || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinator) || !["list", "claim", "status", "complete"].includes(command))) {
+    throw new Error("coordinator requires --berth and a worker command: list, claim, status, complete");
+  }
+  const route2 = values.berth ? readBerthReviewRoute(root, values.project, coordinator) : void 0;
   if (command === "select" && first === void 0 && values.seconds === void 0) {
     write(route2 ? { reviewer: route2.executor === "dot" ? "dot" : "jig", profile: route2.profile, configured: route2.executor === "cli" || Boolean(route2.publicKey) } : { reviewer: reviewerOf(root, values.reviewer) });
     return 0;
@@ -12918,22 +12927,22 @@ var runReviewHandoff = async (args) => {
   }
   if (values.reviewer !== void 0 || values.seconds !== void 0 && command !== "wait") throw new Error(USAGE12);
   if (command === "list" && first === void 0) {
-    write(queue2.list());
+    write(queue2.list(coordinator));
     return 0;
   }
   if (command === "complete" && first && second) {
     const body = JSON.parse(readFileSync49(0, "utf8"));
     if (!isObject(body) || typeof body["signature"] !== "string") throw new Error("expected a signed review envelope");
-    write(queue2.complete(first, second, body["report"], body["signature"]));
+    write(queue2.complete(first, second, body["report"], body["signature"], coordinator));
     return 0;
   }
   if (!first || second !== void 0) throw new Error(USAGE12);
   if (command === "claim") {
-    write(queue2.claim(first));
+    write(queue2.claim(first, coordinator));
     return 0;
   }
   if (command === "status") {
-    write(queue2.status(first));
+    write(queue2.status(first, coordinator));
     return 0;
   }
   if (command === "wait") {
@@ -13245,7 +13254,7 @@ var runScore = (args) => {
 // src/slot/slot.ts
 import { spawnSync as spawnSync9 } from "node:child_process";
 import { existsSync as existsSync37, mkdirSync as mkdirSync27, readFileSync as readFileSync53, rmSync as rmSync17, writeFileSync as writeFileSync23 } from "node:fs";
-import { basename as basename10, dirname as dirname24, isAbsolute as isAbsolute11, join as join58, relative as relative13, resolve as resolve24 } from "node:path";
+import { basename as basename10, dirname as dirname24, isAbsolute as isAbsolute12, join as join58, relative as relative13, resolve as resolve24 } from "node:path";
 import { parseArgs as parseArgs12 } from "node:util";
 
 // src/slot/guard.ts
@@ -13651,7 +13660,7 @@ var writeLocalFile = (dir2, file, content) => {
 var insideDir = (dir2, file) => {
   const path2 = resolve24(dir2, file);
   const rel = relative13(dir2, path2);
-  if (rel === "" || rel.startsWith("..") || isAbsolute11(rel)) throw new Error(`path ${file} leaves the slot dir`);
+  if (rel === "" || rel.startsWith("..") || isAbsolute12(rel)) throw new Error(`path ${file} leaves the slot dir`);
   return path2;
 };
 var writeEnv = (dir2, target, key, value) => {

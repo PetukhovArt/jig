@@ -8,7 +8,7 @@ import { isObject } from '../core/validator'
 import { ReviewHandoff } from './handoff'
 import { readBerthReviewRoute, reviewPublicKey } from './berth-selection'
 
-const USAGE = 'usage: jig review-handoff [--berth [--project <name>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json'
+const USAGE = 'usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json'
 const KEY = 'JIG_DOT_REVIEW_PUBLIC_KEY'
 const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`)
 
@@ -25,6 +25,7 @@ const reviewerOf = (root: string, override?: string): FactoryReviewer => {
 export const runReviewHandoff = async (args: string[]): Promise<number> => {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     reviewer: { type: 'string' }, seconds: { type: 'string' }, berth: { type: 'boolean' }, project: { type: 'string' },
+    coordinator: { type: 'string' },
   } })
   const [command, first, second, extra] = positionals
   if (command === undefined || extra !== undefined) throw new Error(USAGE)
@@ -32,7 +33,12 @@ export const runReviewHandoff = async (args: string[]): Promise<number> => {
   if (!root) throw new Error('not inside a git repository')
   if (values.project !== undefined && values.berth !== true) throw new Error('project requires --berth')
   if (values.berth && values.reviewer !== undefined) throw new Error('do not override the reviewer selected in Berth')
-  const route = values.berth ? readBerthReviewRoute(root, values.project) : undefined
+  const coordinator = values.coordinator
+  if (coordinator !== undefined && (values.berth !== true || values.project !== undefined
+    || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinator) || !['list', 'claim', 'status', 'complete'].includes(command))) {
+    throw new Error('coordinator requires --berth and a worker command: list, claim, status, complete')
+  }
+  const route = values.berth ? readBerthReviewRoute(root, values.project, coordinator) : undefined
   if (command === 'select' && first === undefined && values.seconds === undefined) {
     write(route ? { reviewer: route.executor === 'dot' ? 'dot' : 'jig', profile: route.profile, configured: route.executor === 'cli' || Boolean(route.publicKey) }
       : { reviewer: reviewerOf(root, values.reviewer) })
@@ -51,22 +57,22 @@ export const runReviewHandoff = async (args: string[]): Promise<number> => {
   }
   if (values.reviewer !== undefined || (values.seconds !== undefined && command !== 'wait')) throw new Error(USAGE)
   if (command === 'list' && first === undefined) {
-    write(queue.list())
+    write(queue.list(coordinator))
     return 0
   }
   if (command === 'complete' && first && second) {
     const body: unknown = JSON.parse(readFileSync(0, 'utf8'))
     if (!isObject(body) || typeof body['signature'] !== 'string') throw new Error('expected a signed review envelope')
-    write(queue.complete(first, second, body['report'], body['signature']))
+    write(queue.complete(first, second, body['report'], body['signature'], coordinator))
     return 0
   }
   if (!first || second !== undefined) throw new Error(USAGE)
   if (command === 'claim') {
-    write(queue.claim(first))
+    write(queue.claim(first, coordinator))
     return 0
   }
   if (command === 'status') {
-    write(queue.status(first))
+    write(queue.status(first, coordinator))
     return 0
   }
   if (command === 'wait') {

@@ -24,4 +24,9 @@ Skills: worker.
    - Write the plan, examiner, env-ready and verify JSON blocks outside the worktree and run `jig blueprint verify-evidence <plan.json> <examine.json> <env-ready.json> <verify.json>` in the clean reviewed checkout. A nonzero exit blocks delivery; route it to the owner or back to verification, never swap in a mock for a real stand.
    - Only then push the branch and open the merge request with `jig pre-mr --factory --json` evidence (the implementer never pushes or opens one). If Dot reviewed the candidate, pass `--external-review <id>` and require `ready: true`. Verify required CI for the exact submitted commit before requesting review. Stop at an end state (`done`, `answered`, `split-done`, `closed`).
 
+The Dot worker uses `--berth --coordinator <id>` with `list`, `claim`,
+`status`, and `complete` on the same authorized worktree. This reads the
+coordinator's pinned key, not the current Router settings. The report
+must still be signed by the connected reviewer.
+
 Reply: ticket state reached, stages run with subagent verdicts, decisions recorded, MR link (if any), and any remaining owner action.

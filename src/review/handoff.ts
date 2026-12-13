@@ -166,8 +166,9 @@ export class ReviewHandoff {
     }
   }
 
-  status(id: string): ReviewState {
+  status(id: string, expectedRun?: string): ReviewState {
     const req = this.#readRequest(id)
+    if (expectedRun !== undefined && req.run !== expectedRun) throw new Error('review request belongs to a different coordinator')
     if (this.#rev('HEAD') !== req.head || !this.#clean()) return { ...req, state: 'stale' }
     const claim = read<Claim>(this.#path(id, 'claim'))
     const result = read<ReviewResponse>(this.#path(id, 'response'))
@@ -181,23 +182,25 @@ export class ReviewHandoff {
     return { ...req, state: 'running', expiresAt: claim.expiresAt }
   }
 
-  list(): ReviewState[] {
+  list(expectedRun?: string): ReviewState[] {
     if (!this.#directoryReady(false)) return []
     return readdirSync(this.#directory)
       .filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name))
-      .map((name) => this.status(name.slice(0, 64)))
+      .map((name) => name.slice(0, 64))
+      .filter((id) => expectedRun === undefined || this.#readRequest(id).run === expectedRun)
+      .map((id) => this.status(id, expectedRun))
   }
 
-  claim(id: string): Claim {
-    const state = this.status(id)
+  claim(id: string, expectedRun?: string): Claim {
+    const state = this.status(id, expectedRun)
     if (state.state !== 'pending') throw new Error(`review request already claimed or unavailable: ${state.state}`)
     const claim = { token: randomBytes(32).toString('hex'), expiresAt: this.now() + CLAIM_MS }
     if (!putOnce(this.#path(id, 'claim'), claim)) throw new Error('review request already claimed')
     return claim
   }
 
-  complete(id: string, token: string, report: unknown, signature: string): unknown {
-    const state = this.status(id)
+  complete(id: string, token: string, report: unknown, signature: string, expectedRun?: string): unknown {
+    const state = this.status(id, expectedRun)
     if (state.state !== 'running') throw new Error(`cannot complete a ${state.state} review`)
     const claim = read<Claim>(this.#path(id, 'claim'))
     if (claim?.token !== token || !ID.test(token)) throw new Error('invalid review claim')

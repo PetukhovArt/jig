@@ -105,6 +105,19 @@ describe('factory pre-review handoff', () => {
     expect(queue.status(req.id).state).toBe('stale')
   })
 
+  it('only serves requests from the coordinator the worker looked up', () => {
+    const { queue, base, signature } = fixture()
+    const first = queue.request('run-with-old-key', base)
+    const second = queue.request('run-with-new-key', base)
+    expect(queue.list('run-with-old-key').map((entry) => entry.id)).toEqual([first.id])
+    expect(() => queue.claim(second.id, 'run-with-old-key')).toThrow('different coordinator')
+    const claim = queue.claim(first.id, 'run-with-old-key')
+    const proof = signature(first.id, claim.token, report)
+    expect(() => queue.complete(first.id, claim.token, report, proof, 'run-with-new-key')).toThrow('different coordinator')
+    queue.complete(first.id, claim.token, report, proof, 'run-with-old-key')
+    expect(queue.status(first.id, 'run-with-old-key').state).toBe('completed')
+  })
+
   it('isolates linked worktrees even when they have the same head and run id', () => {
     const { queue, base, run, publicKey } = fixture()
     const folder = mkdtempSync(join(tmpdir(), 'jig-review-handoff-pair-'))
