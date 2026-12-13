@@ -1,9 +1,12 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { toSlash } from '../src/core/paths'
+import { isAlive } from '../src/core/proc'
 
 const REPO = join(__dirname, '..')
 const BIN = join(REPO, 'bin', 'jig.mjs')
@@ -43,12 +46,19 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(ready.code, `${ready.stderr}\nstand log:\n${existsSync(log) ? readFileSync(log, 'utf8') : '(none)'}`).toBe(0)
     return (await fetch(`http://localhost:${BASE + slot}`)).text()
   }
-  const stopStands = () => {
+  const stopStands = async () => {
     const dir = join(app, '.jig', 'cache', 'stands')
+    if (!existsSync(dir)) return
     for (const file of readdirSync(dir).filter((name) => name.endsWith('.serve.json'))) {
       const { pid } = JSON.parse(readFileSync(join(dir, file), 'utf8')) as { pid: number }
-      if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
-      else process.kill(pid, 'SIGTERM')
+      if (process.platform === 'win32') {
+        spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' })
+        const deadline = Date.now() + 5_000
+        while (isAlive(pid) && Date.now() < deadline) await sleep(100)
+        expect(isAlive(pid), 'stand process still running after taskkill').toBe(false)
+      } else {
+        process.kill(pid, 'SIGTERM')
+      }
       rmSync(join(dir, file), { force: true })
     }
   }
@@ -74,15 +84,15 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(jig('new').code).toBe(0)
   })
 
-  afterEach(() => {
+  afterEach(async () => {
     jig('release', '1')
-    stopStands()
-  })
+    await stopStands()
+  }, 20_000)
 
-  afterAll(() => {
-    stopStands()
-    rmSync(root, { recursive: true, force: true })
-  })
+  afterAll(async () => {
+    await stopStands()
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  }, 20_000)
 
   it('serves a branch to its holder and refuses another runner at once, naming the holder and the lease end', async () => {
     const held = jig('acquire', 'feat-a', '--owner', 'runner-a')
@@ -93,7 +103,7 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(refused.code).toBe(1)
     expect(refused.stderr).toMatch(/no free stand: stand 1 held by runner-a until \d{4}-\d\d-\d\dT[\d:.]+Z \(feat-a\)/)
     expect(jig('release', '1').code).toBe(0)
-    stopStands()
+    await stopStands()
   }, 120_000)
 
   it('runs a stand on an SSH host: pushes the commit there and serves it on the local port', async () => {
@@ -103,7 +113,7 @@ describe('a stand is a shared resource held by a lease', () => {
     expect(await page(1)).toBe('feat-a')
     expect(execFileSync('git', ['rev-parse', 'HEAD'], { cwd: box, encoding: 'utf8' })).toBe(execFileSync('git', ['rev-parse', 'feat-a'], { cwd: app, encoding: 'utf8' }))
     expect(jig('release', '1').code).toBe(0)
-    stopStands()
+    await stopStands()
   }, 120_000)
 
   it('falls back to a local stand when the SSH host is unreachable, and says so', async () => {
