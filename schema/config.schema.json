@@ -7,6 +7,17 @@
   "additionalProperties": false,
   "properties": {
     "$schema": { "type": "string" },
+    "factory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reviewer"],
+      "properties": {
+        "reviewer": {
+          "enum": ["jig", "dot"],
+          "description": "Who performs factory pre-review. dot is opt-in; it does not change product verification."
+        }
+      }
+    },
     "rules": {
       "type": "object",
       "additionalProperties": false,

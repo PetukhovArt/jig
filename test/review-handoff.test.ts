@@ -1,0 +1,104 @@
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { git } from '../src/core/git'
+import { ReviewHandoff, reviewPayload } from '../src/review/handoff'
+
+const dirs: string[] = []
+const plugin = resolve(import.meta.dirname, '..')
+const report = {
+  status: 'done', summary: 'Reviewed the pinned diff', evidence: ['Read changed code and callers'],
+  notChecked: ['Tests run in Verify'], decisions: [], questions: [], verdict: 'clean', actOn: [], consider: [],
+}
+
+const fixture = () => {
+  const root = mkdtempSync(join(tmpdir(), 'jig-review-handoff-'))
+  dirs.push(root)
+  const run = (...args: string[]) => {
+    const result = git(args, root)
+    if (!result.ok) throw new Error(result.stderr)
+    return result.stdout.trim()
+  }
+  run('init', '--quiet')
+  run('config', 'user.email', 'test@example.invalid')
+  run('config', 'user.name', 'test')
+  run('commit', '--quiet', '--allow-empty', '-m', 'base')
+  const base = run('rev-parse', 'HEAD')
+  writeFileSync(join(root, 'a.ts'), 'export const a = 1\n')
+  run('add', 'a.ts')
+  run('commit', '--quiet', '-m', 'candidate')
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+  const queue = new ReviewHandoff(root, plugin, publicKey)
+  const signature = (id: string, token: string, body: unknown) => sign(null, reviewPayload(id, token, body), privateKey).toString('base64url')
+  return { root, run, base, queue, publicKey, signature }
+}
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
+})
+
+describe('factory pre-review handoff', () => {
+  it('creates one durable id per run and exact diff; a second reviewer cannot claim it', () => {
+    const { queue, root, base, publicKey, signature } = fixture()
+    const first = queue.request('factory-run-a', base)
+    expect(queue.request('factory-run-a', base)).toEqual(first)
+    const restarted = new ReviewHandoff(root, plugin, publicKey)
+    expect(restarted.list()).toEqual([expect.objectContaining({ id: first.id, state: 'pending', reviewer: 'dot' })])
+    const claim = restarted.claim(first.id)
+    expect(restarted.status(first.id).state).toBe('running')
+    expect(() => queue.claim(first.id)).toThrow('already claimed')
+    const proof = signature(first.id, claim.token, report)
+    expect(() => queue.complete(first.id, 'wrong-token', report, proof)).toThrow('claim')
+    const badReport = { ...report, actOn: ['a.ts:1: fix'] }
+    expect(() => queue.complete(first.id, claim.token, badReport, signature(first.id, claim.token, badReport))).toThrow('actOn')
+    expect(() => queue.complete(first.id, claim.token, { ...report, summary: 'changed' }, proof)).toThrow('signature')
+    expect(queue.complete(first.id, claim.token, report, proof)).toEqual(report)
+    expect(restarted.status(first.id)).toMatchObject({ state: 'completed', report })
+  })
+
+  it('does not consume a completed verdict after HEAD or the candidate tree changes', () => {
+    const { queue, root, base, run, signature } = fixture()
+    const first = queue.request('factory-run-a', base)
+    const claim = queue.claim(first.id)
+    queue.complete(first.id, claim.token, report, signature(first.id, claim.token, report))
+    writeFileSync(join(root, 'a.ts'), 'export const a = 2\n')
+    expect(queue.status(first.id).state).toBe('stale')
+    run('add', 'a.ts')
+    run('commit', '--quiet', '-m', 'fix')
+    expect(queue.status(first.id).state).toBe('stale')
+    expect(queue.request('factory-run-a', base).id).not.toBe(first.id)
+  })
+
+  it('refuses to queue an uncommitted candidate or accept a stale claim', () => {
+    const { queue, root, base, run, signature } = fixture()
+    writeFileSync(join(root, 'b.ts'), 'export const b = 1\n')
+    expect(() => queue.request('factory-run-a', base)).toThrow('commit the candidate')
+    run('add', 'b.ts')
+    run('commit', '--quiet', '-m', 'candidate')
+    const req = queue.request('factory-run-a', base)
+    const claim = queue.claim(req.id)
+    run('commit', '--quiet', '--allow-empty', '-m', 'next HEAD')
+    expect(() => queue.complete(req.id, claim.token, report, signature(req.id, claim.token, report))).toThrow('stale')
+  })
+
+  it('does not trust a clean verdict written directly into the queue', () => {
+    const { root, queue, base } = fixture()
+    const req = queue.request('factory-run-a', base)
+    queue.claim(req.id)
+    writeFileSync(join(root, '.jig/runs/review-handoff', `${req.id}.response.json`), JSON.stringify({ report, signature: 'unsigned' }))
+    expect(() => queue.status(req.id)).toThrow('signature')
+  })
+
+  it('surfaces an expired claim as blocked, not another automatically started review', () => {
+    const { root, publicKey, base } = fixture()
+    let ms = 100
+    const queue = new ReviewHandoff(root, plugin, publicKey, () => ms)
+    const req = queue.request('factory-run-a', base)
+    const active = queue.claim(req.id)
+    ms = active.expiresAt + 1
+    expect(queue.status(req.id).state).toBe('blocked')
+    expect(() => queue.claim(req.id)).toThrow('blocked')
+  })
+})

@@ -1,0 +1,208 @@
+import { createHash, randomBytes, verify, type KeyObject } from 'node:crypto'
+import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { git } from '../core/git'
+import { SchemaChecker } from '../core/json-schema'
+import { reportSchemaFile } from '../hook/agent-report'
+
+const STAGE = 'pre-review'
+const DIR = '.jig/runs/review-handoff'
+const ID = /^[a-f0-9]{64}$/
+const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
+const RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/
+const MAX_RECORD = 256 * 1024
+const CLAIM_MS = 30 * 60 * 1000
+
+export interface ReviewRequest {
+  id: string
+  run: string
+  reviewer: 'dot'
+  stage: typeof STAGE
+  base: string
+  head: string
+  createdAt: number
+}
+
+interface Claim {
+  token: string
+  expiresAt: number
+}
+
+interface ReviewResponse {
+  report: unknown
+  signature: string
+}
+
+export type ReviewState = ReviewRequest & (
+  | { state: 'pending' | 'stale' | 'blocked' }
+  | { state: 'running'; expiresAt: number }
+  | { state: 'completed'; report: unknown }
+)
+
+const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
+
+const read = <T>(path: string): T | undefined => {
+  try {
+    const info = lstatSync(path)
+    if (!info.isFile() || info.size > MAX_RECORD) throw new Error('invalid review handoff record')
+    return JSON.parse(readFileSync(path, 'utf8')) as T
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return undefined
+    throw error
+  }
+}
+
+const putOnce = (path: string, value: unknown): boolean => {
+  const contents = JSON.stringify(value)
+  if (Buffer.byteLength(contents) > MAX_RECORD) throw new Error('review handoff record is too large')
+  const temporary = `${path}.${randomBytes(12).toString('hex')}.tmp`
+  writeFileSync(temporary, contents, { flag: 'wx', mode: 0o600 })
+  try {
+    linkSync(temporary, path)
+    return true
+  } catch (error) {
+    if (errorCode(error) === 'EEXIST') return false
+    throw error
+  } finally {
+    unlinkSync(temporary)
+  }
+}
+
+const requestId = (run: string, base: string, head: string): string =>
+  createHash('sha256').update(JSON.stringify([run, STAGE, 'dot', base, head])).digest('hex')
+
+export const reviewPayload = (id: string, claim: string, report: unknown): Buffer =>
+  Buffer.from(JSON.stringify(['jig/factory/dot-review/v1', id, claim, report]), 'utf8')
+
+export class ReviewHandoff {
+  readonly #directory: string
+  readonly #schema: string
+
+  constructor(readonly root: string, pluginRoot: string, readonly reviewerKey: KeyObject, readonly now = Date.now) {
+    if (reviewerKey.type !== 'public' || reviewerKey.asymmetricKeyType !== 'ed25519') {
+      throw new Error('an Ed25519 public key for the reviewer is required')
+    }
+    this.#directory = join(root, DIR)
+    this.#schema = reportSchemaFile(pluginRoot, 'review-runner')
+  }
+
+  #directoryReady(create: boolean): boolean {
+    const sections = DIR.split('/')
+    for (let i = 0; i < sections.length; i++) {
+      const directory = join(this.root, ...sections.slice(0, i + 1))
+      if (create) {
+        try { mkdirSync(directory, { mode: 0o700 }) } catch (error) { if (errorCode(error) !== 'EEXIST') throw error }
+      }
+      try {
+        if (!lstatSync(directory).isDirectory()) throw new Error('review queue must not be a symlink')
+      } catch (error) {
+        if (errorCode(error) === 'ENOENT' && !create) return false
+        throw error
+      }
+    }
+    return true
+  }
+
+  #path(id: string, record: 'request' | 'claim' | 'response'): string {
+    if (!ID.test(id)) throw new Error('invalid review request id')
+    return join(this.#directory, `${id}.${record}.json`)
+  }
+
+  #rev(ref: string): string {
+    const result = git(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`], this.root)
+    const value = result.stdout.trim()
+    if (!result.ok || !SHA.test(value)) throw new Error(`cannot resolve review commit ${ref}`)
+    return value
+  }
+
+  #clean(): boolean {
+    const status = git(['status', '--porcelain=v1', '--untracked-files=all', '--', '.', `:(exclude)${DIR}/**`], this.root)
+    if (!status.ok) throw new Error('cannot verify review candidate worktree')
+    return status.stdout.trim() === ''
+  }
+
+  #readRequest(id: string): ReviewRequest {
+    if (!this.#directoryReady(false)) throw new Error('unknown review request')
+    const req = read<ReviewRequest>(this.#path(id, 'request'))
+    if (req === undefined) throw new Error('unknown review request')
+    if (req.id !== id || !RUN.test(req.run) || req.reviewer !== 'dot' || req.stage !== STAGE || !SHA.test(req.base)
+      || !SHA.test(req.head) || requestId(req.run, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
+      throw new Error('invalid review request record')
+    }
+    return req
+  }
+
+  request(run: string, baseRef: string): ReviewRequest {
+    if (!RUN.test(run)) throw new Error('invalid factory run id')
+    if (!this.#clean()) throw new Error('commit the candidate before requesting review')
+    const head = this.#rev('HEAD')
+    const target = this.#rev(baseRef)
+    const fork = git(['merge-base', target, head], this.root)
+    const base = fork.stdout.trim()
+    if (!fork.ok || !SHA.test(base) || head === base) throw new Error('no committed candidate diff to review')
+    const id = requestId(run, base, head)
+    this.#directoryReady(true)
+    putOnce(this.#path(id, 'request'), { id, run, reviewer: 'dot', stage: STAGE, base, head, createdAt: this.now() })
+    return this.#readRequest(id)
+  }
+
+  #validateReport(report: unknown): void {
+    const problems = new SchemaChecker().violations(this.#schema, report)
+    if (problems.length) throw new Error(`invalid pre-review report: ${problems.join('; ')}`)
+    const spec = report as { status: string; verdict?: string; actOn?: unknown[]; evidence: unknown[] }
+    if (spec.status === 'done' && ((spec.verdict !== 'clean' && spec.verdict !== 'act-on')
+      || (spec.verdict === 'act-on' && !spec.actOn?.length) || !spec.evidence.length)) {
+      throw new Error('completed review needs verdict, evidence, and Act on findings for act-on')
+    }
+  }
+
+  #checkSignature(id: string, claim: Claim | undefined, response: ReviewResponse): void {
+    if (claim === undefined || !ID.test(claim.token) || typeof response.signature !== 'string'
+      || !/^[A-Za-z0-9_-]{86}$/.test(response.signature)
+      || !verify(null, reviewPayload(id, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, 'base64url'))) {
+      throw new Error('invalid review signature')
+    }
+  }
+
+  status(id: string): ReviewState {
+    const req = this.#readRequest(id)
+    if (this.#rev('HEAD') !== req.head || !this.#clean()) return { ...req, state: 'stale' }
+    const claim = read<Claim>(this.#path(id, 'claim'))
+    const result = read<ReviewResponse>(this.#path(id, 'response'))
+    if (result !== undefined) {
+      this.#checkSignature(id, claim, result)
+      this.#validateReport(result.report)
+      return { ...req, state: 'completed', report: result.report }
+    }
+    if (claim === undefined) return { ...req, state: 'pending' }
+    if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: 'blocked' }
+    return { ...req, state: 'running', expiresAt: claim.expiresAt }
+  }
+
+  list(): ReviewState[] {
+    if (!this.#directoryReady(false)) return []
+    return readdirSync(this.#directory)
+      .filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name))
+      .map((name) => this.status(name.slice(0, 64)))
+  }
+
+  claim(id: string): Claim {
+    const state = this.status(id)
+    if (state.state !== 'pending') throw new Error(`review request already claimed or unavailable: ${state.state}`)
+    const claim = { token: randomBytes(32).toString('hex'), expiresAt: this.now() + CLAIM_MS }
+    if (!putOnce(this.#path(id, 'claim'), claim)) throw new Error('review request already claimed')
+    return claim
+  }
+
+  complete(id: string, token: string, report: unknown, signature: string): unknown {
+    const state = this.status(id)
+    if (state.state !== 'running') throw new Error(`cannot complete a ${state.state} review`)
+    const claim = read<Claim>(this.#path(id, 'claim'))
+    if (claim?.token !== token || !ID.test(token)) throw new Error('invalid review claim')
+    const response = { report, signature }
+    this.#checkSignature(id, claim, response)
+    this.#validateReport(report)
+    if (!putOnce(this.#path(id, 'response'), response)) throw new Error('review result already exists')
+    return report
+  }
+}
