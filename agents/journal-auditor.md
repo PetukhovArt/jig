@@ -4,7 +4,7 @@ description: "jig afk-mode only: audits an unattended run."
 model: sonnet
 effort: medium
 maxTurns: 40
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker]
 ---
 

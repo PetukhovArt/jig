@@ -4,7 +4,7 @@ description: "jig module-design only: sketches one interface."
 model: opus
 effort: high
 maxTurns: 40
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker, jig:domain-model, jig:design]
 ---
 

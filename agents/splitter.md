@@ -4,7 +4,7 @@ description: "jig factory only: splits a task."
 model: opus
 effort: high
 maxTurns: 80
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, WebFetch, Skill]
 skills: [jig:worker, jig:to-tickets, jig:to-gherkin, jig:domain-model]
 ---
 

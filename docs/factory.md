@@ -63,6 +63,8 @@ Agent `jig:implementer` builds one approved plan in the worktree it is given and
 
 Agent `jig:review-runner` runs `jig-review` in mode `pre-mr` on the worktree in a fresh context between `implement` and `verify`, spawning fresh finders and judge without inheriting the implementer's session or nesting depth. When any **Act on** item exists (`verdict: "act-on"`), the ticket returns to `implement` (up to two rounds) with `actOn` in its inputs; when `verdict: "clean"`, the ticket moves to `verify`, and `consider` items surface at the `review` gate. Schema: `schema/reports/review-runner.schema.json`.
 
+The role declares file and shell tools explicitly. The Antigravity installer maps them to its native tool names. If the host does not grant write or shell access, the role returns `STATUS: blocked` to the coordinator.
+
 The hook holds the role to its limits, for the subagent `jig:implementer` and for a session started with `JIG_ROLE=implementer`:
 
 - `git push` and `gh`/`glab` `pr`, `mr`, `issue`, `release` and `api` commands are denied.

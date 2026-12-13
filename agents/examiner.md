@@ -4,7 +4,7 @@ description: "jig factory only: writes hidden scenarios."
 model: opus
 effort: medium
 maxTurns: 60
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker, jig:to-gherkin]
 ---
 

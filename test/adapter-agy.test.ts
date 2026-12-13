@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -199,9 +199,22 @@ describe('agy plugin installer', () => {
     expect(existsSync(join(target, 'hooks.json'))).toBe(true)
     expect(existsSync(join(target, 'agents', 'triage.md'))).toBe(true)
     expect(existsSync(join(target, 'skills', 'jig', 'SKILL.md'))).toBe(true)
-    const triage = readFileSync(join(target, 'agents', 'triage.md'), 'utf8')
-    expect(triage).toContain('model: pro')
-    expect(triage).toContain('disallowedTools: [edit_file, write_file]')
+    expect(readFileSync(join(target, 'agents', 'triage.md'), 'utf8')).toContain('model: pro')
+    const writers = ['fixer', 'implementer', 'poster', 'review-cycle-pass', 'review-runner']
+    const delegates = ['implementer', 'planner', 'review-cycle-pass', 'review-runner']
+    const readers = ['composer', 'design-judge', 'referee']
+    for (const file of readdirSync(join(ROOT, 'agents')).filter((name) => name.endsWith('.md'))) {
+      const role = file.slice(0, -3)
+      const installed = readFileSync(join(target, 'agents', file), 'utf8')
+      expect(installed, role).not.toMatch(/^disallowedTools:/m)
+      const tools = /^tools: \[(.*)\]$/m.exec(installed)?.[1]?.split(', ') ?? []
+      expect(tools, role).toContain('read_file')
+      expect(tools.includes('edit_file'), role).toBe(writers.includes(role))
+      expect(tools.includes('write_file'), role).toBe(writers.includes(role))
+      expect(tools.includes('invoke_subagent'), role).toBe(delegates.includes(role))
+      expect(tools.includes('run_command'), role).toBe(!readers.includes(role))
+      expect(tools.includes('manage_task'), role).toBe(!readers.includes(role))
+    }
     expect(uninstallAgyPlugin(target)).toBe(true)
     expect(existsSync(target)).toBe(false)
   })

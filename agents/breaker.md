@@ -4,7 +4,7 @@ description: "jig break-it only: attacks a running screen."
 model: sonnet
 effort: high
 maxTurns: 80
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker, jig:ux, jig:prove]
 ---
 

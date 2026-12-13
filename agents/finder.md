@@ -4,7 +4,7 @@ description: "jig-review only: finds candidates in one partition."
 model: opus
 effort: high
 maxTurns: 80
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker]
 ---
 

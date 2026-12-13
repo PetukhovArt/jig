@@ -4,6 +4,7 @@ description: "jig-review-cycle only: posts as told."
 model: haiku
 effort: low
 maxTurns: 60
+tools: [Read, Glob, Grep, Edit, Write, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker]
 ---
 

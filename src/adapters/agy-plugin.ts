@@ -17,6 +17,7 @@ const TOOL_MAP: Readonly<Record<string, string>> = {
   Write: 'write_file',
   Bash: 'run_command',
   PowerShell: 'run_command',
+  TaskOutput: 'manage_task',
   Agent: 'invoke_subagent',
   Task: 'invoke_subagent',
 }

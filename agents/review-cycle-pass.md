@@ -4,6 +4,7 @@ description: "jig-review-cycle only: runs one pass."
 model: sonnet
 effort: high
 maxTurns: 300
+tools: [Read, Glob, Grep, Edit, Write, Bash, PowerShell, TaskOutput, Agent, Skill]
 skills: [jig:worker]
 ---
 

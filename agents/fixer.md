@@ -4,6 +4,7 @@ description: "jig mr-watching only: triages review threads."
 model: sonnet
 effort: high
 maxTurns: 80
+tools: [Read, Glob, Grep, Edit, Write, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker, jig:prove, jig:code]
 ---
 

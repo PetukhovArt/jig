@@ -4,7 +4,7 @@ description: "jig-review only: writes one expanded comment."
 model: sonnet
 effort: medium
 maxTurns: 30
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Skill]
 skills: [jig:worker]
 ---
 

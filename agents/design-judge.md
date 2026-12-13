@@ -4,7 +4,7 @@ description: "jig ui flow only: judges a blind before/after design pack."
 model: opus
 effort: high
 maxTurns: 40
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Skill]
 skills: [jig:worker, jig:ux]
 ---
 

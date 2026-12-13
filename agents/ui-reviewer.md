@@ -4,7 +4,7 @@ description: "jig ui flow only: reviews UI against its reference."
 model: opus
 effort: high
 maxTurns: 60
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, WebFetch, Skill]
 skills: [jig:worker, jig:ux]
 ---
 

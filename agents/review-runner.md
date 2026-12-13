@@ -4,6 +4,7 @@ description: "jig-review and pre-review: runs one review."
 model: sonnet
 effort: medium
 maxTurns: 200
+tools: [Read, Glob, Grep, Edit, Write, Bash, PowerShell, TaskOutput, Agent, Skill]
 skills: [jig:worker]
 ---
 

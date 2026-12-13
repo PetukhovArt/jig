@@ -4,7 +4,7 @@ description: "jig-review and deepening only: proposes a deepening."
 model: opus
 effort: high
 maxTurns: 60
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker, jig:domain-model, jig:design, jig:code]
 ---
 

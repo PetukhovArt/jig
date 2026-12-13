@@ -4,7 +4,7 @@ description: "jig factory only: plans a ticket."
 model: opus
 effort: high
 maxTurns: 80
-disallowedTools: Edit, MultiEdit, Write, NotebookEdit
+tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Agent, WebFetch, Skill]
 skills: [jig:worker, jig:design, jig:domain-model, jig:to-gherkin]
 ---
 
