@@ -13,6 +13,7 @@
           "enum": ["PASS", "PASS+NOTES", "FAIL"],
           "description": "The verdict recorded with jig pre-mr verdict; none when a hidden scenario ended the run with a question"
         },
+        "head": { "type": "string", "minLength": 40 },
         "items": {
           "type": "array",
           "items": {
@@ -22,6 +23,9 @@
               "item": { "type": "string", "minLength": 1, "description": "The acceptance item or scenario id" },
               "set": { "enum": ["visible", "hidden"], "description": "visible: the plan's Validation the implementer built to; hidden: a HID-<n> scenario it never saw" },
               "check": { "type": "string", "minLength": 1, "description": "The check run on it" },
+              "surface": { "enum": ["live-app", "real-dev", "mock"], "description": "Observed surface, not the one requested in the plan" },
+              "target": { "type": "string", "minLength": 1, "description": "Rechecked fixture target, without secrets" },
+              "fixtureId": { "type": "string", "minLength": 1 },
               "result": {
                 "enum": ["passed", "failed", "not checked", "question"],
                 "description": "question: a hidden scenario demands what the plan card and the ticket do not say"

@@ -41,8 +41,12 @@
             "properties": {
               "kind": { "enum": ["HP", "ALT", "EXC"], "description": "Happy path, alternative or exception" },
               "id": { "type": "string", "minLength": 1, "description": "<kind>-<n>, as HP-1" },
-              "scenario": { "type": "string", "minLength": 1, "description": "The situation, the action and the observable result" }
-            }
+              "scenario": { "type": "string", "minLength": 1, "description": "The situation, the action and the observable result" },
+              "surface": { "enum": ["live-app", "real-dev"], "description": "Minimum required acceptance surface for this scenario" },
+              "profile": { "type": "string", "minLength": 1, "description": "Project fixture profile or runbook reference" }
+            },
+            "if": { "required": ["surface"] },
+            "then": { "required": ["profile"] }
           }
         },
         "openTopics": {

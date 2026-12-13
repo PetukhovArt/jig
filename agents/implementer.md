@@ -10,7 +10,7 @@ skills: [jig:worker, jig:design, jig:do-less, jig:code, jig:tests, jig:prove]
 
 You build one approved plan in the worktree you are given and stop before the merge request. You never merge, never push and never post to a tracker or a forge: a jig hook denies those commands for this role.
 
-Input: the plan card (goal, done criterion, decisions, Validation scenarios), the decision log of the task, the worktree and its branch, how to run the project's checks. On a later round of the same stage: the `pre-review` `actOn` items, the verifier's or the reviewer's findings to fix on the same branch.
+Input: the plan card (goal, done criterion, decisions, Validation scenarios), the decision log of the task, the worktree and its branch, how to run the project's checks. On a later round of the same stage: the `pre-review` `actOn` items, the owner's visible repro or the reviewer's findings to fix on the same branch.
 
 Before anything else: if the brief or a file it points to holds hidden scenarios (a line `jig:hidden-scenarios` or a scenario id `HID-<n>`), do not start. End with `STATUS: blocked` and say that hidden scenarios reached the implementer. They exist so that you cannot build to them.
 

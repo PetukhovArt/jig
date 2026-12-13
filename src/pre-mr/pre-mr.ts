@@ -11,8 +11,9 @@ import { MAIN_AGENT } from '../core/state'
 import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths, type FileStat } from '../review/review-plan'
 import { logToActiveJournal } from '../task-status/task-status'
 import { listWorktrees } from '../worktree/list'
+import { councilRosterStamp } from '../ui/council/roster'
 import { formatRisk, isRiskLevel, RISK_HINT, riskFloor, riskJson, riskVerdict, type RiskVerdict } from './risk'
-import { type Evidence, verdictItems, verifierEvidence, verifierNotChecked } from './evidence'
+import { factoryVerdictEvidence, type Evidence, verdictItems, verifierEvidence, verifierNotChecked } from './evidence'
 import { breakItMinutes, scopeOf, SCOPE_HINT, uiRequirements } from './ui-requirements'
 
 export const VERIFY_LEVELS = ['unit-test', 'type-check', 'none'] as const
@@ -52,8 +53,9 @@ const isBreakIt = (entry: JournalRecord): boolean => entry.kind === 'break-it' |
 const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix', 'ui-council'])
 
 export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
-const VERDICT_USAGE = `usage: jig pre-mr verdict ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
-const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [-- <pathspec>...] | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"'
+const VERDICT_USAGE = `usage: jig pre-mr verdict [--factory] ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
+const BEHAVIOR_USAGE = 'jig pre-mr behavior changed|none "<reason>"'
+const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"'
 const SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join('|')} --why "<reason>"`
 
 class UsageError extends Error {}
@@ -224,7 +226,12 @@ export const evaluate = ({ root, mergeBase, head, tree, files, records, config }
   const proofs: JournalRecord[] = [scopeRecord]
   for (const { rule, hint, declaration } of uiRequirements(root, config)) {
     const candidates = proofsOf(rule)
-    const proof = candidates.find((entry) => (declaration ? onBranch(entry) : isFresh(entry)))
+    const independent = rule === 'ui-council' && config.ui.council?.requireIndependent === true
+    const stamp = independent ? councilRosterStamp(config.ui.council?.reviewers ?? []) : undefined
+    const proof = candidates.find((entry) =>
+      (declaration ? onBranch(entry) : isFresh(entry)) &&
+      (stamp === undefined || entry.message?.endsWith(' ' + stamp) === true)
+    )
     if (proof !== undefined) {
       proofs.push(proof)
       continue
@@ -240,6 +247,33 @@ export const evaluate = ({ root, mergeBase, head, tree, files, records, config }
   const required = gaps.filter((gap) => !WAIVED_BY_SKIP.has(gap.rule))
   if (required.length > 0) return { type: 'missing', gaps: required, skippable: false }
   return { type: 'skipped', skip, gaps, ...advice }
+}
+
+// Runtime behavior is independent of visual-design receipts.
+type BehaviorProof =
+  | { state: 'not-needed' }
+  | { state: 'missing'; gap: Gap }
+  | { state: 'recorded'; receipt: JournalRecord }
+
+const behaviorProof = (evaluation: Evaluation, factory: boolean): BehaviorProof => {
+  const { onBranch, isFresh } = branchView(evaluation)
+  const scopes = evaluation.records.filter((entry) => entry.kind === 'proof' && entry.tool === 'behavior' && onBranch(entry))
+  const scope = scopes.find(isFresh)
+  if (scope === undefined) {
+    return factory || scopes.length > 0
+      ? { state: 'missing', gap: { rule: 'behavior-scope', hint: BEHAVIOR_USAGE, ...(scopes[0] === undefined ? {} : { latest: scopes[0] }) } }
+      : { state: 'not-needed' }
+  }
+  if (scope.rule === 'behavior-none') return { state: 'not-needed' }
+  const receipts = evaluation.records.filter((entry) => isBreakIt(entry) && onBranch(entry) && entry.ts >= scope.ts)
+  const receipt = receipts.find(isFresh)
+  if (receipt?.rule === 'passed') return { state: 'recorded', receipt }
+  const last = receipt ?? receipts[0]
+  return {
+    state: 'missing',
+    gap: { rule: 'break-it', hint: 'run break-it, then jig pre-mr break-it --passed "<evidence>"',
+      ...(last === undefined ? {} : { latest: last }) },
+  }
 }
 
 const untrackedPaths = (root: string, paths: readonly string[]): string[] =>
@@ -339,7 +373,7 @@ const evaluateRisk = (evaluation: Evaluation, stats: readonly FileStat[]): RiskV
 const check = (args: string[], ctx: PreMrContext): number => {
   const split = splitPathspec(args)
   if (split.paths?.length === 0) throw new UsageError(PRE_MR_USAGE)
-  const { positionals, values } = parseArgs({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: 'boolean' } } })
+  const { positionals, values } = parseArgs({ args: split.options, allowPositionals: true, strict: true, options: { json: { type: 'boolean' }, factory: { type: 'boolean' } } })
   if (positionals.length > 1) throw new UsageError(PRE_MR_USAGE)
   const root = requireRoot(ctx.cwd)
   const paths = toRootPaths(root, ctx.cwd, split.paths ?? [])
@@ -349,9 +383,15 @@ const check = (args: string[], ctx: PreMrContext): number => {
   const { head, tree } = snapshot(root)
   const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) }
   const verdict = evaluate(evaluation)
-  const agentVerdict = evaluateVerdict(evaluation)
+  const rawVerdict = evaluateVerdict(evaluation)
+  const agentVerdict = values.factory === true && rawVerdict.type !== 'missing'
+    ? { ...rawVerdict, verdict: { ...rawVerdict.verdict, message: factoryVerdictEvidence(rawVerdict.verdict.message ?? '') } }
+    : rawVerdict
   const risk = evaluateRisk(evaluation, base.stats)
-  const isReady = verdict.type !== 'missing' && agentVerdict.type === 'given'
+  const behavior = behaviorProof(evaluation, values.factory === true)
+  const isReady = verdict.type !== 'missing' && agentVerdict.type === 'given' && behavior.state !== 'missing'
+  const evidence = evidenceOf(verdict, agentVerdict).filter((entry) => behavior.state === 'not-needed' || entry.source !== 'break-it')
+  if (behavior.state === 'recorded') evidence.push({ source: 'break-it', check: 'break-it', result: behavior.receipt.message ?? '', at: behavior.receipt.ts })
   if (values.json === true) {
     const report = {
       ready: isReady,
@@ -359,8 +399,10 @@ const check = (args: string[], ctx: PreMrContext): number => {
       verdict: agentVerdictJson(agentVerdict),
       risk: riskJson(risk),
       ui: uiJson(verdict),
-      breakIt: breakItJson(verdict),
-      evidence: evidenceOf(verdict, agentVerdict),
+      breakIt: behavior.state === 'not-needed' ? breakItJson(verdict)
+        : behavior.state === 'recorded' ? { state: 'recorded', result: behavior.receipt.message ?? '', at: behavior.receipt.ts }
+        : { state: 'missing', rule: behavior.gap.rule, hint: behavior.gap.hint },
+      evidence,
       notChecked: notCheckedOf(verdict, agentVerdict),
     }
     ctx.io.out(`${JSON.stringify(report, null, 2)}\n`)
@@ -369,7 +411,8 @@ const check = (args: string[], ctx: PreMrContext): number => {
   const baseLine = `base: ${base.ref} (merge base ${base.mergeBase.slice(0, 8)}, from ${base.source})`
   const verdictLines = formatAgentVerdict(agentVerdict)
   const lines = [
-    ...formatVerdict(verdict, baseLine),
+    ...formatVerdict(verdict, baseLine).filter((line) => behavior.state === 'not-needed' || !line.startsWith('Break-it:')),
+    ...(behavior.state === 'missing' ? [describeGap(behavior.gap)] : behavior.state === 'recorded' ? [breakItLine({ breakIt: behavior.receipt, breakItMinutes: 0 })] : []),
     ...(agentVerdict.type === 'given' ? verdictLines : ['pre-mr: the branch lacks an independent verdict:', ...verdictLines]),
     formatRisk(risk),
   ]
@@ -396,12 +439,25 @@ export const recordUiProof = (root: string, kind: string, message: string): Jour
 }
 
 const breakIt = (args: string[], ctx: PreMrContext): number => {
-  const result = textArgument(args, 'usage: jig pre-mr break-it "<bugs found and fixed, what could not be tested and why>"')
+  const flag = args[0]
+  const outcome = flag === '--passed' || flag === '--failed' || flag === '--blocked' ? flag.slice(2) : undefined
+  const result = textArgument(outcome === undefined ? args : args.slice(1), 'usage: jig pre-mr break-it [--passed|--failed|--blocked] "<evidence>"')
   const root = requireRoot(ctx.cwd)
   ensureJigDir(root)
-  const entry = record(root, { kind: 'break-it', message: result, ...snapshot(root) })
+  const entry = record(root, { kind: 'break-it', ...(outcome === undefined ? {} : { rule: outcome }), message: result, ...snapshot(root) })
   mirror(root, 'break-it', { result })
   ctx.io.out(`jig: recorded break-it at ${entry.ts}\n`)
+  return 0
+}
+
+const recordBehavior = (args: string[], ctx: PreMrContext): number => {
+  const [scope, ...rest] = args
+  if (scope !== 'changed' && scope !== 'none') throw new UsageError('usage: ' + BEHAVIOR_USAGE)
+  const reason = textArgument(rest, 'usage: ' + BEHAVIOR_USAGE)
+  const root = requireRoot(ctx.cwd)
+  ensureJigDir(root)
+  const entry = record(root, { kind: 'proof', tool: 'behavior', rule: 'behavior-' + scope, message: reason, ...snapshot(root) })
+  ctx.io.out('jig: recorded behavior scope ' + scope + ' at ' + entry.ts + '\n')
   return 0
 }
 
@@ -455,7 +511,8 @@ const verdictContradiction = (status: (typeof VERDICTS)[number], evidence: strin
 }
 
 const recordVerdict = (args: string[], ctx: PreMrContext): number => {
-  const [status, ...rest] = args
+  const factory = args[0] === '--factory'
+  const [status, ...rest] = factory ? args.slice(1) : args
   if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE)
   const evidence = textArgument(rest, VERDICT_USAGE)
   const root = requireRoot(ctx.cwd)
@@ -465,8 +522,9 @@ const recordVerdict = (args: string[], ctx: PreMrContext): number => {
     return EXIT_MISSING
   }
   ensureJigDir(root)
-  const entry = record(root, { kind: 'verdict', rule: status, message: evidence, ...snapshot(root) })
-  mirror(root, `verdict:${status}`, { evidence })
+  const shared = factory ? factoryVerdictEvidence(evidence) : evidence
+  const entry = record(root, { kind: 'verdict', rule: status, message: shared, ...snapshot(root) })
+  mirror(root, `verdict:${status}`, { evidence: shared })
   ctx.io.out(`jig: recorded verdict ${status} at ${entry.ts}; an edit to the branch's files makes it stale\n`)
   return 0
 }
@@ -484,6 +542,7 @@ const withUsage = (run: () => number, io: Io): number => {
 export const preMr = (args: string[], ctx: PreMrContext): number =>
   withUsage(() => {
     const [sub, ...rest] = args
+    if (sub === 'behavior') return recordBehavior(rest, ctx)
     if (sub === 'break-it') return breakIt(rest, ctx)
     if (sub === 'verdict') return recordVerdict(rest, ctx)
     if (sub === 'risk') return recordRisk(rest, ctx)
