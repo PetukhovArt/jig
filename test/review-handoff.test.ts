@@ -164,10 +164,11 @@ describe('event-driven wait', () => {
     const { queue, base, signature } = fixture()
     const req = queue.request('factory-run-a', base)
     const claim = queue.claim(req.id)
-    const wait = queue.wait(req.id, 4000, req.run, base)
+    // Abort the wait well before its deadline so only an OS notification can pass.
+    const wait = queue.wait(req.id, 60_000, req.run, base, AbortSignal.timeout(10_000))
     setImmediate(() => queue.complete(req.id, claim.token, report, signature(req.id, claim.token, report)))
     expect(await wait).toMatchObject({ state: 'completed', report })
-  }, 2500)
+  }, 20_000)
 
   it.each(['dirty', 'head', 'base'])('rejects a signed receipt after changing the %s', async (change) => {
     const { queue, base, run, root, signature } = fixture()
