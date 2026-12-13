@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs'
-import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { FACTORY_REVIEWERS, loadConfig, type FactoryReviewer } from '../core/config'
 import { gitToplevel } from '../core/git'
@@ -9,7 +8,7 @@ import { ReviewHandoff } from './handoff'
 import { bindLiteWorktree, liteWorktreeCoordinator } from './factory-worktree'
 import { pinnedBerthReviewRoute, readBerthReviewRoute, reviewPublicKey } from './berth-selection'
 
-const USAGE = 'usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | bind --berth | request <run> <base> | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)'
+const USAGE = 'usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | bind --berth | request <run> <base> | list | claim <id> | status <id> | wait <id> [--base <original-target>] [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)'
 const KEY = 'JIG_EXTERNAL_REVIEW_PUBLIC_KEY'
 const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`)
 
@@ -26,10 +25,12 @@ const reviewerOf = (root: string, override?: string): FactoryReviewer => {
 export const runReviewHandoff = async (args: string[]): Promise<number> => {
   const { positionals, values } = parseArgs({ args, allowPositionals: true, options: {
     reviewer: { type: 'string' }, 'reviewer-id': { type: 'string' }, seconds: { type: 'string' }, berth: { type: 'boolean' }, project: { type: 'string' },
-    coordinator: { type: 'string' },
+    coordinator: { type: 'string' }, base: { type: 'string' },
   } })
   const [command, first, second, extra] = positionals
   if (command === undefined || extra !== undefined) throw new Error(USAGE)
+  if (values.base !== undefined && command !== 'wait') throw new Error('--base is only supported by wait')
+  if (values.berth && command === 'wait' && !values.base) throw new Error('Berth review wait requires --base <original-target>')
   const root = gitToplevel(process.cwd())
   if (!root) throw new Error('not inside a git repository')
   if (values.project !== undefined && values.berth !== true) throw new Error('project requires --berth')
@@ -102,14 +103,9 @@ export const runReviewHandoff = async (args: string[]): Promise<number> => {
     if (route && !run) throw new Error('review wait requires the current Berth coordinator session ID')
     const seconds = Number(values.seconds ?? '60')
     if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 110) throw new Error('seconds must be 1..110')
-    const deadline = Date.now() + seconds * 1000
-    let state = queue.status(first, run)
-    while ((state.state === 'pending' || state.state === 'running') && Date.now() < deadline) {
-      await sleep(1000)
-      state = queue.status(first, run)
-    }
+    const state = await queue.wait(first, seconds * 1000, run, values.base)
     write(state)
-    return state.state === 'completed' ? 0 : 1
+    return state.state === 'completed' && isObject(state.report) && state.report['status'] === 'done' ? 0 : 1
   }
   throw new Error(USAGE)
 }

@@ -158,3 +158,34 @@ describe('factory pre-review handoff', () => {
     expect(() => queue.claim(req.id)).toThrow('blocked')
   })
 })
+
+describe('event-driven wait', () => {
+  it('wakes before the deadline on a real filesystem receipt', async () => {
+    const { queue, base, signature } = fixture()
+    const req = queue.request('factory-run-a', base)
+    const claim = queue.claim(req.id)
+    const wait = queue.wait(req.id, 4000, req.run, base)
+    setImmediate(() => queue.complete(req.id, claim.token, report, signature(req.id, claim.token, report)))
+    expect(await wait).toMatchObject({ state: 'completed', report })
+  }, 2500)
+
+  it.each(['dirty', 'head', 'base'])('rejects a signed receipt after changing the %s', async (change) => {
+    const { queue, base, run, root, signature } = fixture()
+    run('branch', 'target', base)
+    const req = queue.request('factory-run-a', 'target')
+    const claim = queue.claim(req.id)
+    queue.complete(req.id, claim.token, report, signature(req.id, claim.token, report))
+    if (change === 'dirty') writeFileSync(join(root, 'a.ts'), 'dirty')
+    if (change === 'head') run('commit', '--quiet', '--allow-empty', '-m', 'new HEAD')
+    if (change === 'base') run('branch', '-f', 'target', 'HEAD')
+    await expect(queue.wait(req.id, 1000, req.run, 'target')).resolves.toMatchObject({ state: 'stale' })
+  })
+
+  it('does not trust an invalid receipt already present', async () => {
+    const { root, queue, base } = fixture()
+    const req = queue.request('factory-run-a', base)
+    queue.claim(req.id)
+    writeFileSync(join(root, '.git/jig-review-handoff', `${req.id}.response.json`), JSON.stringify({ report, signature: 'unsigned' }))
+    await expect(queue.wait(req.id, 1000, req.run, base)).rejects.toThrow('signature')
+  })
+})

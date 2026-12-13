@@ -256,14 +256,23 @@ esac
     const worker = ['--berth', '--coordinator', env.BERTH_AGENT_ID]
     const { token } = JSON.parse(run(['review-handoff', 'claim', request.id, ...worker]))
     const finish = ['review-handoff', 'complete', request.id, token, ...worker]
-    const envelope = (key: typeof privateKey) => JSON.stringify({
-      report, signature: sign(null, reviewPayload(request.id, reviewerId, token, report), key).toString('base64url'),
+    const envelope = (key: typeof privateKey, body: unknown = report, id = request.id, claimToken = token) => JSON.stringify({
+      report: body, signature: sign(null, reviewPayload(id, reviewerId, claimToken, body), key).toString('base64url'),
     })
     const rejected = jig(finish, envelope(generateKeyPairSync('ed25519').privateKey))
     expect(rejected.status).not.toBe(0)
     expect(rejected.stderr).toContain('invalid review signature')
     expect(jig([...verify, ...files, ...proof]).stderr).toContain('running')
+    const wait = ['review-handoff', 'wait', request.id, '--berth', '--base', 'main']
+    expect(jig(wait.slice(0, -2)).stderr).toContain('--base <original-target>')
     run(finish, envelope(privateKey))
+    expect(JSON.parse(run(wait))).toMatchObject({ state: 'completed', report })
+    git('branch', '-f', 'shifted-target', head)
+    const shifted = jig([...wait.slice(0, -1), 'shifted-target'])
+    expect(shifted.status).not.toBe(0)
+    expect(JSON.parse(shifted.stdout)).toMatchObject({ state: 'stale' })
+
+
     run([...verify, ...files, ...proof, '--write-lite-evidence', externalFile])
     const externalReceipt = ['--lite-evidence', externalFile]
     expect(JSON.parse(jig([...delivery, ...proof]).stdout).ready).toBe(false)
@@ -276,6 +285,15 @@ esac
     expect(stale.status).toBe(1)
     expect(stale.stderr).toContain('different base or SHA')
     expect(check([...delivery, ...proof, ...externalReceipt])).toMatchObject({ ready: false, risk: { level: null, staleAt: expect.any(String) } })
+    const blockedRequest = JSON.parse(run(['review-handoff', 'request', env.BERTH_AGENT_ID, 'main', '--berth']))
+    const blockedClaim = JSON.parse(run(['review-handoff', 'claim', blockedRequest.id, ...worker]))
+    const blockedReport = { ...report, status: 'blocked', summary: 'No permitted review environment' }
+    run(['review-handoff', 'complete', blockedRequest.id, blockedClaim.token, ...worker],
+      envelope(privateKey, blockedReport, blockedRequest.id, blockedClaim.token))
+    const blocked = jig(['review-handoff', 'wait', blockedRequest.id, '--berth', '--base', 'main'])
+    expect(blocked.status).toBe(1)
+    expect(JSON.parse(blocked.stdout)).toMatchObject({ state: 'completed', report: { status: 'blocked' } })
+
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

@@ -120,8 +120,8 @@ A project or runner can declare post-run rubrics as Markdown files (`scorers/<sl
 Berth can assign pre-review to an external worker by a reviewer ID and
 an Ed25519 public key. The ID and key are pinned for the coordinator;
 new settings do not reassign existing handoffs. Jig does not need to
-know which product or model the worker uses. The worker polls pending
-requests in the authorized worktree and uses
+know which product or model the worker uses. An external transport delivers a pending request event from the authorized
+worktree. The worker uses
 `jig review-handoff claim <request> --berth --coordinator <run>`.
 The result signs the JSON array
 `["jig/factory/external-review/v1", requestId, reviewerId, claimToken, report]`.
@@ -130,6 +130,9 @@ send the `{report, signature}` envelope to `review-handoff complete`.
 The request ID already binds the review to the base and candidate
 commits. A changed candidate needs a new review. A pending, stale,
 blocked or incomplete review cannot release the pre-merge gate.
+The coordinator waits on the private queue for a receipt event with
+`jig review-handoff wait <id> --berth --base <original-target>`.
+After a deadline, resume with the same request ID and original target.
 
 ## Review threads
 
