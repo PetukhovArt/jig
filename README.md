@@ -200,7 +200,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 
 <!-- roles:start -->
 
-<details><summary><b>All 23 agents</b></summary>
+<details><summary><b>All 24 agents</b></summary>
 
 | agent | model / effort | when |
 | --- | --- | --- |
@@ -208,6 +208,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:composer](agents/composer.md) | sonnet/medium | jig-review only: writes one expanded comment. |
 | [jig:deepener](agents/deepener.md) | opus/high | jig-review and deepening only: proposes a deepening. |
 | [jig:design-judge](agents/design-judge.md) | opus/high | jig ui flow only: judges a blind before/after design pack. |
+| [jig:env-ready](agents/env-ready.md) | sonnet/medium | prepares the stand. |
 | [jig:examiner](agents/examiner.md) | opus/medium | jig factory only: writes hidden scenarios. |
 | [jig:finder](agents/finder.md) | opus/high | jig-review only: finds candidates in one partition. |
 | [jig:fixer](agents/fixer.md) | sonnet/high | jig mr-watching only: triages review threads. |
@@ -226,7 +227,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:test-reviewer](agents/test-reviewer.md) | sonnet/medium | jig-review only: finds wrong or redundant tests. |
 | [jig:triage](agents/triage.md) | opus/high | jig factory only: routes a ticket. |
 | [jig:ui-reviewer](agents/ui-reviewer.md) | opus/high | jig ui flow only: reviews UI against its reference. |
-| [jig:verifier](agents/verifier.md) | sonnet/high | jig mr step only: runs the acceptance checks, records a verdict. |
+| [jig:verifier](agents/verifier.md) | sonnet/high | runs acceptance checks. |
 
 </details>
 

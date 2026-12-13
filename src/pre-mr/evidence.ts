@@ -21,11 +21,11 @@ const resultOf = (raw: string): { result: ItemResult; detail: string } => {
   return { result: 'passed', detail: raw }
 }
 
+const evidenceParts = (evidence: string): string[] =>
+  evidence.split(/;\s+(?=[^;:\s][^;:]*:\s)/).map((part) => part.trim()).filter((part) => part !== '')
+
 export const verdictItems = (evidence: string): VerdictItem[] =>
-  evidence
-    .split(/;\s+(?=[^;:\s][^;:]*:\s)/)
-    .map((part) => part.trim())
-    .filter((part) => part !== '')
+  evidenceParts(evidence)
     .map((part) => {
       const match = ITEM.exec(part)
       if (match === null) return { item: '', check: part, result: 'passed', detail: 'recorded' }
@@ -59,3 +59,21 @@ export const verifierNotChecked = (verdict: JournalRecord): string[] =>
   verdictItems(verdict.message ?? '')
     .filter((entry) => entry.result === 'not checked')
     .map((entry) => `${entry.item}: ${entry.detail === '' ? 'no reason given' : entry.detail}`)
+
+export const factoryVerdictEvidence = (evidence: string): string => {
+  const hidden = /\bHID-\d+\b|jig:hidden-scenarios/i
+  const publicItems: string[] = []
+  const counts = { passed: 0, failed: 0, 'not checked': 0 }
+  if (!hidden.test(evidence)) return evidence
+  for (const part of evidenceParts(evidence)) {
+    if (hidden.test(part)) {
+      counts[verdictItems(part)[0]?.result ?? 'not checked']++
+    } else if (ITEM.test(part)) {
+      publicItems.push(part)
+    }
+  }
+  if (Object.values(counts).some((count) => count > 0)) {
+    publicItems.push('Hidden checks (' + Object.entries(counts).map(([result, count]) => count + ' ' + result).join(', ') + ')')
+  }
+  return publicItems.join('; ')
+}

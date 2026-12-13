@@ -42,16 +42,17 @@ describe('the factory blueprint a runner compiles', () => {
     const blueprint = join(root, FACTORY_BLUEPRINT)
     edit(blueprint, (json) => {
       json.stages[0].role = 'jig:triager'
+      delete json.stages[6].exits[1].ask
       json.stages[6].exits[1].to = 'implemnt'
       json.stages[6].exits[2].when.field = 'verdikt'
       json.stages[4].inputs.push('examine')
     })
     expect(blueprintProblems(root, blueprint)).toEqual([
       '$.stages[0].role: unknown role "jig:triager": no agents/triager.md',
-      '$.stages[4].inputs[8]: stage "examine" is for verify only',
+      '$.stages[4].inputs[7]: stage "examine" is for verify only',
       '$.stages[6].exits[1].to: unknown state "implemnt"',
       '$.stages[6].exits[2].when.field: "verdikt" is not in schema/reports/verifier.schema.json',
-      '$.stages[6].exits: no exit for verdict PASS, PASS+NOTES of jig:verifier',
+      '$.stages[6].exits: no exit for verdict PASS of jig:verifier',
     ])
   })
 

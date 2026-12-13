@@ -4,6 +4,7 @@
 - agent `jig:composer` (`agents/composer.md`, sonnet/medium): jig-review only: writes one expanded comment.
 - agent `jig:deepener` (`agents/deepener.md`, opus/high): jig-review and deepening only: proposes a deepening.
 - agent `jig:design-judge` (`agents/design-judge.md`, opus/high): jig ui flow only: judges a blind before/after design pack.
+- agent `jig:env-ready` (`agents/env-ready.md`, sonnet/medium): prepares the stand.
 - agent `jig:examiner` (`agents/examiner.md`, opus/medium): jig factory only: writes hidden scenarios.
 - agent `jig:finder` (`agents/finder.md`, opus/high): jig-review only: finds candidates in one partition.
 - agent `jig:fixer` (`agents/fixer.md`, sonnet/high): jig mr-watching only: triages review threads.
@@ -22,4 +23,4 @@
 - agent `jig:test-reviewer` (`agents/test-reviewer.md`, sonnet/medium): jig-review only: finds wrong or redundant tests.
 - agent `jig:triage` (`agents/triage.md`, opus/high): jig factory only: routes a ticket.
 - agent `jig:ui-reviewer` (`agents/ui-reviewer.md`, opus/high): jig ui flow only: reviews UI against its reference.
-- agent `jig:verifier` (`agents/verifier.md`, sonnet/high): jig mr step only: runs the acceptance checks, records a verdict.
+- agent `jig:verifier` (`agents/verifier.md`, sonnet/high): runs acceptance checks.

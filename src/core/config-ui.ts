@@ -62,6 +62,8 @@ export interface UiReferenceConfig {
 export interface UiCouncilReviewer {
   name: string
   command?: string
+  harness?: string
+  model?: string
 }
 
 export interface UiCouncilAxis {
@@ -71,6 +73,7 @@ export interface UiCouncilAxis {
 }
 
 export interface UiCouncil {
+  requireIndependent?: boolean
   reviewers?: UiCouncilReviewer[]
   axes?: UiCouncilAxis[]
 }
@@ -98,8 +101,8 @@ const COMPONENTS_KEYS = ['dirs', 'map', 'files'] as const
 const TOKENS_KEYS = ['files', 'command'] as const
 const DRIVER_KEYS = ['prepare', 'capture', 'reset'] as const
 const REFERENCE_KEYS = ['fetch'] as const
-const COUNCIL_KEYS = ['reviewers', 'axes'] as const
-const REVIEWER_KEYS = ['name', 'command'] as const
+const COUNCIL_KEYS = ['reviewers', 'axes', 'requireIndependent'] as const
+const REVIEWER_KEYS = ['name', 'command', 'harness', 'model'] as const
 const AXIS_KEYS = ['id', 'label', 'description'] as const
 const MAX_PIXELS = 100_000
 
@@ -271,7 +274,9 @@ const readReviewer = (validator: Validator, value: unknown, path: string): UiCou
   const name = readName(validator, object['name'], childPath(path, 'name'))
   const command = object['command'] === undefined ? undefined : readCommand(validator, object['command'], childPath(path, 'command'), COUNCIL_PLACEHOLDERS)
   if (name === undefined) return undefined
-  return { name, ...(command === undefined ? {} : { command }) }
+  const harness = object['harness'] === undefined ? undefined : readName(validator, object['harness'], childPath(path, 'harness'))
+  const model = object['model'] === undefined ? undefined : readName(validator, object['model'], childPath(path, 'model'))
+  return { name, ...(command === undefined ? {} : { command }), ...(harness === undefined ? {} : { harness }), ...(model === undefined ? {} : { model }) }
 }
 
 const readAxis = (validator: Validator, value: unknown, path: string): (UiCouncilAxis & { name: string }) | undefined => {
@@ -289,7 +294,9 @@ const readCouncil = (validator: Validator, value: unknown, path: string): UiCoun
   if (object === undefined) return undefined
   const reviewers = object['reviewers'] === undefined ? undefined : readNamedList(validator, object['reviewers'], childPath(path, 'reviewers'), (entry, entryPath) => readReviewer(validator, entry, entryPath))
   const axes = object['axes'] === undefined ? undefined : readNamedList(validator, object['axes'], childPath(path, 'axes'), (entry, entryPath) => readAxis(validator, entry, entryPath))?.map(({ id, label, description }) => ({ id, label, description }))
-  return { ...(reviewers === undefined ? {} : { reviewers }), ...(axes === undefined ? {} : { axes }) }
+  const independent = object['requireIndependent']
+  if (independent !== undefined && typeof independent !== 'boolean') validator.report(childPath(path, 'requireIndependent'), 'expected a boolean')
+  return { ...(reviewers === undefined ? {} : { reviewers }), ...(axes === undefined ? {} : { axes }), ...(typeof independent === 'boolean' ? { requireIndependent: independent } : {}) }
 }
 
 export const readUi = (validator: Validator, value: unknown): UiConfig | undefined => {

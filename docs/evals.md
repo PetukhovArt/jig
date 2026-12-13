@@ -99,3 +99,17 @@ node bench/false-positives.mjs <repo>
 ```
 
 `hot-path.mjs` times `pre-edit` and `post-edit` hooks and reports p50, p95, max, peak RSS and CPU time of the jig process, and the machine CPU load during the runs (target: p95 < 300 ms, RSS < 150 MB). `stop-gate.mjs` plays a turn per run: `session-start`, `user-prompt-submit`, an exported const appended to N tracked `.ts` files (`.vue` with a non-setup `lang="ts"` script as a fallback) with a `post-edit` for each, then the timed `stop` hook. It reports wall time, peak RSS, jig CPU time, machine CPU (which includes tsc and ESLint) and the gate verdict, with the first run apart from the warm ones, and checks the target: stop < 20 s on 1, 5 and 20 files. It refuses files with uncommitted changes and restores their contents after each run and on Ctrl+C. `false-positives.mjs` runs the comment and suppression rules over every tracked `.ts` and `.vue` file as if it were newly added and prints each hit.
+
+## Whole-factory replay controls
+
+Keep real work repositories, original task briefs, and hidden checks local. Run the existing factory on a clean checkout of the original base without its historical solution or the hidden checker. After it stops, grade its committed result alongside one known broken and one known fixed revision:
+
+```text
+node evals/factory-replay.mjs /path/to/private-case.json > result.json
+```
+
+The version 1 JSON file names a `caseId`, full `baseSha`, and `negative`, `positive`, and optional `candidate` objects with `path` and full `sha`. All checkouts must be separate, clean, and rooted at those exact commits descended from the base. `adapter` specifies a local Node `file`, its `sha256`, and optional `timeoutMs`. Resolve relative paths from the manifest, not from the evaluated checkout. Run only a checker you trust: it executes on your computer. It can invoke the project's own toolchain or drive a stand. Keep it outside the worker's checkout until grading.
+
+The checker must print exactly one `JIG_FACTORY_RESULT pass|fail|blocked` line and exit with 0, 1 or 2 respectively. Only an observed failed assertion is `fail`; an unavailable fixture or execution error is `blocked`. The candidate is never graded if the negative control did not fail or the positive control did not pass. Record the fixed test script hash, fixture, runner revision, model, stage counters, CI SHA and owner interventions alongside the result. A single run is a baseline, not a measured pass rate.
+
+Use `node evals/factory-scorecard.mjs runs.json` to summarize recorded runs. Each run has an id, optional accepted and firstReviewPassed booleans, hidden/questions/overrides pairs of passed and measured counts, an optional costUsd and counters such as reworkLoops, missedEscalations and escapedDefects. Stages list id, inputTokens, cacheReadTokens, outputTokens and durationMs. Set recovered and fallbackSucceeded only for attempted recoveries or fallbacks; leave unknown data out. The scorecard keeps denominators and measured samples, and reports cost per accepted MR only if every run has actual cost data.

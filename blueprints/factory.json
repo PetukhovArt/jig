@@ -14,6 +14,7 @@
     { "id": "implement", "kind": "work", "description": "The implementer builds the plan in the ticket's worktree, records UI receipts and rates the risk" },
     { "id": "pre-review", "kind": "work", "description": "The review runner runs jig-review pre-mr on the diff in a fresh context before verification" },
     { "id": "verify", "kind": "work", "description": "The verifier checks the visible and the hidden scenarios" },
+    { "id": "env-ready", "kind": "work", "description": "Prepare the approved verification fixture after code review" },
     { "id": "review", "kind": "human", "description": "The runner opens the merge request; the owner reviews it" },
     { "id": "merge", "kind": "human", "description": "The owner merges, or the team where the project has a review process" },
     { "id": "done", "kind": "end", "description": "Merged" },
@@ -30,8 +31,7 @@
       "inputs": ["ticket", "answers"],
       "exits": [
         { "when": { "field": "status", "in": ["blocked"] }, "ask": true },
-        { "when": { "field": "exit", "in": ["implement"] }, "to": "implement" },
-        { "when": { "field": "exit", "in": ["spec"] }, "to": "spec" },
+        { "when": { "field": "exit", "in": ["implement", "spec"] }, "to": "spec" },
         { "when": { "field": "exit", "in": ["split"] }, "to": "split" },
         { "when": { "field": "exit", "in": ["answer"] }, "post": "answer", "to": "answered" },
         { "when": { "field": "exit", "in": ["close"] }, "post": "summary", "to": "closed" }
@@ -77,7 +77,7 @@
       "state": "implement",
       "role": "jig:implementer",
       "report": "schema/reports/implementer.schema.json",
-      "inputs": ["ticket", "plan", "decisions", "answers", "worktree", "rules", "pre-review", "verify"],
+      "inputs": ["ticket", "plan", "decisions", "answers", "worktree", "rules", "pre-review"],
       "exits": [
         { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
         { "to": "pre-review" }
@@ -92,7 +92,7 @@
       "exits": [
         { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
         { "when": { "field": "verdict", "in": ["act-on"] }, "to": "implement", "rounds": 2 },
-        { "when": { "field": "verdict", "in": ["clean"] }, "to": "verify" }
+        { "when": { "field": "verdict", "in": ["clean"] }, "to": "env-ready" }
       ]
     },
     {
@@ -100,11 +100,22 @@
       "state": "verify",
       "role": "jig:verifier",
       "report": "schema/reports/verifier.schema.json",
-      "inputs": ["ticket", "plan", "decisions", "examine", "implement", "worktree"],
+      "inputs": ["ticket", "plan", "decisions", "examine", "implement", "worktree", "rules", "env-ready", "answers"],
       "exits": [
         { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
-        { "when": { "field": "verdict", "in": ["FAIL"] }, "to": "implement", "rounds": 3 },
-        { "when": { "field": "verdict", "in": ["PASS", "PASS+NOTES"] }, "to": "review" }
+        { "when": { "field": "verdict", "in": ["FAIL", "PASS+NOTES"] }, "ask": true },
+        { "when": { "field": "verdict", "in": ["PASS"] }, "to": "review" }
+      ]
+    },
+    {
+      "id": "env-ready",
+      "state": "env-ready",
+      "role": "jig:env-ready",
+      "report": "schema/reports/env-ready.schema.json",
+      "inputs": ["ticket", "plan", "decisions", "answers", "worktree", "rules", "pre-review"],
+      "exits": [
+        { "when": { "field": "status", "in": ["issues", "blocked", "question"] }, "ask": true },
+        { "to": "verify" }
       ]
     },
     {
@@ -147,7 +158,7 @@
     { "on": "ticket.edited", "in": ["triage", "split", "split-review", "spec"], "to": "triage" },
     {
       "on": "ticket.edited",
-      "in": ["plan-review", "examine", "implement", "pre-review", "verify", "review", "merge"],
+      "in": ["plan-review", "examine", "implement", "pre-review", "env-ready", "verify", "review", "merge"],
       "ask": "The ticket changed after its plan: plan it again, or keep the plan?"
     },
     { "on": "ticket.closed", "to": "closed" },

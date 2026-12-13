@@ -228,3 +228,65 @@ describe('arguments', () => {
     expect(stderr()).toMatch(/^jig: /)
   })
 })
+
+describe('factory behavior proof', () => {
+  it('requires fresh break-it on behavior changes without visual proof or a ui profile', () => {
+    write(root, 'src/a.ts', 'export const a = 2\n')
+    expect(run(['verdict', 'PASS', 'HP-1: unit check -> passed'])).toBe(0)
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(1)
+    expect(JSON.parse(stdout()).breakIt).toMatchObject({ state: 'missing', rule: 'behavior-scope' })
+
+    expect(run(['behavior', 'changed', 'saved state is restored on reopen'])).toBe(0)
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(1)
+    expect(JSON.parse(stdout()).breakIt).toMatchObject({ state: 'missing', rule: 'break-it' })
+    expect(run(['break-it', '--passed', 'saved and reopened the same state in the app'])).toBe(0)
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(0)
+    expect(JSON.parse(stdout())).toMatchObject({
+      ui: { state: 'no-ui-section' }, breakIt: { state: 'recorded' },
+      evidence: expect.arrayContaining([expect.objectContaining({ source: 'break-it' })]),
+    })
+
+    expect(run(['break-it', '--blocked', 'stand not available'])).toBe(0)
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(1)
+    expect(JSON.parse(stdout()).breakIt).toMatchObject({ state: 'missing', rule: 'break-it' })
+    expect(run(['break-it', 'stand unavailable; no checks ran'])).toBe(0)
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(1)
+
+    write(root, 'src/a.ts', 'export const a = 3\n')
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(1)
+    expect(JSON.parse(stdout())).toMatchObject({ breakIt: { state: 'missing', rule: 'behavior-scope' }, evidence: [] })
+  })
+
+  it('allows an explicit non-behavior change without visiting the running app', () => {
+    write(root, 'src/a.ts', 'export const a = 2\n')
+    expect(run(['behavior', 'none', 'offline metric calculation'])).toBe(0)
+    expect(run(['verdict', 'PASS', 'unit checks -> passed'])).toBe(0)
+    out = []
+    expect(run(['main', '--factory', '--json'])).toBe(0)
+    expect(JSON.parse(stdout()).breakIt).toEqual({ state: 'not-needed' })
+  })
+})
+
+it('keeps hidden check details out of the factory journal and PR evidence', () => {
+  write(root, 'src/a.ts', 'export const a = 2\n')
+  const proof = 'HP-1: unit check -> passed; HID-9: private command -> passed: secret oracle'
+  expect(run(['behavior', 'none', 'internal CLI'])).toBe(0)
+  expect(run(['verdict', '--factory', 'PASS', proof])).toBe(0)
+  const serialized = JSON.stringify(readJournal(root))
+  expect(serialized).not.toContain('private command')
+  expect(serialized).not.toContain('HID-9')
+
+  // Old receipts on a branch must not leak via the factory PR path either.
+  expect(run(['verdict', 'PASS', proof])).toBe(0)
+  out = []
+  expect(run(['main', '--factory', '--json'])).toBe(0)
+  expect(stdout()).not.toContain('private command')
+  expect(stdout()).not.toContain('HID-9')
+  expect(stdout()).toContain('Hidden checks')
+})

@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/PetukhovArt/jig/main/schema/reports/env-ready.schema.json",
+  "title": "jig environment readiness report",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "properties": {
+        "head": { "type": "string", "minLength": 40 },
+        "fixtures": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "profile", "surface", "target", "ownership", "evidence"],
+            "properties": {
+              "id": { "type": "string", "minLength": 1 },
+              "profile": { "type": "string", "minLength": 1 },
+              "surface": { "enum": ["live-app", "real-dev"] },
+              "target": { "type": "string", "minLength": 1 },
+              "ownership": { "enum": ["reused", "started-for-run"] },
+              "evidence": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      },
+      "if": { "required": ["status"], "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["head", "fixtures"] }
+    }
+  ]
+}

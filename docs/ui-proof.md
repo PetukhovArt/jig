@@ -63,3 +63,7 @@ Axes by default: `visual`, `layout`, `glance`, `polish`, `states` and `consisten
 ## Evidence page
 
 `.jig/ui/<branch>/index.html` is one file with inline CSS and no network, readable in a light and a dark system theme, with images by relative path. For every combination and state it shows the reference, the result and the diff map side by side, the audit table (rule, severity, target, detail, a link to the screenshot with the findings marked), then the targets to check by hand, the notes (skipped combinations, a reference that could not be obtained) and the accepted deviations from `.jig/ui/<branch>/deviations.md` when the file exists. The folder is git-ignored; the key images go into the merge request description as attachments, Before (the reference) and After (the result), not as committed images.
+
+Visual scope and runtime behavior are separate. Factory delivery requires a fresh behavior declaration through jig pre-mr behavior changed|none. A changed declaration requires fresh break-it evidence even when visuals are out of scope. Do not waive that evidence with skip-verify.
+
+When independent design judgment is required, set ui.council.requireIndependent. Configure command reviewers in the local profile, with their harness and model names. Jig requires two different commands with different declared harnesses and models, and takes scores from council run rather than the manual score command. The project still owns the reviewer commands and their credentials; the declaration describes the configured routes, not a provider attestation.

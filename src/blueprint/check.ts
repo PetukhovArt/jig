@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { SchemaChecker, unsupportedKeywords } from '../core/json-schema'
 import { resolvePluginRoot } from '../core/paths'
+import { git } from '../core/git'
+import { verificationProblems } from './verification'
 import { childPath, isObject, type Json } from '../core/validator'
 import { reportProblems, reportSchemaFile, roleOf } from '../hook/agent-report'
 
@@ -214,10 +216,43 @@ export const blueprintProblems = (pluginRoot: string, file: string): string[] =>
   return problems
 }
 
-const USAGE = 'usage: jig blueprint check [file] | jig blueprint report <role> [file]\n'
+const USAGE = 'usage: jig blueprint check [file] | jig blueprint report <role> [file] | jig blueprint verify-evidence <plan.json> <examine.json> <env-ready.json> <verify.json>\n'
 
 export const runBlueprint: Command = (args) => {
   const [sub, target, fileArg] = args
+  if (sub === 'verify-evidence') {
+    const [ready, verify] = args.slice(3)
+    if (target === undefined || fileArg === undefined || ready === undefined || verify === undefined || args.length !== 5) {
+      process.stderr.write(USAGE)
+      return 2
+    }
+    const cwd = process.cwd()
+    const head = git(['rev-parse', 'HEAD'], cwd)
+    const status = git(['status', '--porcelain', '--untracked-files=normal'], cwd)
+    if (!head.ok || !status.ok || status.stdout.trim() !== '') {
+      process.stderr.write('verification: use the clean checkout of the reviewed commit\n')
+      return 1
+    }
+    const plan = loadJson(resolve(target))
+    const examiner = loadJson(resolve(fileArg))
+    const readiness = loadJson(resolve(ready))
+    const verified = loadJson(resolve(verify))
+    const pluginRoot = resolvePluginRoot()
+    const checker = new SchemaChecker()
+    const roles = [
+      { role: 'planner', report: plan }, { role: 'examiner', report: examiner },
+      { role: 'env-ready', report: readiness }, { role: 'verifier', report: verified },
+    ]
+    const shape = roles.flatMap(({ role, report }) =>
+      checker.violations(reportSchemaFile(pluginRoot, role), report).map((problem) => role + ': ' + problem))
+    const problems = shape.length > 0 ? shape : verificationProblems(plan, readiness, verified, head.stdout.trim(), examiner)
+    if (problems.length > 0) {
+      process.stderr.write(problems.map((problem) => 'verification: ' + problem + '\n').join(''))
+      return 1
+    }
+    process.stdout.write('verification: observed surface matches the approved plan and current SHA\n')
+    return 0
+  }
   if (sub === 'report') {
     if (target === undefined || target === '') {
       process.stderr.write(USAGE)

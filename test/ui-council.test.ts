@@ -72,3 +72,30 @@ describe('jig ui council', () => {
     expect(councilProofs()).toBe(1)
   })
 })
+
+it('does not convert saved manual votes into independent command evidence', () => {
+  expect(run('pack')).toBe(0)
+  const keyFile = join(councilDir(root), 'key.json')
+  const key = JSON.parse(readFileSync(keyFile, 'utf8')) as CouncilKey
+  writeFileSync(keyFile, JSON.stringify({ ...key, pairs: key.pairs.map((pair) => ({ ...pair, after: 'B' })) }))
+  expect(score('host-1', answer(key, () => true))).toBe(0)
+  expect(score('host-2', answer(key, () => true))).toBe(0)
+
+  write(join(root, '.jig/config.local.jsonc'), JSON.stringify({ ui: { council: {
+    requireIndependent: true,
+    reviewers: [
+      { name: 'host-1', harness: 'claude', model: 'one', command: 'one {brief}' },
+      { name: 'host-2', harness: 'codex', model: 'two', command: 'two {brief}' },
+    ],
+  } } }))
+  expect(run('summarize')).not.toBe(0)
+  expect(out.join('')).toContain('has no command score')
+  expect(councilProofs()).toBe(0)
+
+  const io = { out: (text: string) => out.push(text), err: (text: string) => out.push(text) }
+  expect(ui(['council', 'run'], {
+    cwd: root, io, run: () => ({ code: 0, stdout: answer(key, () => true), stderr: '' }),
+  })).toBe(0)
+  expect(run('summarize')).toBe(0)
+  expect(councilProofs()).toBe(1)
+})
