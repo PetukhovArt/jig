@@ -8,6 +8,7 @@ import { ReviewHandoff, reviewPayload } from '../src/review/handoff'
 
 const dirs: string[] = []
 const plugin = resolve(import.meta.dirname, '..')
+const reviewerId = 'independent-reviewer'
 const report = {
   status: 'done', summary: 'Reviewed the pinned diff', evidence: ['Read changed code and callers'],
   notChecked: [], decisions: [], questions: [], verdict: 'clean', actOn: [], consider: [],
@@ -30,8 +31,8 @@ const fixture = () => {
   run('add', 'a.ts')
   run('commit', '--quiet', '-m', 'candidate')
   const { privateKey, publicKey } = generateKeyPairSync('ed25519')
-  const queue = new ReviewHandoff(root, plugin, publicKey)
-  const signature = (id: string, token: string, body: unknown) => sign(null, reviewPayload(id, token, body), privateKey).toString('base64url')
+  const queue = new ReviewHandoff(root, plugin, reviewerId, publicKey)
+  const signature = (id: string, token: string, body: unknown) => sign(null, reviewPayload(id, reviewerId, token, body), privateKey).toString('base64url')
   return { root, run, base, queue, publicKey, signature }
 }
 
@@ -44,8 +45,8 @@ describe('factory pre-review handoff', () => {
     const { queue, root, base, publicKey, signature } = fixture()
     const first = queue.request('factory-run-a', base)
     expect(queue.request('factory-run-a', base)).toEqual(first)
-    const restarted = new ReviewHandoff(root, plugin, publicKey)
-    expect(restarted.list()).toEqual([expect.objectContaining({ id: first.id, state: 'pending', reviewer: 'dot' })])
+    const restarted = new ReviewHandoff(root, plugin, reviewerId, publicKey)
+    expect(restarted.list()).toEqual([expect.objectContaining({ id: first.id, state: 'pending', reviewerId })])
     const claim = restarted.claim(first.id)
     expect(restarted.status(first.id).state).toBe('running')
     expect(() => queue.claim(first.id)).toThrow('already claimed')
@@ -118,13 +119,26 @@ describe('factory pre-review handoff', () => {
     expect(queue.status(first.id, 'run-with-old-key').state).toBe('completed')
   })
 
+  it('binds requests and signatures to the exact reviewer identity even when a key is shared', () => {
+    const { queue, root, base, publicKey, signature } = fixture()
+    const other = new ReviewHandoff(root, plugin, 'another-reviewer', publicKey)
+    const first = queue.request('factory-run-a', base)
+    const second = other.request('factory-run-a', base)
+    expect(first.id).not.toBe(second.id)
+    expect(queue.list().map((entry) => entry.id)).toEqual([first.id])
+    expect(other.list().map((entry) => entry.id)).toEqual([second.id])
+    expect(() => other.claim(first.id)).toThrow('different reviewer')
+    const claim = other.claim(second.id)
+    expect(() => other.complete(second.id, claim.token, report, signature(second.id, claim.token, report))).toThrow('signature')
+  })
+
   it('isolates linked worktrees even when they have the same head and run id', () => {
     const { queue, base, run, publicKey } = fixture()
     const folder = mkdtempSync(join(tmpdir(), 'jig-review-handoff-pair-'))
     dirs.push(folder)
     const linked = join(folder, 'linked')
     run('worktree', 'add', '--detach', linked, 'HEAD')
-    const other = new ReviewHandoff(linked, plugin, publicKey)
+    const other = new ReviewHandoff(linked, plugin, reviewerId, publicKey)
     const pending = queue.request('factory-run-a', base)
     expect(other.list()).toEqual([])
     expect(other.request('factory-run-a', base).id).toBe(pending.id)
@@ -136,7 +150,7 @@ describe('factory pre-review handoff', () => {
   it('surfaces an expired claim as blocked, not another automatically started review', () => {
     const { root, publicKey, base } = fixture()
     let ms = 100
-    const queue = new ReviewHandoff(root, plugin, publicKey, () => ms)
+    const queue = new ReviewHandoff(root, plugin, reviewerId, publicKey, () => ms)
     const req = queue.request('factory-run-a', base)
     const active = queue.claim(req.id)
     ms = active.expiresAt + 1

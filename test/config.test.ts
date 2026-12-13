@@ -56,10 +56,10 @@ describe('parseConfig', () => {
     expect(config.checks).toEqual([])
   })
 
-  it('only opts in to a Dot reviewer when the project chooses it', () => {
+  it('only opts in to an external reviewer when the project chooses it', () => {
     expect(parseConfig('{}').factory).toBeUndefined()
-    expect(parseConfig('{ "factory": { "reviewer": "dot" } }').factory).toEqual({ reviewer: 'dot' })
-    expect(parseConfig('{ "factory": { "reviewer": "other" } }').error).toBe('$.factory.reviewer: expected one of jig, dot')
+    expect(parseConfig('{ "factory": { "reviewer": "external" } }').factory).toEqual({ reviewer: 'external' })
+    expect(parseConfig('{ "factory": { "reviewer": "other" } }').error).toBe('$.factory.reviewer: expected one of jig, external')
   })
 
   it('defaults the port target to .env', () => {

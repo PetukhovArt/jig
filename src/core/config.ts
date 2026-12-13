@@ -133,7 +133,7 @@ export interface ReviewCycleConfig {
   process?: TeamProcess
 }
 
-export const FACTORY_REVIEWERS = ['jig', 'dot'] as const
+export const FACTORY_REVIEWERS = ['jig', 'external'] as const
 export type FactoryReviewer = (typeof FACTORY_REVIEWERS)[number]
 
 export interface FactoryConfig {

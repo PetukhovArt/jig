@@ -10,13 +10,14 @@ const DIR = 'jig-review-handoff'
 const ID = /^[a-f0-9]{64}$/
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/
+export const validReviewerId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id)
 const MAX_RECORD = 256 * 1024
 const CLAIM_MS = 30 * 60 * 1000
 
 export interface ReviewRequest {
   id: string
   run: string
-  reviewer: 'dot'
+  reviewerId: string
   stage: typeof STAGE
   base: string
   head: string
@@ -68,17 +69,18 @@ const putOnce = (path: string, value: unknown): boolean => {
   }
 }
 
-const requestId = (run: string, base: string, head: string): string =>
-  createHash('sha256').update(JSON.stringify([run, STAGE, 'dot', base, head])).digest('hex')
+const requestId = (run: string, reviewerId: string, base: string, head: string): string =>
+  createHash('sha256').update(JSON.stringify([run, STAGE, reviewerId, base, head])).digest('hex')
 
-export const reviewPayload = (id: string, claim: string, report: unknown): Buffer =>
-  Buffer.from(JSON.stringify(['jig/factory/dot-review/v1', id, claim, report]), 'utf8')
+export const reviewPayload = (id: string, reviewerId: string, claim: string, report: unknown): Buffer =>
+  Buffer.from(JSON.stringify(['jig/factory/external-review/v1', id, reviewerId, claim, report]), 'utf8')
 
 export class ReviewHandoff {
   readonly #directory: string
   readonly #schema: string
 
-  constructor(readonly root: string, pluginRoot: string, readonly reviewerKey: KeyObject, readonly now = Date.now) {
+  constructor(readonly root: string, pluginRoot: string, readonly reviewerId: string, readonly reviewerKey: KeyObject, readonly now = Date.now) {
+    if (!validReviewerId(reviewerId)) throw new Error('invalid reviewer identity')
     if (reviewerKey.type !== 'public' || reviewerKey.asymmetricKeyType !== 'ed25519') {
       throw new Error('an Ed25519 public key for the reviewer is required')
     }
@@ -124,8 +126,8 @@ export class ReviewHandoff {
     if (!this.#directoryReady(false)) throw new Error('unknown review request')
     const req = read<ReviewRequest>(this.#path(id, 'request'))
     if (req === undefined) throw new Error('unknown review request')
-    if (req.id !== id || !RUN.test(req.run) || req.reviewer !== 'dot' || req.stage !== STAGE || !SHA.test(req.base)
-      || !SHA.test(req.head) || requestId(req.run, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
+    if (req.id !== id || !RUN.test(req.run) || !validReviewerId(req.reviewerId) || req.stage !== STAGE || !SHA.test(req.base)
+      || !SHA.test(req.head) || requestId(req.run, req.reviewerId, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
       throw new Error('invalid review request record')
     }
     return req
@@ -139,9 +141,9 @@ export class ReviewHandoff {
     const fork = git(['merge-base', target, head], this.root)
     const base = fork.stdout.trim()
     if (!fork.ok || !SHA.test(base) || head === base) throw new Error('no committed candidate diff to review')
-    const id = requestId(run, base, head)
+    const id = requestId(run, this.reviewerId, base, head)
     this.#directoryReady(true)
-    putOnce(this.#path(id, 'request'), { id, run, reviewer: 'dot', stage: STAGE, base, head, createdAt: this.now() })
+    putOnce(this.#path(id, 'request'), { id, run, reviewerId: this.reviewerId, stage: STAGE, base, head, createdAt: this.now() })
     return this.#readRequest(id)
   }
 
@@ -161,13 +163,14 @@ export class ReviewHandoff {
   #checkSignature(id: string, claim: Claim | undefined, response: ReviewResponse): void {
     if (claim === undefined || !ID.test(claim.token) || typeof response.signature !== 'string'
       || !/^[A-Za-z0-9_-]{86}$/.test(response.signature)
-      || !verify(null, reviewPayload(id, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, 'base64url'))) {
+      || !verify(null, reviewPayload(id, this.reviewerId, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, 'base64url'))) {
       throw new Error('invalid review signature')
     }
   }
 
   status(id: string, expectedRun?: string): ReviewState {
     const req = this.#readRequest(id)
+    if (req.reviewerId !== this.reviewerId) throw new Error('review request belongs to a different reviewer')
     if (expectedRun !== undefined && req.run !== expectedRun) throw new Error('review request belongs to a different coordinator')
     if (this.#rev('HEAD') !== req.head || !this.#clean()) return { ...req, state: 'stale' }
     const claim = read<Claim>(this.#path(id, 'claim'))
@@ -187,7 +190,10 @@ export class ReviewHandoff {
     return readdirSync(this.#directory)
       .filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name))
       .map((name) => name.slice(0, 64))
-      .filter((id) => expectedRun === undefined || this.#readRequest(id).run === expectedRun)
+      .filter((id) => {
+        const req = this.#readRequest(id)
+        return req.reviewerId === this.reviewerId && (expectedRun === undefined || req.run === expectedRun)
+      })
       .map((id) => this.status(id, expectedRun))
   }
 

@@ -379,15 +379,15 @@ const externalReviewProof = (root: string, base: string, head: string, request: 
   try {
     const route = readBerthReviewRoute(root)
     if (route.executor === 'cli' && request === undefined) return { state: 'not-needed' }
-    if (route.executor !== 'dot' || !route.publicKey) return { state: 'blocked', reason: 'Berth has no connected Dot reviewer for this request' }
-    if (!request) return { state: 'blocked', reason: 'Dot pre-review needs --external-review with a signed request id' }
-    const state = new ReviewHandoff(root, resolvePluginRoot(), reviewPublicKey(route.publicKey)).status(request)
-    if (state.base !== base || state.head !== head) return { state: 'blocked', reason: 'Dot reviewed a different base or SHA' }
+    if (route.executor !== 'external' || !route.reviewerId || !route.publicKey) return { state: 'blocked', reason: 'Berth has no connected external reviewer for this request' }
+    if (!request) return { state: 'blocked', reason: 'External pre-review needs --external-review with a signed request id' }
     const run = process.env['BERTH_AGENT_ID']
-    if (berth && run && state.run !== run) return { state: 'blocked', reason: 'Dot reviewed a different Berth coordinator session' }
-    if (state.state !== 'completed') return { state: 'blocked', reason: `Dot pre-review is ${state.state}` }
+    if (!run) return { state: 'blocked', reason: 'External pre-review requires the Berth coordinator session' }
+    const state = new ReviewHandoff(root, resolvePluginRoot(), route.reviewerId, reviewPublicKey(route.publicKey)).status(request, run)
+    if (state.base !== base || state.head !== head) return { state: 'blocked', reason: 'External reviewer reviewed a different base or SHA' }
+    if (state.state !== 'completed') return { state: 'blocked', reason: `External pre-review is ${state.state}` }
     const result = state.report as { status?: unknown; verdict?: unknown }
-    if (result.status !== 'done' || result.verdict !== 'clean') return { state: 'blocked', reason: 'Dot did not return a clean pre-review' }
+    if (result.status !== 'done' || result.verdict !== 'clean') return { state: 'blocked', reason: 'External reviewer did not return a clean pre-review' }
     return { state: 'clean', id: request }
   } catch (error) {
     return { state: 'blocked', reason: error instanceof Error ? error.message : String(error) }

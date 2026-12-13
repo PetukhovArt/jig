@@ -2518,7 +2518,7 @@ var MAX_PORT = 65535;
 var FORGES = ["gitlab", "github"];
 var DECLINE_REPLIES = ["post", "draft"];
 var JIRA_AUTH = ["bearer", "basic"];
-var FACTORY_REVIEWERS = ["jig", "dot"];
+var FACTORY_REVIEWERS = ["jig", "external"];
 var TOOL_KEYS = ["level", "command", "ignoreRules", "timeout"];
 var MAX_TIMEOUT_S = 110;
 var readTimeout = (validator, value, path2) => validator.integer(value, path2, 1, MAX_TIMEOUT_S);
@@ -10421,30 +10421,6 @@ var factoryVerdictEvidence = (evidence) => {
 // src/review/berth-selection.ts
 import { execFileSync } from "node:child_process";
 import { createPublicKey } from "node:crypto";
-var parseBerthReviewRoute = (value) => {
-  if (!isObject(value) || value.stage !== "pre_review" || value.executor !== "cli" && value.executor !== "dot" || value.profile !== "full" && value.profile !== "lite") throw new Error("invalid factory review route from Berth");
-  const { executor, profile, publicKey } = value;
-  if (executor === "dot" && publicKey !== null && typeof publicKey !== "string") throw new Error("invalid Dot key from Berth");
-  return { executor, profile, ...typeof publicKey === "string" ? { publicKey } : {} };
-};
-var readBerthReviewRoute = (root, project, coordinator) => {
-  const args = [
-    "factory-review-route",
-    ...project ? ["--project", project] : [],
-    ...coordinator ? ["--coordinator", coordinator] : []
-  ];
-  try {
-    const json = execFileSync("berth", args, { cwd: root, encoding: "utf8", windowsHide: true, timeout: 5e3 });
-    return parseBerthReviewRoute(JSON.parse(json));
-  } catch (error) {
-    const failed2 = error;
-    if (failed2.status === 2 && /unrecognized subcommand ['"]factory-review-route['"]/.test(failed2.stderr ?? "")) {
-      return { executor: "cli", profile: "full" };
-    }
-    throw error;
-  }
-};
-var reviewPublicKey = (encoded) => createPublicKey({ key: Buffer.from(encoded, "base64"), format: "der", type: "spki" });
 
 // src/review/handoff.ts
 import { createHash as createHash9, randomBytes as randomBytes3, verify } from "node:crypto";
@@ -10455,6 +10431,7 @@ var DIR = "jig-review-handoff";
 var ID = /^[a-f0-9]{64}$/;
 var SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 var RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/;
+var validReviewerId = (id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id);
 var MAX_RECORD = 256 * 1024;
 var CLAIM_MS = 30 * 60 * 1e3;
 var errorCode = (error) => error.code;
@@ -10483,13 +10460,15 @@ var putOnce = (path2, value) => {
     unlinkSync2(temporary);
   }
 };
-var requestId = (run3, base, head) => createHash9("sha256").update(JSON.stringify([run3, STAGE, "dot", base, head])).digest("hex");
-var reviewPayload = (id, claim, report) => Buffer.from(JSON.stringify(["jig/factory/dot-review/v1", id, claim, report]), "utf8");
+var requestId = (run3, reviewerId, base, head) => createHash9("sha256").update(JSON.stringify([run3, STAGE, reviewerId, base, head])).digest("hex");
+var reviewPayload = (id, reviewerId, claim, report) => Buffer.from(JSON.stringify(["jig/factory/external-review/v1", id, reviewerId, claim, report]), "utf8");
 var ReviewHandoff = class {
-  constructor(root, pluginRoot, reviewerKey, now = Date.now) {
+  constructor(root, pluginRoot, reviewerId, reviewerKey, now = Date.now) {
     this.root = root;
+    this.reviewerId = reviewerId;
     this.reviewerKey = reviewerKey;
     this.now = now;
+    if (!validReviewerId(reviewerId)) throw new Error("invalid reviewer identity");
     if (reviewerKey.type !== "public" || reviewerKey.asymmetricKeyType !== "ed25519") {
       throw new Error("an Ed25519 public key for the reviewer is required");
     }
@@ -10500,6 +10479,7 @@ var ReviewHandoff = class {
     this.#schema = reportSchemaFile(pluginRoot, "review-runner");
   }
   root;
+  reviewerId;
   reviewerKey;
   now;
   #directory;
@@ -10539,7 +10519,7 @@ var ReviewHandoff = class {
     if (!this.#directoryReady(false)) throw new Error("unknown review request");
     const req = read(this.#path(id, "request"));
     if (req === void 0) throw new Error("unknown review request");
-    if (req.id !== id || !RUN.test(req.run) || req.reviewer !== "dot" || req.stage !== STAGE || !SHA.test(req.base) || !SHA.test(req.head) || requestId(req.run, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
+    if (req.id !== id || !RUN.test(req.run) || !validReviewerId(req.reviewerId) || req.stage !== STAGE || !SHA.test(req.base) || !SHA.test(req.head) || requestId(req.run, req.reviewerId, req.base, req.head) !== id || !Number.isSafeInteger(req.createdAt)) {
       throw new Error("invalid review request record");
     }
     return req;
@@ -10552,9 +10532,9 @@ var ReviewHandoff = class {
     const fork = git(["merge-base", target, head], this.root);
     const base = fork.stdout.trim();
     if (!fork.ok || !SHA.test(base) || head === base) throw new Error("no committed candidate diff to review");
-    const id = requestId(run3, base, head);
+    const id = requestId(run3, this.reviewerId, base, head);
     this.#directoryReady(true);
-    putOnce(this.#path(id, "request"), { id, run: run3, reviewer: "dot", stage: STAGE, base, head, createdAt: this.now() });
+    putOnce(this.#path(id, "request"), { id, run: run3, reviewerId: this.reviewerId, stage: STAGE, base, head, createdAt: this.now() });
     return this.#readRequest(id);
   }
   #validateReport(report) {
@@ -10569,12 +10549,13 @@ var ReviewHandoff = class {
     }
   }
   #checkSignature(id, claim, response) {
-    if (claim === void 0 || !ID.test(claim.token) || typeof response.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(response.signature) || !verify(null, reviewPayload(id, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, "base64url"))) {
+    if (claim === void 0 || !ID.test(claim.token) || typeof response.signature !== "string" || !/^[A-Za-z0-9_-]{86}$/.test(response.signature) || !verify(null, reviewPayload(id, this.reviewerId, claim.token, response.report), this.reviewerKey, Buffer.from(response.signature, "base64url"))) {
       throw new Error("invalid review signature");
     }
   }
   status(id, expectedRun) {
     const req = this.#readRequest(id);
+    if (req.reviewerId !== this.reviewerId) throw new Error("review request belongs to a different reviewer");
     if (expectedRun !== void 0 && req.run !== expectedRun) throw new Error("review request belongs to a different coordinator");
     if (this.#rev("HEAD") !== req.head || !this.#clean()) return { ...req, state: "stale" };
     const claim = read(this.#path(id, "claim"));
@@ -10590,7 +10571,10 @@ var ReviewHandoff = class {
   }
   list(expectedRun) {
     if (!this.#directoryReady(false)) return [];
-    return readdirSync20(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => name.slice(0, 64)).filter((id) => expectedRun === void 0 || this.#readRequest(id).run === expectedRun).map((id) => this.status(id, expectedRun));
+    return readdirSync20(this.#directory).filter((name) => /^[a-f0-9]{64}\.request\.json$/.test(name)).map((name) => name.slice(0, 64)).filter((id) => {
+      const req = this.#readRequest(id);
+      return req.reviewerId === this.reviewerId && (expectedRun === void 0 || req.run === expectedRun);
+    }).map((id) => this.status(id, expectedRun));
   }
   claim(id, expectedRun) {
     const state = this.status(id, expectedRun);
@@ -10611,6 +10595,40 @@ var ReviewHandoff = class {
     return report;
   }
 };
+
+// src/review/berth-selection.ts
+var parseBerthReviewRoute = (value) => {
+  if (!isObject(value) || value.stage !== "pre_review" || value.executor !== "cli" && value.executor !== "dot" && value.executor !== "external" || value.profile !== "full" && value.profile !== "lite") throw new Error("invalid factory review route from Berth");
+  const { executor, profile, publicKey, reviewerName } = value;
+  if (executor === "cli") return { executor, profile };
+  const reviewerId = executor === "dot" ? "dot" : value.reviewerId;
+  if (reviewerId !== null && !validReviewerId(reviewerId) || publicKey !== null && (typeof publicKey !== "string" || !validReviewerId(reviewerId)) || reviewerName != null && typeof reviewerName !== "string") throw new Error("invalid external reviewer from Berth");
+  return {
+    executor: "external",
+    profile,
+    ...validReviewerId(reviewerId) ? { reviewerId } : {},
+    ...typeof reviewerName === "string" ? { reviewerName } : {},
+    ...typeof publicKey === "string" ? { publicKey } : {}
+  };
+};
+var readBerthReviewRoute = (root, project, coordinator) => {
+  const args = [
+    "factory-review-route",
+    ...project ? ["--project", project] : [],
+    ...coordinator ? ["--coordinator", coordinator] : []
+  ];
+  try {
+    const json = execFileSync("berth", args, { cwd: root, encoding: "utf8", windowsHide: true, timeout: 5e3 });
+    return parseBerthReviewRoute(JSON.parse(json));
+  } catch (error) {
+    const failed2 = error;
+    if (failed2.status === 2 && /unrecognized subcommand ['"]factory-review-route['"]/.test(failed2.stderr ?? "")) {
+      return { executor: "cli", profile: "full" };
+    }
+    throw error;
+  }
+};
+var reviewPublicKey = (encoded) => createPublicKey({ key: Buffer.from(encoded, "base64"), format: "der", type: "spki" });
 
 // src/pre-mr/pre-mr.ts
 var VERIFY_LEVELS = ["unit-test", "type-check", "none"];
@@ -10872,15 +10890,15 @@ var externalReviewProof = (root, base, head, request, berth) => {
   try {
     const route2 = readBerthReviewRoute(root);
     if (route2.executor === "cli" && request === void 0) return { state: "not-needed" };
-    if (route2.executor !== "dot" || !route2.publicKey) return { state: "blocked", reason: "Berth has no connected Dot reviewer for this request" };
-    if (!request) return { state: "blocked", reason: "Dot pre-review needs --external-review with a signed request id" };
-    const state = new ReviewHandoff(root, resolvePluginRoot(), reviewPublicKey(route2.publicKey)).status(request);
-    if (state.base !== base || state.head !== head) return { state: "blocked", reason: "Dot reviewed a different base or SHA" };
+    if (route2.executor !== "external" || !route2.reviewerId || !route2.publicKey) return { state: "blocked", reason: "Berth has no connected external reviewer for this request" };
+    if (!request) return { state: "blocked", reason: "External pre-review needs --external-review with a signed request id" };
     const run3 = process.env["BERTH_AGENT_ID"];
-    if (berth && run3 && state.run !== run3) return { state: "blocked", reason: "Dot reviewed a different Berth coordinator session" };
-    if (state.state !== "completed") return { state: "blocked", reason: `Dot pre-review is ${state.state}` };
+    if (!run3) return { state: "blocked", reason: "External pre-review requires the Berth coordinator session" };
+    const state = new ReviewHandoff(root, resolvePluginRoot(), route2.reviewerId, reviewPublicKey(route2.publicKey)).status(request, run3);
+    if (state.base !== base || state.head !== head) return { state: "blocked", reason: "External reviewer reviewed a different base or SHA" };
+    if (state.state !== "completed") return { state: "blocked", reason: `External pre-review is ${state.state}` };
     const result = state.report;
-    if (result.status !== "done" || result.verdict !== "clean") return { state: "blocked", reason: "Dot did not return a clean pre-review" };
+    if (result.status !== "done" || result.verdict !== "clean") return { state: "blocked", reason: "External reviewer did not return a clean pre-review" };
     return { state: "clean", id: request };
   } catch (error) {
     return { state: "blocked", reason: error instanceof Error ? error.message : String(error) };
@@ -12878,14 +12896,14 @@ var runReview = (args) => {
 import { readFileSync as readFileSync49 } from "node:fs";
 import { setTimeout as sleep2 } from "node:timers/promises";
 import { parseArgs as parseArgs10 } from "node:util";
-var USAGE12 = "usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | request <run> <base> --reviewer dot | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json";
-var KEY = "JIG_DOT_REVIEW_PUBLIC_KEY";
+var USAGE12 = "usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | request <run> <base> | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)";
+var KEY = "JIG_EXTERNAL_REVIEW_PUBLIC_KEY";
 var write = (value) => process.stdout.write(`${JSON.stringify(value)}
 `);
 var reviewerOf = (root, override) => {
   if (override !== void 0) {
     for (const candidate of FACTORY_REVIEWERS) if (candidate === override) return candidate;
-    throw new Error("reviewer must be jig or dot");
+    throw new Error("reviewer must be jig or external");
   }
   const config = loadConfig(root);
   if (config.error) throw new Error(config.error);
@@ -12894,6 +12912,7 @@ var reviewerOf = (root, override) => {
 var runReviewHandoff = async (args) => {
   const { positionals, values } = parseArgs10({ args, allowPositionals: true, options: {
     reviewer: { type: "string" },
+    "reviewer-id": { type: "string" },
     seconds: { type: "string" },
     berth: { type: "boolean" },
     project: { type: "string" },
@@ -12904,24 +12923,27 @@ var runReviewHandoff = async (args) => {
   const root = gitToplevel(process.cwd());
   if (!root) throw new Error("not inside a git repository");
   if (values.project !== void 0 && values.berth !== true) throw new Error("project requires --berth");
-  if (values.berth && values.reviewer !== void 0) throw new Error("do not override the reviewer selected in Berth");
+  if (values.berth && (values.reviewer !== void 0 || values["reviewer-id"] !== void 0)) throw new Error("do not override the reviewer selected in Berth");
   const coordinator = values.coordinator;
-  if (coordinator !== void 0 && (values.berth !== true || values.project !== void 0 || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinator) || !["list", "claim", "status", "complete"].includes(command))) {
+  const workerCommand = ["list", "claim", "status", "complete"].includes(command);
+  if (values.berth && workerCommand && coordinator === void 0) throw new Error("Berth worker commands require --coordinator");
+  if (coordinator !== void 0 && (values.berth !== true || values.project !== void 0 || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinator) || !workerCommand)) {
     throw new Error("coordinator requires --berth and a worker command: list, claim, status, complete");
   }
   const route2 = values.berth ? readBerthReviewRoute(root, values.project, coordinator) : void 0;
-  if (command === "select" && first === void 0 && values.seconds === void 0) {
-    write(route2 ? { reviewer: route2.executor === "dot" ? "dot" : "jig", profile: route2.profile, configured: route2.executor === "cli" || Boolean(route2.publicKey) } : { reviewer: reviewerOf(root, values.reviewer) });
+  if (command === "select" && first === void 0 && values.seconds === void 0 && values["reviewer-id"] === void 0) {
+    write(route2 ? { reviewer: route2.executor === "external" ? "external" : "jig", profile: route2.profile, reviewerId: route2.reviewerId, reviewerName: route2.reviewerName, configured: route2.executor === "cli" || Boolean(route2.publicKey && route2.reviewerId) } : { reviewer: reviewerOf(root, values.reviewer) });
     return 0;
   }
-  if (route2?.executor === "cli") throw new Error("Berth has not assigned Pre-review to Dot");
+  if (route2?.executor === "cli") throw new Error("Berth has not assigned Pre-review to an external reviewer");
   const encoded = route2 ? route2.publicKey : process.env[KEY];
-  if (!encoded) throw new Error(route2 ? "waiting for the trusted Dot reviewer key in Berth" : `missing trusted reviewer public key (${KEY})`);
+  const reviewerId = route2 ? route2.reviewerId : values["reviewer-id"];
+  if (!encoded || !reviewerId) throw new Error(route2 ? "waiting for a connected external reviewer in Berth" : `missing --reviewer-id or trusted reviewer public key (${KEY})`);
   const key = reviewPublicKey(encoded);
-  const queue2 = new ReviewHandoff(root, resolvePluginRoot(), key);
-  if (command === "request" && first && second && values.seconds === void 0 && (route2?.executor === "dot" || values.reviewer === "dot")) {
+  const queue2 = new ReviewHandoff(root, resolvePluginRoot(), reviewerId, key);
+  if (command === "request" && first && second && values.seconds === void 0 && (route2?.executor === "external" || values.reviewer === "external")) {
     const berthRun = values.berth ? process.env["BERTH_AGENT_ID"] : void 0;
-    if (berthRun && first !== berthRun) throw new Error("review request must use the current Berth coordinator session ID");
+    if (values.berth && (!berthRun || first !== berthRun)) throw new Error("review request must use the current Berth coordinator session ID");
     write(queue2.request(first, second));
     return 0;
   }
@@ -12946,13 +12968,15 @@ var runReviewHandoff = async (args) => {
     return 0;
   }
   if (command === "wait") {
+    const run3 = route2 ? process.env["BERTH_AGENT_ID"] : void 0;
+    if (route2 && !run3) throw new Error("review wait requires the current Berth coordinator session ID");
     const seconds = Number(values.seconds ?? "60");
     if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 110) throw new Error("seconds must be 1..110");
     const deadline = Date.now() + seconds * 1e3;
-    let state = queue2.status(first);
+    let state = queue2.status(first, run3);
     while ((state.state === "pending" || state.state === "running") && Date.now() < deadline) {
       await sleep2(1e3);
-      state = queue2.status(first);
+      state = queue2.status(first, run3);
     }
     write(state);
     return state.state === "completed" ? 0 : 1;
