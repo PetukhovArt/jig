@@ -10431,7 +10431,7 @@ var DIR = "jig-review-handoff";
 var ID = /^[a-f0-9]{64}$/;
 var SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 var RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/;
-var validReviewerId = (id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id);
+var validReviewerId = (id) => typeof id === "string" && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id);
 var MAX_RECORD = 256 * 1024;
 var CLAIM_MS = 30 * 60 * 1e3;
 var errorCode = (error) => error.code;

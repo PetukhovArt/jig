@@ -13,8 +13,8 @@
       "required": ["reviewer"],
       "properties": {
         "reviewer": {
-          "enum": ["jig", "dot"],
-          "description": "Who performs factory pre-review. dot is opt-in; it does not change product verification."
+          "enum": ["jig", "external"],
+          "description": "The standalone pre-review executor. With Berth, the saved Berth route is authoritative."
         }
       }
     },

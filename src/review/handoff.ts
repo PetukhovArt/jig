@@ -10,7 +10,7 @@ const DIR = 'jig-review-handoff'
 const ID = /^[a-f0-9]{64}$/
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/
-export const validReviewerId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id)
+export const validReviewerId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(id)
 const MAX_RECORD = 256 * 1024
 const CLAIM_MS = 30 * 60 * 1000
 
