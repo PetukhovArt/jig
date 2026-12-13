@@ -1,12 +1,12 @@
 import { createHash, randomBytes, verify, type KeyObject } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { git } from '../core/git'
 import { SchemaChecker } from '../core/json-schema'
 import { reportSchemaFile } from '../hook/agent-report'
 
 const STAGE = 'pre-review'
-const DIR = '.jig/runs/review-handoff'
+const DIR = 'jig-review-handoff'
 const ID = /^[a-f0-9]{64}$/
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/
 const RUN = /^[A-Za-z0-9][A-Za-z0-9._/#:-]{0,199}$/
@@ -82,23 +82,22 @@ export class ReviewHandoff {
     if (reviewerKey.type !== 'public' || reviewerKey.asymmetricKeyType !== 'ed25519') {
       throw new Error('an Ed25519 public key for the reviewer is required')
     }
-    this.#directory = join(root, DIR)
+    const admin = git(['rev-parse', '--absolute-git-dir'], root)
+    const path = admin.stdout.trimEnd()
+    if (!admin.ok || !isAbsolute(path)) throw new Error('cannot find the Git worktree metadata directory')
+    this.#directory = join(path, DIR)
     this.#schema = reportSchemaFile(pluginRoot, 'review-runner')
   }
 
   #directoryReady(create: boolean): boolean {
-    const sections = DIR.split('/')
-    for (let i = 0; i < sections.length; i++) {
-      const directory = join(this.root, ...sections.slice(0, i + 1))
-      if (create) {
-        try { mkdirSync(directory, { mode: 0o700 }) } catch (error) { if (errorCode(error) !== 'EEXIST') throw error }
-      }
-      try {
-        if (!lstatSync(directory).isDirectory()) throw new Error('review queue must not be a symlink')
-      } catch (error) {
-        if (errorCode(error) === 'ENOENT' && !create) return false
-        throw error
-      }
+    if (create) {
+      try { mkdirSync(this.#directory, { mode: 0o700 }) } catch (error) { if (errorCode(error) !== 'EEXIST') throw error }
+    }
+    try {
+      if (!lstatSync(this.#directory).isDirectory()) throw new Error('review queue must not be a symlink')
+    } catch (error) {
+      if (errorCode(error) === 'ENOENT' && !create) return false
+      throw error
     }
     return true
   }
@@ -116,7 +115,7 @@ export class ReviewHandoff {
   }
 
   #clean(): boolean {
-    const status = git(['status', '--porcelain=v1', '--untracked-files=all', '--', '.', `:(exclude)${DIR}/**`], this.root)
+    const status = git(['status', '--porcelain=v1', '--untracked-files=all'], this.root)
     if (!status.ok) throw new Error('cannot verify review candidate worktree')
     return status.stdout.trim() === ''
   }

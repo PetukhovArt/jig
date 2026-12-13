@@ -1,5 +1,5 @@
 import { generateKeyPairSync, sign } from 'node:crypto'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -89,8 +89,35 @@ describe('factory pre-review handoff', () => {
     const { root, queue, base } = fixture()
     const req = queue.request('factory-run-a', base)
     queue.claim(req.id)
-    writeFileSync(join(root, '.jig/runs/review-handoff', `${req.id}.response.json`), JSON.stringify({ report, signature: 'unsigned' }))
+    writeFileSync(join(root, '.git/jig-review-handoff', `${req.id}.response.json`), JSON.stringify({ report, signature: 'unsigned' }))
     expect(() => queue.status(req.id)).toThrow('signature')
+  })
+
+  it('keeps handoffs out of Git staging and reads all candidate changes', () => {
+    const { root, queue, base, run } = fixture()
+    const req = queue.request('factory-run-a', base)
+    queue.claim(req.id)
+    run('add', '-A')
+    expect(run('status', '--short')).toBe('')
+    const oldQueue = join(root, '.jig/runs/review-handoff')
+    mkdirSync(oldQueue, { recursive: true })
+    writeFileSync(join(oldQueue, 'module.ts'), 'export const changed = true\n')
+    expect(queue.status(req.id).state).toBe('stale')
+  })
+
+  it('isolates linked worktrees even when they have the same head and run id', () => {
+    const { queue, base, run, publicKey } = fixture()
+    const folder = mkdtempSync(join(tmpdir(), 'jig-review-handoff-pair-'))
+    dirs.push(folder)
+    const linked = join(folder, 'linked')
+    run('worktree', 'add', '--detach', linked, 'HEAD')
+    const other = new ReviewHandoff(linked, plugin, publicKey)
+    const pending = queue.request('factory-run-a', base)
+    expect(other.list()).toEqual([])
+    expect(other.request('factory-run-a', base).id).toBe(pending.id)
+    queue.claim(pending.id)
+    expect(other.status(pending.id).state).toBe('pending')
+    expect(git(['status', '--short'], linked).stdout.trim()).toBe('')
   })
 
   it('surfaces an expired claim as blocked, not another automatically started review', () => {
