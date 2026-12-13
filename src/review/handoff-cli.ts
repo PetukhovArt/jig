@@ -6,9 +6,10 @@ import { gitToplevel } from '../core/git'
 import { resolvePluginRoot } from '../core/paths'
 import { isObject } from '../core/validator'
 import { ReviewHandoff } from './handoff'
-import { readBerthReviewRoute, reviewPublicKey } from './berth-selection'
+import { bindLiteWorktree, liteWorktreeCoordinator } from './factory-worktree'
+import { pinnedBerthReviewRoute, readBerthReviewRoute, reviewPublicKey } from './berth-selection'
 
-const USAGE = 'usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | request <run> <base> | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)'
+const USAGE = 'usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | bind --berth | request <run> <base> | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)'
 const KEY = 'JIG_EXTERNAL_REVIEW_PUBLIC_KEY'
 const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`)
 
@@ -40,11 +41,29 @@ export const runReviewHandoff = async (args: string[]): Promise<number> => {
     || !/^[A-Za-z0-9_-]{1,128}$/.test(coordinator) || !workerCommand)) {
     throw new Error('coordinator requires --berth and a worker command: list, claim, status, complete')
   }
-  const route = values.berth ? readBerthReviewRoute(root, values.project, coordinator) : undefined
+  const activeRun = process.env['BERTH_AGENT_ID']
+  const activeCommand = command === 'bind' || command === 'request' || command === 'wait'
+  if (values.berth && activeCommand && (!activeRun || values.project !== undefined)) {
+    throw new Error('bind, request and wait require the current pinned Berth coordinator')
+  }
+  const pin = coordinator ?? (activeCommand ? activeRun : undefined)
+  const route = !values.berth ? undefined
+    : pin ? pinnedBerthReviewRoute(root, pin) : readBerthReviewRoute(root, values.project)
   if (command === 'select' && first === undefined && values.seconds === undefined && values['reviewer-id'] === undefined) {
     write(route ? { reviewer: route.executor === 'external' ? 'external' : 'jig', profile: route.profile, reviewerId: route.reviewerId, reviewerName: route.reviewerName, configured: route.executor === 'cli' || Boolean(route.publicKey && route.reviewerId) }
       : { reviewer: reviewerOf(root, values.reviewer) })
     return 0
+  }
+  if (command === 'bind') {
+    if (!activeRun || route?.profile !== 'lite' || first !== undefined || values.seconds !== undefined) {
+      throw new Error('bind requires --berth and a pinned Lite coordinator in the candidate worktree')
+    }
+    bindLiteWorktree(root, activeRun)
+    write({ profile: route.profile, coordinator: activeRun })
+    return 0
+  }
+  if (activeCommand && route?.profile === 'lite' && liteWorktreeCoordinator(root) !== activeRun) {
+    throw new Error('bind the candidate worktree to this Lite coordinator first')
   }
   if (route?.executor === 'cli') throw new Error('Berth has not assigned Pre-review to an external reviewer')
   const encoded = route ? route.publicKey : process.env[KEY]

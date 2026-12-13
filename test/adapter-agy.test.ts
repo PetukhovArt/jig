@@ -200,7 +200,7 @@ describe('agy plugin installer', () => {
     expect(existsSync(join(target, 'agents', 'triage.md'))).toBe(true)
     expect(existsSync(join(target, 'skills', 'jig', 'SKILL.md'))).toBe(true)
     expect(readFileSync(join(target, 'agents', 'triage.md'), 'utf8')).toContain('model: pro')
-    const writers = ['fixer', 'implementer', 'poster', 'review-cycle-pass', 'review-runner']
+    const writers = ['fixer', 'implementer', 'lite-implementer', 'poster', 'review-cycle-pass', 'review-runner']
     const delegates = ['implementer', 'planner', 'review-cycle-pass', 'review-runner']
     const readers = ['composer', 'design-judge', 'referee']
     for (const file of readdirSync(join(ROOT, 'agents')).filter((name) => name.endsWith('.md'))) {
@@ -213,7 +213,7 @@ describe('agy plugin installer', () => {
       expect(tools.includes('write_file'), role).toBe(writers.includes(role))
       expect(tools.includes('invoke_subagent'), role).toBe(delegates.includes(role))
       expect(tools.includes('run_command'), role).toBe(!readers.includes(role))
-      expect(tools.includes('manage_task'), role).toBe(!readers.includes(role))
+      expect(tools.includes('manage_task'), role).toBe(![...readers, 'lite-planner', 'lite-reviewer'].includes(role))
     }
     expect(uninstallAgyPlugin(target)).toBe(true)
     expect(existsSync(target)).toBe(false)

@@ -1,9 +1,13 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import { SchemaChecker, unsupportedKeywords } from '../core/json-schema'
 import { resolvePluginRoot } from '../core/paths'
-import { git } from '../core/git'
-import { verificationProblems } from './verification'
+import { git, gitToplevel } from '../core/git'
+import { liteWorktreeCoordinator } from '../review/factory-worktree'
+import { externalReviewProof } from '../review/external-proof'
+import { factoryEvidenceProblems } from './evidence'
+import { resolveBase } from '../review/review-plan'
 import { childPath, isObject, type Json } from '../core/validator'
 import { reportProblems, reportSchemaFile, roleOf } from '../hook/agent-report'
 
@@ -216,40 +220,49 @@ export const blueprintProblems = (pluginRoot: string, file: string): string[] =>
   return problems
 }
 
-const USAGE = 'usage: jig blueprint check [file] | jig blueprint report <role> [file] | jig blueprint verify-evidence <plan.json> <examine.json> <env-ready.json> <verify.json>\n'
+const USAGE = 'usage: jig blueprint check [file] | jig blueprint report <role> [file] | jig blueprint verify-evidence <plan.json> <examine.json> <env-ready.json> <verify.json> | jig blueprint verify-evidence --lite <lite-plan.json> <lite-pre-review.json> <env-ready.json> <verify.json> --base <ref> [--external-review <id>] [--write-lite-evidence <file>]\n'
 
 export const runBlueprint: Command = (args) => {
   const [sub, target, fileArg] = args
   if (sub === 'verify-evidence') {
-    const [ready, verify] = args.slice(3)
-    if (target === undefined || fileArg === undefined || ready === undefined || verify === undefined || args.length !== 5) {
+    const { values, positionals } = parseArgs({
+      args: args.slice(1), allowPositionals: true, strict: true,
+      options: { lite: { type: 'boolean' }, base: { type: 'string' }, 'external-review': { type: 'string' }, 'write-lite-evidence': { type: 'string' } },
+    })
+    const lite = values.lite === true
+    const external = values['external-review']
+    const output = values['write-lite-evidence']
+    const [planFile, secondFile, readyFile, verifyFile] = positionals
+    if (planFile === undefined || secondFile === undefined || readyFile === undefined || verifyFile === undefined
+      || positionals.length !== 4 || (lite ? !values.base : external !== undefined || output !== undefined || values.base !== undefined)) {
       process.stderr.write(USAGE)
       return 2
     }
-    const cwd = process.cwd()
+    const cwd = gitToplevel(process.cwd()) ?? process.cwd()
     const head = git(['rev-parse', 'HEAD'], cwd)
     const status = git(['status', '--porcelain', '--untracked-files=normal'], cwd)
     if (!head.ok || !status.ok || status.stdout.trim() !== '') {
       process.stderr.write('verification: use the clean checkout of the reviewed commit\n')
       return 1
     }
-    const plan = loadJson(resolve(target))
-    const examiner = loadJson(resolve(fileArg))
-    const readiness = loadJson(resolve(ready))
-    const verified = loadJson(resolve(verify))
-    const pluginRoot = resolvePluginRoot()
-    const checker = new SchemaChecker()
-    const roles = [
-      { role: 'planner', report: plan }, { role: 'examiner', report: examiner },
-      { role: 'env-ready', report: readiness }, { role: 'verifier', report: verified },
-    ]
-    const shape = roles.flatMap(({ role, report }) =>
-      checker.violations(reportSchemaFile(pluginRoot, role), report).map((problem) => role + ': ' + problem))
-    const problems = shape.length > 0 ? shape : verificationProblems(plan, readiness, verified, head.stdout.trim(), examiner)
+    const reports = {
+      plan: loadJson(resolve(planFile)),
+      second: loadJson(resolve(secondFile)),
+      readiness: loadJson(resolve(readyFile)),
+      verified: loadJson(resolve(verifyFile)),
+    }
+    const sha = head.stdout.trim()
+    const base = lite ? resolveBase(cwd, values.base, 'blueprint verify-evidence --lite').mergeBase : undefined
+    const review = lite ? externalReviewProof(cwd, sha, external, true, base) : undefined
+    const problems = review?.state === 'blocked' ? [review.reason]
+      : review?.profile === 'full' ? ['Berth pinned this run to Full; Lite evidence cannot be used']
+        : lite && liteWorktreeCoordinator(cwd) !== process.env['BERTH_AGENT_ID'] ? ['bind the candidate worktree to this Lite coordinator first']
+          : factoryEvidenceProblems(reports, resolvePluginRoot(), sha, base)
     if (problems.length > 0) {
       process.stderr.write(problems.map((problem) => 'verification: ' + problem + '\n').join(''))
       return 1
     }
+    if (output !== undefined) writeFileSync(resolve(output), JSON.stringify(reports) + '\n', { flag: 'wx' })
     process.stdout.write('verification: observed surface matches the approved plan and current SHA\n')
     return 0
   }

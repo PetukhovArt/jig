@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    { "$ref": "report.schema.json" },
+    {
+      "properties": { "profile": { "enum": ["lite", "full"] } },
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["profile"] }
+    },
+    {
+      "if": { "required": ["profile"], "properties": { "profile": { "const": "lite" } } },
+      "then": { "allOf": [{ "$ref": "planner.schema.json" }, { "required": ["card"], "properties": { "card": { "const": "ready" } } }] }
+    }
+  ]
+}

@@ -25,17 +25,12 @@ export const parseBerthReviewRoute = (value: unknown): BerthReviewRoute => {
 export const readBerthReviewRoute = (root: string, project?: string, coordinator?: string): BerthReviewRoute => {
   const args = ['factory-review-route', ...(project ? ['--project', project] : []),
     ...(coordinator ? ['--coordinator', coordinator] : [])]
-  try {
-    const json = execFileSync('berth', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000 })
-    return parseBerthReviewRoute(JSON.parse(json))
-  } catch (error) {
-    const failed = error as { status?: number; stderr?: string }
-    if (failed.status === 2 && /unrecognized subcommand ['"]factory-review-route['"]/.test(failed.stderr ?? '')) {
-      return { executor: 'cli', profile: 'full' }
-    }
-    throw error
-  }
+  const json = execFileSync('berth', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 5000 })
+  return parseBerthReviewRoute(JSON.parse(json))
 }
+
+export const pinnedBerthReviewRoute = (root: string, coordinator: string): BerthReviewRoute =>
+  readBerthReviewRoute(root, undefined, coordinator)
 
 export const reviewPublicKey = (encoded: string): KeyObject =>
   createPublicKey({ key: Buffer.from(encoded, 'base64'), format: 'der', type: 'spki' })

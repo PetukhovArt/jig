@@ -1,6 +1,6 @@
 const HIDDEN_SCENARIOS = /jig:hidden-scenarios|\bHID-\d+\b/
 
-export const IMPLEMENTER = 'implementer'
+export const isImplementer = (role: string | undefined): boolean => role === 'implementer' || role === 'lite-implementer'
 export const LEARNING_TRIAGE = 'learning-triage'
 
 export const holdsHiddenScenarios = (text: string): boolean => HIDDEN_SCENARIOS.test(text)
@@ -11,7 +11,7 @@ interface ShellRule {
 }
 
 const ROLE_SHELL_RULES: Readonly<Record<string, readonly ShellRule[]>> = {
-  [IMPLEMENTER]: [
+  implementer: [
     { pattern: /\bgit\s+push\b/, reason: 'the implementer never pushes: the runner publishes the branch after verification' },
     { pattern: /\b(gh|glab)\s+(pr|mr|issue|release|api)\b/, reason: 'the implementer never merges or posts to a forge or a tracker: the runner does' },
   ],
@@ -22,7 +22,8 @@ const ROLE_SHELL_RULES: Readonly<Record<string, readonly ShellRule[]>> = {
 }
 
 export const roleShellDenial = (role: string | undefined, command: string): string | undefined => {
-  const rule = (role === undefined ? undefined : ROLE_SHELL_RULES[role])?.find(({ pattern }) => pattern.test(command))
+  const policy = isImplementer(role) ? 'implementer' : role
+  const rule = (policy === undefined ? undefined : ROLE_SHELL_RULES[policy])?.find(({ pattern }) => pattern.test(command))
   return rule === undefined ? undefined : `jig/role: ${rule.reason}. Leave it to the runner and say so in the report.`
 }
 

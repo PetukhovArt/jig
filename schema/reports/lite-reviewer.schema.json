@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    { "$ref": "review-runner.schema.json" },
+    {
+      "properties": { "head": { "type": "string", "minLength": 40 }, "base": { "type": "string", "minLength": 40 } },
+      "if": { "properties": { "status": { "const": "done" } } },
+      "then": { "required": ["head", "base", "verdict", "actOn"], "properties": { "evidence": { "minItems": 1 } } }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "clean" } } },
+      "then": { "properties": { "notChecked": { "maxItems": 0 } } }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "act-on" } } },
+      "then": { "properties": { "actOn": { "minItems": 1 } } }
+    }
+  ]
+}

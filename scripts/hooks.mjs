@@ -67,6 +67,8 @@ const fastSteps = () => [
   node('eval proofs', 'evals/proof.mjs', 'check'),
   node('role evals', 'evals/roles.mjs', 'check'),
   node('factory blueprint', 'bin/jig.mjs', 'blueprint', 'check'),
+  node('factory Lite blueprint drift', 'scripts/factory-lite.mjs', '--check'),
+  node('factory Lite blueprint', 'bin/jig.mjs', 'blueprint', 'check', 'blueprints/factory-lite.json'),
 ]
 
 const typesStep = () => {

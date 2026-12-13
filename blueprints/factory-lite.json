@@ -1,0 +1,229 @@
+{
+  "$schema": "../schema/blueprint.schema.json",
+  "blueprint": 1,
+  "name": "jig factory",
+  "session": "single",
+  "description": "Opt-in factory profile: classify narrow tasks first; ask before escalating to a Full run.",
+  "states": [
+    {"id":"triage","kind":"work","description":"Triage decides what the ticket is and where it goes"},
+    {"id":"split","kind":"work","description":"The splitter cuts a big task into tickets"},
+    {"id":"split-review","kind":"human","description":"The owner approves the slices before the runner creates the tickets"},
+    {"id":"spec","kind":"work","description":"The planner grills itself, shapes the module and writes the plan card"},
+    {"id":"plan-review","kind":"human","description":"The owner approves the plan card and answers its questions"},
+    {"id":"examine","kind":"work","description":"The examiner writes the hidden scenarios from the approved plan"},
+    {"id":"implement","kind":"work","description":"The implementer builds the plan in the ticket's worktree, records UI receipts and rates the risk"},
+    {"id":"pre-review","kind":"work","description":"The review runner runs jig-review pre-mr on the diff in a fresh context before verification"},
+    {"id":"verify","kind":"work","description":"The verifier checks the visible and the hidden scenarios"},
+    {"id":"env-ready","kind":"work","description":"Prepare the approved verification fixture after code review"},
+    {"id":"review","kind":"human","description":"The runner opens the merge request; the owner reviews it"},
+    {"id":"merge","kind":"human","description":"The owner merges, or the team where the project has a review process"},
+    {"id":"done","kind":"end","description":"Merged"},
+    {"id":"answered","kind":"end","description":"The ticket was a question: the answer is posted on it"},
+    {"id":"split-done","kind":"end","description":"The runner created the slices as tickets"},
+    {"id":"closed","kind":"end","description":"Closed without a change: a duplicate, already done, or closed by the owner"},
+    {"id":"lite-implement","kind":"work","description":"The implementer builds the plan in the ticket's worktree, records UI receipts and rates the risk"},
+    {"id":"lite-verify","kind":"work","description":"The verifier checks the visible and the hidden scenarios"},
+    {"id":"lite-env-ready","kind":"work","description":"Prepare the approved verification fixture after code review"},
+    {"id":"lite-review","kind":"human","description":"The runner opens the merge request; the owner reviews it"},
+    {"id":"lite-merge","kind":"human","description":"The owner merges, or the team where the project has a review process"},
+    {"id":"lite-plan","kind":"work","description":"Classify scope and plan a narrow change, or promote to Full"},
+    {"id":"lite-pre-review","kind":"work","description":"One fresh reviewer checks the diff without spawning reviewers"}
+  ],
+  "stages": [
+    {
+      "id": "triage",
+      "state": "triage",
+      "role": "jig:triage",
+      "report": "schema/reports/triage.schema.json",
+      "inputs": ["ticket","answers"],
+      "exits": [
+        {"when":{"field":"status","in":["blocked"]},"ask":true},
+        {"when":{"field":"exit","in":["implement","spec"]},"to":"spec"},
+        {"when":{"field":"exit","in":["split"]},"to":"split"},
+        {"when":{"field":"exit","in":["answer"]},"post":"answer","to":"answered"},
+        {"when":{"field":"exit","in":["close"]},"post":"summary","to":"closed"}
+      ]
+    },
+    {
+      "id": "split",
+      "state": "split",
+      "role": "jig:splitter",
+      "report": "schema/reports/splitter.schema.json",
+      "inputs": ["ticket","triage","answers"],
+      "exits": [
+        {"when":{"field":"status","in":["question","blocked"]},"ask":true},
+        {"to":"split-review"}
+      ]
+    },
+    {
+      "id": "plan",
+      "state": "spec",
+      "role": "jig:planner",
+      "report": "schema/reports/planner.schema.json",
+      "inputs": ["ticket","triage","decisions","answers","rules"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"card","in":["needs-discussion"]},"ask":true},
+        {"when":{"field":"card","in":["ready","questions"]},"to":"plan-review"}
+      ]
+    },
+    {
+      "id": "examine",
+      "state": "examine",
+      "role": "jig:examiner",
+      "report": "schema/reports/examiner.schema.json",
+      "inputs": ["ticket","plan","decisions","rules"],
+      "readers": ["verify"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"to":"implement"}
+      ]
+    },
+    {
+      "id": "implement",
+      "state": "implement",
+      "role": "jig:implementer",
+      "report": "schema/reports/implementer.schema.json",
+      "inputs": ["ticket","plan","decisions","answers","worktree","rules","pre-review"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"to":"pre-review"}
+      ]
+    },
+    {
+      "id": "pre-review",
+      "state": "pre-review",
+      "role": "jig:review-runner",
+      "report": "schema/reports/review-runner.schema.json",
+      "inputs": ["ticket","plan","decisions","implement","worktree","rules"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"verdict","in":["act-on"]},"to":"implement","rounds":2},
+        {"when":{"field":"verdict","in":["clean"]},"to":"env-ready"}
+      ]
+    },
+    {
+      "id": "verify",
+      "state": "verify",
+      "role": "jig:verifier",
+      "report": "schema/reports/verifier.schema.json",
+      "inputs": ["ticket","plan","decisions","examine","implement","worktree","rules","env-ready","answers"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"verdict","in":["FAIL","PASS+NOTES"]},"ask":true},
+        {"when":{"field":"verdict","in":["PASS"]},"to":"review"}
+      ]
+    },
+    {
+      "id": "env-ready",
+      "state": "env-ready",
+      "role": "jig:env-ready",
+      "report": "schema/reports/env-ready.schema.json",
+      "inputs": ["ticket","plan","decisions","answers","worktree","rules","pre-review"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"to":"verify"}
+      ]
+    },
+    {
+      "id": "mr-watching",
+      "role": "jig:fixer",
+      "report": "schema/reports/fixer.schema.json",
+      "description": "The owner's merge request came back with threads: fix, decline or ask, thread by thread",
+      "inputs": ["mr","decisions","worktree","rules"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"stay":true}
+      ]
+    },
+    {
+      "id": "review-cycle",
+      "role": "jig:review-cycle-pass",
+      "report": "schema/reports/review-cycle-pass.schema.json",
+      "description": "Someone asked the owner to review a merge request: one review pass on it",
+      "inputs": ["mr","rules"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"stay":true}
+      ]
+    },
+    {
+      "id": "lite-plan",
+      "state": "lite-plan",
+      "role": "jig:lite-planner",
+      "report": "schema/reports/lite-planner.schema.json",
+      "inputs": ["ticket","answers","rules","worktree"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"profile","in":["lite"]},"to":"lite-implement"},
+        {"ask":true}
+      ]
+    },
+    {
+      "id": "lite-implement",
+      "state": "lite-implement",
+      "role": "jig:lite-implementer",
+      "report": "schema/reports/lite-implementer.schema.json",
+      "inputs": ["ticket","lite-plan","decisions","answers","worktree","rules","lite-pre-review"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"risk.level","in":["low"]},"to":"lite-pre-review"},
+        {"ask":true}
+      ]
+    },
+    {
+      "id": "lite-pre-review",
+      "state": "lite-pre-review",
+      "role": "jig:lite-reviewer",
+      "report": "schema/reports/lite-reviewer.schema.json",
+      "inputs": ["ticket","lite-plan","lite-implement","worktree","rules","answers"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"verdict","in":["act-on"]},"to":"lite-implement","rounds":1},
+        {"when":{"field":"verdict","in":["clean"]},"to":"lite-env-ready"}
+      ]
+    },
+    {
+      "id": "lite-env-ready",
+      "state": "lite-env-ready",
+      "role": "jig:lite-env-ready",
+      "report": "schema/reports/lite-env-ready.schema.json",
+      "inputs": ["ticket","lite-plan","decisions","answers","worktree","rules"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"to":"lite-verify"}
+      ]
+    },
+    {
+      "id": "lite-verify",
+      "state": "lite-verify",
+      "role": "jig:lite-verifier",
+      "report": "schema/reports/lite-verifier.schema.json",
+      "inputs": ["ticket","lite-plan","lite-implement","lite-pre-review","worktree","rules","lite-env-ready","answers"],
+      "exits": [
+        {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},
+        {"when":{"field":"verdict","in":["FAIL","PASS+NOTES"]},"ask":true},
+        {"when":{"field":"verdict","in":["PASS"]},"to":"lite-review"}
+      ]
+    }
+  ],
+  "gates": [
+    {"state":"split-review","shows":["split"],"approve":"split-done","reject":"split"},
+    {"state":"plan-review","shows":["plan"],"approve":"examine","reject":"spec"},
+    {"state":"review","shows":["implement","pre-review","verify"],"approve":"merge","reject":"implement"},
+    {"state":"merge","shows":["implement","verify"],"approve":"done","reject":"implement","skip":{"stage":"implement","field":"risk.level","in":["low"]}},
+    {"state":"lite-review","shows":["lite-implement","lite-pre-review","lite-verify"],"approve":"lite-merge","reject":"lite-implement"},
+    {"state":"lite-merge","shows":["lite-implement","lite-verify"],"approve":"done","reject":"lite-implement"}
+  ],
+  "events": [
+    {"on":"ticket.taken","to":"triage"},
+    {"on":"ticket.edited","in":["triage","split","split-review","spec"],"to":"triage"},
+    {"on":"ticket.edited","in":["plan-review","examine","implement","pre-review","env-ready","verify","review","merge","lite-implement","lite-pre-review","lite-env-ready","lite-verify","lite-review","lite-merge"],"ask":"The ticket changed after its plan: plan it again, or keep the plan?"},
+    {"on":"ticket.closed","to":"closed"},
+    {"on":"mr.returned","in":["review","merge","lite-review","lite-merge"],"stage":"mr-watching"},
+    {"on":"mr.review_requested","stage":"review-cycle"},
+    {"on":"mr.merged","in":["review","merge","lite-review","lite-merge"],"to":"done"},
+    {"on":"ticket.edited","in":["lite-plan"],"to":"lite-plan"}
+  ],
+  "x-coordinator": {"flow":"flows/factory-lite.md","blueprint":"blueprints/factory-lite.json"}
+}

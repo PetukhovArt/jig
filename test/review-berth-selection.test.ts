@@ -10,12 +10,13 @@ const route = { stage: 'pre_review', profile: 'full' }
 afterEach(() => vi.resetAllMocks())
 
 describe('Berth pre-review selection', () => {
-  it('preserves the default CLI path and recognizes an old CLI without the route subcommand', () => {
+  it('preserves the configured CLI path and rejects an old CLI without the route subcommand', () => {
     expect(parseBerthReviewRoute({ ...route, executor: 'cli' })).toEqual({ executor: 'cli', profile: 'full' })
     vi.mocked(execFileSync).mockImplementation(() => {
       throw Object.assign(new Error('unsupported'), { status: 2, stderr: "error: unrecognized subcommand 'factory-review-route'" })
     })
-    expect(readBerthReviewRoute('.')).toEqual({ executor: 'cli', profile: 'full' })
+    expect(() => readBerthReviewRoute('.')).toThrow('unsupported')
+    expect(() => readBerthReviewRoute('.', undefined, 'coordinator')).toThrow('unsupported')
   })
 
   it('reads the exact coordinator and accepts a generic external reviewer', () => {

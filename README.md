@@ -84,7 +84,7 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 
 <!-- flows:start -->
 
-<details><summary><b>All 7 flows and their 12 variants</b></summary>
+<details><summary><b>All 8 flows and their 12 variants</b></summary>
 
 | flow | for |
 | --- | --- |
@@ -95,6 +95,7 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 | [bug-fix](skills/jig/flows/bug-fix.md) | reproduce, find the root cause, fix, prove; also a cause found without a fix, and slowness. |
 | [bug-fix/diagnose](skills/jig/flows/bug-fix/diagnose.md) | find the cause of a symptom without fixing it, from a live process or a captured artifact; the fix is bug-fix. |
 | [bug-fix/perf](skills/jig/flows/bug-fix/perf.md) | measure, explain the limiter, fix, measure again. |
+| [factory-lite](skills/jig/flows/factory-lite.md) | run a narrow ticket with intact proof. |
 | [factory](skills/jig/flows/factory.md) | drive a ticket through the factory blueprint in one coordinator session via role subagents. |
 | [feature](skills/jig/flows/feature.md) | build new behavior with the right data shape, or change structure (refactoring, deepening, a new interface, a design fork, large cross-cutting work), and prove it on the running product. |
 | [feature/custom-flow](skills/jig/flows/feature/custom-flow.md) | no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail. |
@@ -200,7 +201,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 
 <!-- roles:start -->
 
-<details><summary><b>All 24 agents</b></summary>
+<details><summary><b>All 29 agents</b></summary>
 
 | agent | model / effort | when |
 | --- | --- | --- |
@@ -216,6 +217,11 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:journal-auditor](agents/journal-auditor.md) | sonnet/medium | jig afk-mode only: audits an unattended run. |
 | [jig:judge](agents/judge.md) | opus/medium | jig-review only: judges candidates. |
 | [jig:learning-triage](agents/learning-triage.md) | opus/high | jig factory only: sorts one improvement note. |
+| [jig:lite-env-ready](agents/lite-env-ready.md) | sonnet/medium | prepares Lite fixtures. |
+| [jig:lite-implementer](agents/lite-implementer.md) | opus/high | builds a Lite plan. |
+| [jig:lite-planner](agents/lite-planner.md) | sonnet/medium | plans narrow tickets. |
+| [jig:lite-reviewer](agents/lite-reviewer.md) | sonnet/medium | reviews alone. |
+| [jig:lite-verifier](agents/lite-verifier.md) | sonnet/high | checks Lite acceptance. |
 | [jig:module-sketcher](agents/module-sketcher.md) | opus/high | jig module-design only: sketches one interface. |
 | [jig:outcome-checker](agents/outcome-checker.md) | opus/medium | jig-review only: rechecks earlier findings. |
 | [jig:planner](agents/planner.md) | opus/high | jig factory only: plans a ticket. |

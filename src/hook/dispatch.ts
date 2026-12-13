@@ -1,5 +1,5 @@
 import { configWeakening, weakeningQuestion } from './config-guard'
-import { HIDDEN_DENIAL, holdsHiddenScenarios, IMPLEMENTER, roleShellDenial } from './role-guard'
+import { HIDDEN_DENIAL, holdsHiddenScenarios, isImplementer, roleShellDenial } from './role-guard'
 import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems, reportSchemaFile, roleOf, roleReportContract } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
@@ -246,7 +246,7 @@ const rulesBackstop = (ctx: HookContext, files: readonly string[]): string | und
 }
 
 const prompt = (event: EventOf<'prompt'>, ctx: HookContext): Outcome => {
-  if (ctx.role === IMPLEMENTER && holdsHiddenScenarios(event.text ?? '')) return { type: 'block', reason: HIDDEN_DENIAL }
+  if (isImplementer(ctx.role) && holdsHiddenScenarios(event.text ?? '')) return { type: 'block', reason: HIDDEN_DENIAL }
   const state = openSession(ctx)
   resetSnapshot(state, takeSnapshot(ctx.projectRoot))
   state.turn += 1
@@ -335,7 +335,7 @@ const roleOfCall = (ctx: HookContext): string | undefined =>
   ctx.agentType !== undefined && JIG_AGENT.test(ctx.agentType) ? roleOf(ctx.agentType) : ctx.role
 
 const preSpawn = (event: EventOf<'pre-spawn'>): Outcome =>
-  roleOf(event.agentType) === IMPLEMENTER && holdsHiddenScenarios(event.prompt) ? { type: 'deny', reason: HIDDEN_DENIAL } : NONE
+  isImplementer(roleOf(event.agentType)) && holdsHiddenScenarios(event.prompt) ? { type: 'deny', reason: HIDDEN_DENIAL } : NONE
 
 const preShell = (event: EventOf<'pre-shell'>, ctx: HookContext): Outcome => {
   const denial = roleShellDenial(roleOfCall(ctx), event.command ?? '')

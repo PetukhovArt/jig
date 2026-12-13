@@ -13,6 +13,33 @@ A ticket the owner hands over goes through triage, the plan, implementation, ver
 
 The stages: intake (the owner hands the ticket over) → triage → spec, self-grill and the design of the module shape (the planner) → plan approval (the owner) → hidden scenarios (the examiner) → implement (build, UI receipts and risk rating) → pre-review (`jig-review pre-mr` in a fresh context, returning to implement on `act-on`) → verify (visible and hidden scenarios) → review (the owner, then the team where the project has a review process) → merge (the owner, or a policy for a low-risk change in a personal project). Improvement notes from every stage go to learning triage, one at a time.
 
+## Lite profile (Berth, opt-in)
+
+Full stays the default. The opt-in [Lite coordinator](../skills/jig/flows/factory-lite.md) asks Berth for the profile of the configured project (for example `berth factory-review-route --project berth`). Full is the default when no project opts in. An unreadable reviewer selection blocks the run. Both profiles use the same pinned local or signed external route; neither substitutes a reviewer when the chosen one is unavailable. Lite uses a generated, combined blueprint: `blueprints/factory-lite.json` includes the Full stages and adds the narrow path. Do not separately apply both factory blueprints to one hub: both use the same rule namespace. Do not apply the combined graph to change a single project in a shared hub. It requires a Berth version that honors `x-coordinator`; the coordinator is supported in single-session mode only.
+
+```mermaid
+flowchart LR
+  A[Ticket] --> B{Project profile}
+  B -->|Full or unknown| F[Full triage]
+  B -->|Lite| P[Short plan and eligibility]
+  P -->|Wide or uncertain scope| Q[Ask for a new Full run]
+  Q --> F
+  P -->|Narrow and low-risk| I[Implement]
+  I --> R[Independent targeted review]
+  R -->|One revision allowed| I
+  R --> E[Checks and fixture readiness]
+  E --> V[Independent acceptance and evidence]
+  V --> M[Visual MR and required CI]
+```
+
+| | Lite | Full |
+| --- | --- | --- |
+| Before code | One short plan; scope must fit one module and repo | Separate triage, split when necessary, plan approval, hidden scenarios |
+| Review | One targeted local reviewer or the signed external reviewer, at most one automatic revision | Local pre-MR review with finders and judge, or the same signed external reviewer |
+| Proof and delivery | Configured checks, exact-SHA review and acceptance, real stand for UI/DEV when required, visual MR and required CI | Configured checks, acceptance including hidden scenarios, real stand when required, required CI |
+
+Lite never substitutes a mock or proxy for required real evidence. If actual scope expands, a check cannot run, or a required stand is missing, it asks before delivery; a plan classified Full stops before edits and asks for a new Full-pinned run. The Lite delivery gate requires the typed evidence bundle from Verify and checks the exact merge-base, HEAD, fixtures and signed receipt when applicable. The shortened critical path is an architecture choice, not a measured token/time saving. Measure a baseline on the same fixtures, tasks and model setup to know the difference.
+
 ## Blueprint
 
 `blueprints/factory.json` is the factory in a form a runner compiles into its own rules; its format is `schema/blueprint.schema.json`, version `1`. It names roles and report schemas only, never a runner.
