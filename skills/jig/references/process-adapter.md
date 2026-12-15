@@ -32,7 +32,8 @@ A path relative to the project root (the main checkout), absolute, or `~/…`. `
 The author side, for your own merge requests (`jig mr status`, `jig mr handback`), is optional: an adapter without it exits 2 on these ops and jig reports it as not configured.
 
 - `author-queue` (`ROW` and `NOTE` lines, as `queue`): the merge requests the team returned to you as their author. `returned` stays the reviewer's transition target.
-- `handback <ref>` (lines for the reply): you send the ref for review or re-review the team's way: a tracker status, a label, a reviewer. `transition <ref> ready` stays the reviewer saying nothing is left to fix.
+- `handback <ref>` (lines for the reply): you send the ref for review or re-review the team's way: a tracker status, a label, a reviewer. `transition <ref> ready` stays the reviewer saying nothing is left to fix. jig passes the refs of the request's `author-queue` row; a request that no row lists comes as `!<iid>`, and the adapter hands back the tracker refs that request names, or prints that it names none. `!<iid>` is never a failure.
+- An adapter with `handback` answers `author-queue` too: without it every ref jig has is `!<iid>`, and `jig mr status` cannot tell a returned request from one waiting on its reviewer.
 
 Rows are tab-separated:
 
