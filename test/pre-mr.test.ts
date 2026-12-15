@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { git } from '../src/core/git'
 import { readJournal } from '../src/core/journal'
 import { reportProblems } from '../src/hook/agent-report'
@@ -31,6 +31,7 @@ const stdout = (): string => out.join('')
 const stderr = (): string => err.join('')
 
 beforeEach(() => {
+  vi.stubEnv('BERTH_AGENT_ID', '')
   root = mkdtempSync(join(tmpdir(), 'jig-pre-mr-'))
   dirs.push(root)
   out = []
@@ -45,6 +46,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   dirs.forEach((dir) => rmSync(dir, { recursive: true, force: true }))
   dirs = []
 })
