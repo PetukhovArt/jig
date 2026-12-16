@@ -9958,6 +9958,63 @@ import { createPublicKey } from "node:crypto";
 import { createHash as createHash8, randomBytes as randomBytes3, verify } from "node:crypto";
 import { linkSync as linkSync2, lstatSync as lstatSync5, mkdirSync as mkdirSync21, readFileSync as readFileSync41, readdirSync as readdirSync19, unlinkSync as unlinkSync2, writeFileSync as writeFileSync16 } from "node:fs";
 import { isAbsolute as isAbsolute10, join as join46 } from "node:path";
+
+// src/review/wait-for-change.ts
+import { watch } from "node:fs";
+var watchDirectory = (directory) => (notify, fail7) => {
+  const watcher = watch(directory, { encoding: "utf8" }, (_, filename) => notify(filename));
+  watcher.on("error", fail7);
+  watcher.on("close", () => fail7(new Error("review queue watcher closed")));
+  return () => watcher.close();
+};
+var waitForChange = async (read2, isDone, subscribe, filenames, timeoutMs, signal) => {
+  const deadline = performance.now() + timeoutMs;
+  signal?.throwIfAborted();
+  const initial = read2();
+  if (isDone(initial) || performance.now() >= deadline) return initial;
+  return new Promise((resolve29, reject) => {
+    let settled = false;
+    let close;
+    let timer;
+    const finish = (settle) => {
+      if (settled) return;
+      settled = true;
+      if (timer !== void 0) clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+      close?.();
+      settle();
+    };
+    const fail7 = (error) => finish(() => reject(error));
+    const abort = () => fail7(signal?.reason);
+    const probe = (final = false) => {
+      if (settled) return;
+      try {
+        signal?.throwIfAborted();
+        const value = read2();
+        if (isDone(value) || final) finish(() => resolve29(value));
+      } catch (error) {
+        fail7(error);
+      }
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    try {
+      signal?.throwIfAborted();
+      close = subscribe((name) => {
+        if (!name || filenames.has(name)) probe();
+      }, fail7);
+      if (settled) {
+        close();
+        return;
+      }
+      probe();
+      if (!settled) timer = setTimeout(() => probe(true), Math.max(0, deadline - performance.now()));
+    } catch (error) {
+      fail7(error);
+    }
+  });
+};
+
+// src/review/handoff.ts
 var STAGE = "pre-review";
 var DIR = "jig-review-handoff";
 var ID = /^[a-f0-9]{64}$/;
@@ -10056,14 +10113,21 @@ var ReviewHandoff = class {
     }
     return req;
   }
+  #mergeBase(baseRef, head) {
+    const fork = git(["merge-base", this.#rev(baseRef), head], this.root);
+    const base = fork.stdout.trim();
+    if (!fork.ok || !SHA.test(base)) throw new Error("cannot resolve review merge base");
+    return base;
+  }
+  #isCurrent(req, baseRef) {
+    return this.#clean() && this.#rev("HEAD") === req.head && (baseRef === void 0 || this.#mergeBase(baseRef, req.head) === req.base);
+  }
   request(run3, baseRef) {
     if (!RUN.test(run3)) throw new Error("invalid factory run id");
     if (!this.#clean()) throw new Error("commit the candidate before requesting review");
     const head = this.#rev("HEAD");
-    const target = this.#rev(baseRef);
-    const fork = git(["merge-base", target, head], this.root);
-    const base = fork.stdout.trim();
-    if (!fork.ok || !SHA.test(base) || head === base) throw new Error("no committed candidate diff to review");
+    const base = this.#mergeBase(baseRef, head);
+    if (head === base) throw new Error("no committed candidate diff to review");
     const id = requestId(run3, this.reviewerId, base, head);
     this.#directoryReady(true);
     putOnce(this.#path(id, "request"), { id, run: run3, reviewerId: this.reviewerId, stage: STAGE, base, head, createdAt: this.now() });
@@ -10085,21 +10149,32 @@ var ReviewHandoff = class {
       throw new Error("invalid review signature");
     }
   }
-  status(id, expectedRun) {
+  status(id, expectedRun, baseRef) {
     const req = this.#readRequest(id);
     if (req.reviewerId !== this.reviewerId) throw new Error("review request belongs to a different reviewer");
     if (expectedRun !== void 0 && req.run !== expectedRun) throw new Error("review request belongs to a different coordinator");
-    if (this.#rev("HEAD") !== req.head || !this.#clean()) return { ...req, state: "stale" };
+    if (!this.#isCurrent(req, baseRef)) return { ...req, state: "stale" };
     const claim = read(this.#path(id, "claim"));
     const result = read(this.#path(id, "response"));
     if (result !== void 0) {
       this.#checkSignature(id, claim, result);
       this.#validateReport(result.report);
+      if (!this.#isCurrent(req, baseRef)) return { ...req, state: "stale" };
       return { ...req, state: "completed", report: result.report };
     }
     if (claim === void 0) return { ...req, state: "pending" };
     if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: "blocked" };
     return { ...req, state: "running", expiresAt: claim.expiresAt };
+  }
+  wait(id, timeoutMs, expectedRun, baseRef, signal) {
+    return waitForChange(
+      () => this.status(id, expectedRun, baseRef),
+      (value) => value.state !== "pending" && value.state !== "running",
+      watchDirectory(this.#directory),
+      /* @__PURE__ */ new Set([`${id}.request.json`, `${id}.claim.json`, `${id}.response.json`]),
+      timeoutMs,
+      signal
+    );
   }
   list(expectedRun) {
     if (!this.#directoryReady(false)) return [];
@@ -12980,9 +13055,8 @@ var runReview = (args) => {
 
 // src/review/handoff-cli.ts
 import { readFileSync as readFileSync51 } from "node:fs";
-import { setTimeout as sleep2 } from "node:timers/promises";
 import { parseArgs as parseArgs11 } from "node:util";
-var USAGE12 = "usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | bind --berth | request <run> <base> | list | claim <id> | status <id> | wait <id> [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)";
+var USAGE12 = "usage: jig review-handoff [--berth [--project <name> | --coordinator <id>]] select | bind --berth | request <run> <base> | list | claim <id> | status <id> | wait <id> [--base <original-target>] [--seconds N] | complete <id> <claim-token> < signed-review.json (standalone: --reviewer-id <id>, and --reviewer external for request)";
 var KEY = "JIG_EXTERNAL_REVIEW_PUBLIC_KEY";
 var write = (value) => process.stdout.write(`${JSON.stringify(value)}
 `);
@@ -13002,10 +13076,13 @@ var runReviewHandoff = async (args) => {
     seconds: { type: "string" },
     berth: { type: "boolean" },
     project: { type: "string" },
-    coordinator: { type: "string" }
+    coordinator: { type: "string" },
+    base: { type: "string" }
   } });
   const [command, first, second, extra] = positionals;
   if (command === void 0 || extra !== void 0) throw new Error(USAGE12);
+  if (values.base !== void 0 && command !== "wait") throw new Error("--base is only supported by wait");
+  if (values.berth && command === "wait" && !values.base) throw new Error("Berth review wait requires --base <original-target>");
   const root = gitToplevel(process.cwd());
   if (!root) throw new Error("not inside a git repository");
   if (values.project !== void 0 && values.berth !== true) throw new Error("project requires --berth");
@@ -13075,14 +13152,9 @@ var runReviewHandoff = async (args) => {
     if (route2 && !run3) throw new Error("review wait requires the current Berth coordinator session ID");
     const seconds = Number(values.seconds ?? "60");
     if (!Number.isSafeInteger(seconds) || seconds < 1 || seconds > 110) throw new Error("seconds must be 1..110");
-    const deadline = Date.now() + seconds * 1e3;
-    let state = queue2.status(first, run3);
-    while ((state.state === "pending" || state.state === "running") && Date.now() < deadline) {
-      await sleep2(1e3);
-      state = queue2.status(first, run3);
-    }
+    const state = await queue2.wait(first, seconds * 1e3, run3, values.base);
     write(state);
-    return state.state === "completed" ? 0 : 1;
+    return state.state === "completed" && isObject(state.report) && state.report["status"] === "done" ? 0 : 1;
   }
   throw new Error(USAGE12);
 };

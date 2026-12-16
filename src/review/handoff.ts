@@ -3,6 +3,7 @@ import { linkSync, lstatSync, mkdirSync, readFileSync, readdirSync, unlinkSync, 
 import { isAbsolute, join } from 'node:path'
 import { git } from '../core/git'
 import { SchemaChecker } from '../core/json-schema'
+import { waitForChange, watchDirectory } from './wait-for-change'
 import { reportSchemaFile } from '../hook/agent-report'
 
 const STAGE = 'pre-review'
@@ -133,14 +134,24 @@ export class ReviewHandoff {
     return req
   }
 
+  #mergeBase(baseRef: string, head: string): string {
+    const fork = git(['merge-base', this.#rev(baseRef), head], this.root)
+    const base = fork.stdout.trim()
+    if (!fork.ok || !SHA.test(base)) throw new Error('cannot resolve review merge base')
+    return base
+  }
+
+  #isCurrent(req: ReviewRequest, baseRef?: string): boolean {
+    return this.#clean() && this.#rev('HEAD') === req.head
+      && (baseRef === undefined || this.#mergeBase(baseRef, req.head) === req.base)
+  }
+
   request(run: string, baseRef: string): ReviewRequest {
     if (!RUN.test(run)) throw new Error('invalid factory run id')
     if (!this.#clean()) throw new Error('commit the candidate before requesting review')
     const head = this.#rev('HEAD')
-    const target = this.#rev(baseRef)
-    const fork = git(['merge-base', target, head], this.root)
-    const base = fork.stdout.trim()
-    if (!fork.ok || !SHA.test(base) || head === base) throw new Error('no committed candidate diff to review')
+    const base = this.#mergeBase(baseRef, head)
+    if (head === base) throw new Error('no committed candidate diff to review')
     const id = requestId(run, this.reviewerId, base, head)
     this.#directoryReady(true)
     putOnce(this.#path(id, 'request'), { id, run, reviewerId: this.reviewerId, stage: STAGE, base, head, createdAt: this.now() })
@@ -168,21 +179,33 @@ export class ReviewHandoff {
     }
   }
 
-  status(id: string, expectedRun?: string): ReviewState {
+  status(id: string, expectedRun?: string, baseRef?: string): ReviewState {
     const req = this.#readRequest(id)
     if (req.reviewerId !== this.reviewerId) throw new Error('review request belongs to a different reviewer')
     if (expectedRun !== undefined && req.run !== expectedRun) throw new Error('review request belongs to a different coordinator')
-    if (this.#rev('HEAD') !== req.head || !this.#clean()) return { ...req, state: 'stale' }
+    if (!this.#isCurrent(req, baseRef)) return { ...req, state: 'stale' }
     const claim = read<Claim>(this.#path(id, 'claim'))
     const result = read<ReviewResponse>(this.#path(id, 'response'))
     if (result !== undefined) {
       this.#checkSignature(id, claim, result)
       this.#validateReport(result.report)
+      if (!this.#isCurrent(req, baseRef)) return { ...req, state: 'stale' }
       return { ...req, state: 'completed', report: result.report }
     }
     if (claim === undefined) return { ...req, state: 'pending' }
     if (!Number.isSafeInteger(claim.expiresAt) || claim.expiresAt <= this.now()) return { ...req, state: 'blocked' }
     return { ...req, state: 'running', expiresAt: claim.expiresAt }
+  }
+
+  wait(id: string, timeoutMs: number, expectedRun?: string, baseRef?: string, signal?: AbortSignal): Promise<ReviewState> {
+    return waitForChange(
+      () => this.status(id, expectedRun, baseRef),
+      (value) => value.state !== 'pending' && value.state !== 'running',
+      watchDirectory(this.#directory),
+      new Set([`${id}.request.json`, `${id}.claim.json`, `${id}.response.json`]),
+      timeoutMs,
+      signal,
+    )
   }
 
   list(expectedRun?: string): ReviewState[] {
