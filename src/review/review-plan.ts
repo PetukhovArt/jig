@@ -667,7 +667,7 @@ export const buildReport = (root: string, options: ReportOptions): ReviewPlanRep
   const projectFiles = (kind: FinderKind): string[] => plan.projectAngles.filter((angle) => angle.kind === kind).map((angle) => angle.file)
   const readsOf = (partition: string, kind: FinderKind, angles: readonly Angle[]): Reads => ({
     ...readsFor(pluginRoot, angles, projectFiles(kind)),
-    diff: partsOf(partition, angles),
+    diff: kind === 'ux' ? diffFiles?.ui[partition] ?? [] : partsOf(partition, angles),
     rules: kind === 'conventions' ? rulesFor(ruleInputs, filesOf(partition)) : [],
   })
   const readers: [string, Reads][] = plan.finders.map((finder) => [finder.name, readsOf(finder.partition, finder.kind, finder.angles)])

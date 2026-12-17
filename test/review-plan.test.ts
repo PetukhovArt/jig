@@ -391,6 +391,38 @@ describe('buildReport on a repository', () => {
     expect(bugsOnly.plan.finders.some((finder) => finder.kind === 'tests')).toBe(false)
   })
 
+  it('starts UX only for changed UI and routes only its indexed ranges', () => {
+    const root = mkdtempSync(join(tmpdir(), 'jig-review-plan-'))
+    dirs.push(root)
+    vi.stubEnv('JIG_USER_CONFIG', join(root, 'absent.jsonc'))
+    const run = (...args: string[]) => expect(git(['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], root).ok).toBe(true)
+    run('init', '-q', '-b', 'main')
+    write(root, 'README.md', '# Project\n')
+    run('add', '-A')
+    run('commit', '-qm', 'base')
+    write(root, 'pages/panel.tsx', 'export const Panel = () => <div />\n')
+    write(root, 'pages/store.ts', 'export const store = {}\n')
+    write(root, 'storage/git.ts', 'export const git = {}\n')
+    write(root, 'storage/git.test.tsx', "it('gui fixture', () => {})\n")
+    run('add', '-A')
+    run('commit', '-qm', 'feature')
+
+    const options = { base: 'HEAD~1', spec: false, agent: 'claude' }
+    const report = buildReport(root, {
+      ...options,
+      partitions: [{ name: 'pages', entries: ['pages/'] }, { name: 'storage', entries: ['storage/'] }],
+    })
+
+    expect(report.plan.finders.filter((finder) => finder.kind === 'ux').map((finder) => finder.name)).toEqual(['pages-ux'])
+    const index = readFileSync(report.diffFiles?.index ?? '', 'utf8')
+    const panel = index.split('\n').find((line) => line.startsWith('pages/panel.tsx\t'))?.split('\t')[1]
+    expect(panel).toMatch(/^pages-code-01\.diff:\d+-\d+$/)
+    expect(report.reads['pages-ux']?.diff).toEqual([`${report.diffFiles?.dir}/${panel}`])
+    expect(formatReport(report)).toContain(`  diff: ${report.diffFiles?.dir}/${panel}`)
+    expect(report.reads['pages-behavior']?.diff).toEqual([`${report.diffFiles?.dir}/pages-code-01.diff`])
+    expect(buildReport(root, { ...options, selector: 'ux', paths: ['storage/'] }).plan.path).toBe('none')
+  })
+
   it('prints the finders-only cost estimate and one finder per partition with every angle', () => {
     const root = mkdtempSync(join(tmpdir(), 'jig-review-plan-'))
     dirs.push(root)

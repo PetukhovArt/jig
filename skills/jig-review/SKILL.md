@@ -42,6 +42,8 @@ One path for every diff size; `auto` is `lean`:
 
 The other layout, by `--layout solo`, `JIG_REVIEW_LAYOUT` or the project config: the same partitions and finders, and every finder proves its own candidates; no judge subagents. `inline` and `fanout` are gone: the partition finders replaced the session's own hunt.
 
+On a first review of a named MR in a clean checkout, include `prepared:` in the runner brief. Give the checked-out SHA, resolved base, state path or state off, spec source and path or explicit absence, and the path to the exact `review-plan` output saved when planning. Include any project rules, facts and decisions already collected, by path or as the brief's short rules block. Save the plan in a temporary file as part of the original plan call, including when it asks for partition groups. The runner reuses this preparation after checking the local checkout. Runs without that preparation start at step 01.
+
 ## Rules for the whole run
 
 - **At most `maxParallel` subagents at once** (6 by default, printed by `jig review-plan`): finders, deepening, judges, composers together. A slot frees, the next one in the queue starts.

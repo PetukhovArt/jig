@@ -67,6 +67,8 @@ export const SCRIPT_FILES = ['**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,vue}'] as cons
 
 export const TYPED_FILES = ['**/*.{ts,tsx,mts,cts,vue}'] as const
 
+export const isUiPath = (path: string): boolean => /\.(vue|tsx|jsx|svelte|html|css|scss|less)$/i.test(path)
+
 export const languageFor = (file: string): Language | undefined => {
   const extension = extname(file).toLowerCase()
   return LANGUAGES.find((language) => language.extensions.includes(extension))

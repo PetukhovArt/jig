@@ -3,6 +3,7 @@ import { mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { join } from 'node:path'
 import { git } from '../core/git'
 import { isLockfile } from '../catalog'
+import { isUiPath } from '../catalog/languages'
 import { createMatcher } from '../core/glob'
 import { toSlash } from '../core/paths'
 
@@ -36,6 +37,7 @@ export interface DiffFiles {
   parts: string[]
   audiences: Record<Audience, string[]>
   partitions: Record<string, Record<Audience, string[]>>
+  ui: Record<string, string[]>
 }
 
 const chunkPath = (chunk: readonly string[]): string => {
@@ -149,11 +151,16 @@ export const writeDiffFiles = (
   )
   const pathOf = (name: string): string => toSlash(join(dir, name))
   const names = [...new Set(parts.map((part) => part.partition))]
+  const ui = files.filter((file) => file.audience === 'code' && isUiPath(file.path))
   return {
     dir: toSlash(dir),
     index: toSlash(index),
     parts: parts.map((part) => pathOf(part.name)),
     audiences: byAudience(parts, pathOf),
     partitions: Object.fromEntries(names.map((name) => [name, byAudience(parts.filter((part) => part.partition === name), pathOf)])),
+    ui: Object.fromEntries(names.map((name) => [
+      name,
+      ui.filter((file) => file.partition === name).map((file) => `${pathOf(file.part)}:${file.start}-${file.end}`),
+    ])),
   }
 }

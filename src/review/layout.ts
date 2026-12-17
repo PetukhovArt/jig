@@ -1,3 +1,4 @@
+import { isUiPath } from '../catalog/languages'
 import { familyOf } from '../tiers/catalog/resolve.mjs'
 import { TIERS, type Tier } from '../tiers/tiers'
 import { groupFiles, partitionFiles, type Edge, type Group, type Partition, type PartitionFile } from './partition'
@@ -206,10 +207,11 @@ const selectedAngles = (tokens: readonly string[], settings: PlanInput['angles']
   return angles
 }
 
-const inapplicable = (angle: Angle, shape: Shape): string | undefined => {
+const inapplicable = (angle: Angle, shape: Shape, uiFiles: ReadonlySet<string> | undefined): string | undefined => {
   if (angle === 15 && !shape.spec) return 'no spec found'
   if (angle === 16 && !shape.tests) return 'no tests in the diff'
   if (angle === 18 && !shape.ui) return 'the task is not UI (ui-scope none, or --ui no)'
+  if (angle === 18 && uiFiles?.size === 0) return 'no changed UI files in the diff'
   return undefined
 }
 
@@ -222,13 +224,14 @@ const partitionFinders = (
   projectAngles: readonly ProjectAngle[],
   grades: Readonly<Record<string, Grade>>,
   hasTests: (partition: Partition) => boolean,
+  hasUi: (partition: Partition) => boolean,
 ): Finder[] =>
   partitions.flatMap((partition) =>
     FINDER_KINDS.map((kind) => ({
       name: `${partition.name}-${kind}`,
       kind,
       role: KIND_ROLES[kind],
-      angles: angles.filter((angle) => KIND_ANGLES[kind].includes(angle) && (angle !== 16 || hasTests(partition))),
+      angles: angles.filter((angle) => KIND_ANGLES[kind].includes(angle) && (angle !== 16 || hasTests(partition)) && (angle !== 18 || hasUi(partition))),
       projectAngles: projectAngles.filter((angle) => angle.kind === kind).map((angle) => angle.name),
       partition: partition.name,
       ...roleGrade(kind, grades),
@@ -258,10 +261,11 @@ export const planReview = (input: PlanInput): Plan => {
   const grades = { ...DEFAULT_GRADES, ...input.grades }
   const selection = parseSelector(input.selector, input.shape)
   const wanted = selectedAngles(selection.tokens, input.angles)
+  const uiFiles = input.files && new Set(input.files.filter((file) => file.kind === 'code' && file.countedLines > 0 && isUiPath(file.path)).map((file) => file.path))
   const skipped: Skipped[] = []
   const angles = ANGLES.filter((angle) => {
     if (!wanted.has(angle)) return false
-    const reason = input.angles?.[angle]?.enabled === false ? 'disabled in the project config' : inapplicable(angle, input.shape)
+    const reason = input.angles?.[angle]?.enabled === false ? 'disabled in the project config' : inapplicable(angle, input.shape, uiFiles)
     if (reason !== undefined) skipped.push({ angle, reason })
     return reason === undefined
   })
@@ -302,6 +306,7 @@ export const planReview = (input: PlanInput): Plan => {
       projectAngles,
       grades,
       (partition) => input.files === undefined || partition.files.some((path) => testFiles.has(path)),
+      (partition) => uiFiles === undefined || partition.files.some((path) => uiFiles.has(path)),
     ),
     deepening: wantsDeepening && n > 0 ? roleGrade('deepening', grades) : undefined,
     verify: roleGrade('verify', grades),

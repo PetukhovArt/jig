@@ -1525,6 +1525,7 @@ var LANGUAGES = [
 ];
 var SCRIPT_FILES = ["**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,vue}"];
 var TYPED_FILES = ["**/*.{ts,tsx,mts,cts,vue}"];
+var isUiPath = (path2) => /\.(vue|tsx|jsx|svelte|html|css|scss|less)$/i.test(path2);
 var languageFor = (file) => {
   const extension = extname2(file).toLowerCase();
   return LANGUAGES.find((language) => language.extensions.includes(extension));
@@ -8429,12 +8430,17 @@ var writeDiffFiles = (root, diffArgs, reviewDir, audienceOf2, partitions = [], n
   );
   const pathOf = (name) => toSlash(join40(dir2, name));
   const names = [...new Set(parts.map((part) => part.partition))];
+  const ui2 = files.filter((file) => file.audience === "code" && isUiPath(file.path));
   return {
     dir: toSlash(dir2),
     index: toSlash(index),
     parts: parts.map((part) => pathOf(part.name)),
     audiences: byAudience(parts, pathOf),
-    partitions: Object.fromEntries(names.map((name) => [name, byAudience(parts.filter((part) => part.partition === name), pathOf)]))
+    partitions: Object.fromEntries(names.map((name) => [name, byAudience(parts.filter((part) => part.partition === name), pathOf)])),
+    ui: Object.fromEntries(names.map((name) => [
+      name,
+      ui2.filter((file) => file.partition === name).map((file) => `${pathOf(file.part)}:${file.start}-${file.end}`)
+    ]))
   };
 };
 
@@ -8927,19 +8933,20 @@ var selectedAngles = (tokens, settings) => {
   }
   return angles;
 };
-var inapplicable = (angle, shape) => {
+var inapplicable = (angle, shape, uiFiles) => {
   if (angle === 15 && !shape.spec) return "no spec found";
   if (angle === 16 && !shape.tests) return "no tests in the diff";
   if (angle === 18 && !shape.ui) return "the task is not UI (ui-scope none, or --ui no)";
+  if (angle === 18 && uiFiles?.size === 0) return "no changed UI files in the diff";
   return void 0;
 };
 var roleGrade = (key, grades) => grades[key] ?? { tier: "pro", effort: "medium" };
-var partitionFinders = (partitions, angles, projectAngles, grades, hasTests) => partitions.flatMap(
+var partitionFinders = (partitions, angles, projectAngles, grades, hasTests, hasUi) => partitions.flatMap(
   (partition) => FINDER_KINDS.map((kind) => ({
     name: `${partition.name}-${kind}`,
     kind,
     role: KIND_ROLES[kind],
-    angles: angles.filter((angle) => KIND_ANGLES[kind].includes(angle) && (angle !== 16 || hasTests(partition))),
+    angles: angles.filter((angle) => KIND_ANGLES[kind].includes(angle) && (angle !== 16 || hasTests(partition)) && (angle !== 18 || hasUi(partition))),
     projectAngles: projectAngles.filter((angle) => angle.kind === kind).map((angle) => angle.name),
     partition: partition.name,
     ...roleGrade(kind, grades)
@@ -8960,10 +8967,11 @@ var planReview = (input) => {
   const grades = { ...DEFAULT_GRADES, ...input.grades };
   const selection = parseSelector(input.selector, input.shape);
   const wanted = selectedAngles(selection.tokens, input.angles);
+  const uiFiles = input.files && new Set(input.files.filter((file) => file.kind === "code" && file.countedLines > 0 && isUiPath(file.path)).map((file) => file.path));
   const skipped = [];
   const angles = ANGLES.filter((angle) => {
     if (!wanted.has(angle)) return false;
-    const reason = input.angles?.[angle]?.enabled === false ? "disabled in the project config" : inapplicable(angle, input.shape);
+    const reason = input.angles?.[angle]?.enabled === false ? "disabled in the project config" : inapplicable(angle, input.shape, uiFiles);
     if (reason !== void 0) skipped.push({ angle, reason });
     return reason === void 0;
   });
@@ -9002,7 +9010,8 @@ var planReview = (input) => {
       usedForCode,
       projectAngles,
       grades,
-      (partition) => input.files === void 0 || partition.files.some((path3) => testFiles.has(path3))
+      (partition) => input.files === void 0 || partition.files.some((path3) => testFiles.has(path3)),
+      (partition) => uiFiles === void 0 || partition.files.some((path3) => uiFiles.has(path3))
     ),
     deepening: wantsDeepening && n > 0 ? roleGrade("deepening", grades) : void 0,
     verify: roleGrade("verify", grades),
@@ -9488,7 +9497,7 @@ var buildReport = (root, options) => {
   const projectFiles2 = (kind) => plan.projectAngles.filter((angle) => angle.kind === kind).map((angle) => angle.file);
   const readsOf = (partition, kind, angles) => ({
     ...readsFor(pluginRoot, angles, projectFiles2(kind)),
-    diff: partsOf(partition, angles),
+    diff: kind === "ux" ? diffFiles?.ui[partition] ?? [] : partsOf(partition, angles),
     rules: kind === "conventions" ? rulesFor2(ruleInputs, filesOf(partition)) : []
   });
   const readers = plan.finders.map((finder) => [finder.name, readsOf(finder.partition, finder.kind, finder.angles)]);
