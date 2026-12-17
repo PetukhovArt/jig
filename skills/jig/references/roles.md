@@ -14,7 +14,7 @@
 - agent `jig:learning-triage` (`agents/learning-triage.md`, opus/high): jig factory only: sorts one improvement note.
 - agent `jig:lite-env-ready` (`agents/lite-env-ready.md`, sonnet/medium): prepares Lite fixtures.
 - agent `jig:lite-implementer` (`agents/lite-implementer.md`, opus/high): builds a Lite plan.
-- agent `jig:lite-planner` (`agents/lite-planner.md`, sonnet/medium): plans narrow tickets.
+- agent `jig:lite-planner` (`agents/lite-planner.md`, opus/high): plans narrow tickets.
 - agent `jig:lite-reviewer` (`agents/lite-reviewer.md`, sonnet/medium): reviews alone.
 - agent `jig:lite-verifier` (`agents/lite-verifier.md`, sonnet/high): checks Lite acceptance.
 - agent `jig:module-sketcher` (`agents/module-sketcher.md`, opus/high): jig module-design only: sketches one interface.

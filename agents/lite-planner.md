@@ -1,8 +1,8 @@
 ---
 name: lite-planner
 description: "plans narrow tickets."
-model: sonnet
-effort: medium
+model: opus
+effort: high
 maxTurns: 16
 tools: [Read, Glob, Grep, Bash, PowerShell]
 skills: [jig:worker]
