@@ -42,6 +42,15 @@ Lite never substitutes a mock or proxy for required real evidence. If actual sco
 
 ## Blueprint
 
+The harness owns the shared blueprint, role instructions and report contracts. The runner
+installs a version and applies project overrides. Keep tracker bindings, delivery targets,
+machine placement and provider accounts in the runner. A project supplies its own verification
+requirements. This lets one blueprint serve several repositories without copying its stages.
+
+On a runner with versioned installations, keep the same rule revision for a ticket through
+review and retries. Record the harness revision separately for replay. A snapshot of the
+compiled rules does not include the plugin files an agent reads.
+
 `blueprints/factory.json` is the factory in a form a runner compiles into its own rules; its format is `schema/blueprint.schema.json`, version `1`. It names roles and report schemas only, never a runner.
 
 - **States**: `work` (a stage runs when the ticket enters it), `human` (a gate waits for the owner), `end`.
