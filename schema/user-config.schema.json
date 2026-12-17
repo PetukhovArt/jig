@@ -13,6 +13,9 @@
         "type": "object",
         "additionalProperties": false,
         "properties": {
+          "max": { "$ref": "#/$defs/models" },
+          "pro": { "$ref": "#/$defs/models" },
+          "balanced": { "$ref": "#/$defs/models" },
           "deep": { "$ref": "#/$defs/models" },
           "standard": { "$ref": "#/$defs/models" },
           "fast": { "$ref": "#/$defs/models" }

@@ -215,7 +215,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:fixer](agents/fixer.md) | sonnet/high | jig mr-watching only: triages review threads. |
 | [jig:implementer](agents/implementer.md) | opus/high | jig factory only: builds an approved plan. |
 | [jig:journal-auditor](agents/journal-auditor.md) | sonnet/medium | jig afk-mode only: audits an unattended run. |
-| [jig:judge](agents/judge.md) | opus/medium | jig-review only: judges candidates. |
+| [jig:judge](agents/judge.md) | opus/high | jig-review only: judges candidates. |
 | [jig:learning-triage](agents/learning-triage.md) | opus/high | jig factory only: sorts one improvement note. |
 | [jig:lite-env-ready](agents/lite-env-ready.md) | sonnet/medium | prepares Lite fixtures. |
 | [jig:lite-implementer](agents/lite-implementer.md) | opus/high | builds a Lite plan. |
@@ -228,7 +228,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:poster](agents/poster.md) | haiku/low | jig-review-cycle only: posts as told. |
 | [jig:referee](agents/referee.md) | opus/high | jig coliseum only: cross-judges candidates. |
 | [jig:review-cycle-pass](agents/review-cycle-pass.md) | sonnet/high | jig-review-cycle only: runs one pass. |
-| [jig:review-runner](agents/review-runner.md) | sonnet/medium | jig-review and pre-review: runs one review. |
+| [jig:review-runner](agents/review-runner.md) | opus/medium | jig-review and pre-review: runs one review. |
 | [jig:splitter](agents/splitter.md) | opus/high | jig factory only: splits a task. |
 | [jig:test-reviewer](agents/test-reviewer.md) | sonnet/medium | jig-review only: finds wrong or redundant tests. |
 | [jig:triage](agents/triage.md) | opus/high | jig factory only: routes a ticket. |

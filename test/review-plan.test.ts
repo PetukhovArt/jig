@@ -31,8 +31,8 @@ describe('layout', () => {
   it('reviews a small diff like a large one: a behavior finder and a test-reviewer on full by default', () => {
     const plan = planReview({ lines: 40, shape: EVERY_SHAPE })
     expect([plan.path, plan.selection.input, plan.selection.source]).toEqual(['subagents', 'full', 'default'])
-    expect(layout(40)).toEqual(['p1-behavior:1+2+3+4+5+8+12+14+15:deep/high', 'p1-tests:16:standard/medium', 'p1-ux:18:standard/high'])
-    expect(layout(40, CODE_ONLY)).toEqual(['p1-behavior:1+2+3+4+5+8+12+14:deep/high'])
+    expect(layout(40)).toEqual(['p1-behavior:1+2+3+4+5+8+12+14+15:pro/high', 'p1-tests:16:balanced/medium', 'p1-ux:18:balanced/high'])
+    expect(layout(40, CODE_ONLY)).toEqual(['p1-behavior:1+2+3+4+5+8+12+14:pro/high'])
   })
 
   it('adds a conventions finder per partition only for the project angles of that kind', () => {
@@ -52,7 +52,7 @@ describe('layout', () => {
   it('leaves out angles the diff shape does not call for, and a finder left without angles', () => {
     const plan = planReview({ lines: 400, shape: CODE_ONLY })
     expect(plan.skipped.map((skip) => skip.angle)).toEqual([15, 16, 18])
-    expect(layout(0)).toEqual(['p1-behavior:15:deep/high', 'p1-tests:16:standard/medium'])
+    expect(layout(0)).toEqual(['p1-behavior:15:pro/high', 'p1-tests:16:balanced/medium'])
     expect(layout(400, CODE_ONLY, 'bugs').every((finder) => finder.includes('-behavior:'))).toBe(true)
   })
 
@@ -206,8 +206,8 @@ describe('numstat', () => {
 
 describe('project config', () => {
   it('reports a bad angle and tier with their paths, and lets a removed angle number or tier key pass without effect', () => {
-    expect(() => parseProjectConfig('{ "angles": { "19": {} }, "tiers": { "behavior": { "tier": "huge", "effort": "high" } } }', '.jig/review.jsonc')).toThrow(
-      '.jig/review.jsonc: $.angles["19"]: expected an angle number of 1, 2, 3, 4, 5, 8, 12, 14, 15, 16, 18 or a project angle name; $.tiers.behavior.tier: expected one of deep, standard, fast',
+    expect(() => parseProjectConfig('{ "angles": { "19": {} }, "tiers": { "behavior": { "tier": "max", "effort": "high" } } }', '.jig/review.jsonc')).toThrow(
+      '.jig/review.jsonc: $.angles["19"]: expected an angle number of 1, 2, 3, 4, 5, 8, 12, 14, 15, 16, 18 or a project angle name; $.tiers.behavior.tier: expected one of pro, balanced, fast',
     )
     expect(parseProjectConfig('{ "angles": { "17": { "enabled": false }, "13": { "severityCeiling": "Nit" } } }', '.jig/review.jsonc').angles).toEqual({})
     expect(parseProjectConfig('{ "angles": { "16": { "enabled": false } } }', '.jig/review.jsonc').angles).toEqual({ 16: { enabled: false } })
@@ -271,6 +271,19 @@ describe('buildReport on a repository', () => {
     expect(report.shape).toEqual({ tests: true, ui: false, newSourceFiles: 1, spec: false })
     expect(buildReport(root, { base: 'main', spec: false, agent: 'claude' }).shape.ui).toBe(true)
     expect(report.judge).toContainEqual({ finderModel: 'opus', judgeModel: 'sonnet', same: false })
+
+    const inventory = [
+      { id: 'vendor/top', tier: 'max' },
+      { id: 'vendor/primary', tier: 'pro' },
+      { id: 'vendor/secondary', tier: 'balanced', efforts: ['medium', 'high'] },
+    ]
+    write(root, '.jig/models.json', JSON.stringify({ inventories: { custom: inventory } }))
+    vi.stubEnv('MODEL_CATALOG_CONFIG', join(root, '.jig/models.json'))
+    const custom = buildReport(root, { base: 'main', spec: false, agent: 'custom', ui: 'no' })
+    expect(custom.finderModels['p1-behavior']).toBe('vendor/primary')
+    expect(custom.byEffort.low?.balanced).toBeUndefined()
+    expect(custom.byEffort.high?.max).toBeUndefined()
+    expect(custom.judge).toContainEqual({ finderModel: 'vendor/primary', judgeModel: 'vendor/secondary', same: false })
 
     const scoped = buildReport(root, { base: 'main', spec: false, agent: 'claude', paths: ['src/a.ts'], ui: 'no' })
 
@@ -404,7 +417,7 @@ describe('buildReport on a repository', () => {
     const finders = printed.filter((line) => line.startsWith('finder '))
     expect(finders).toHaveLength(4)
     expect(finders.every((line) => line.endsWith('· fresh, never a fork'))).toBe(true)
-    expect(finders[0]).toMatch(/^finder p1-behavior: partition p1 \(2 files, 200 lines, under src\/a, src\/b\) · behavior: angles 1\+2\+3\+4\+5\+8\+12\+14 · deep\/high opus/)
+    expect(finders[0]).toMatch(/^finder p1-behavior: partition p1 \(2 files, 200 lines, under src\/a, src\/b\) · behavior: angles 1\+2\+3\+4\+5\+8\+12\+14 · pro\/high opus/)
     expect(printed.find((line) => line.startsWith('cost estimate: '))).toMatch(/^cost estimate: ~\$\d+(\.\d)? · finders 4 × up to \d+k context × \d+ turns · list prices of opus;/)  })
 
   it('routes the standards an AGENTS.md links under docs/ to every conventions finder whose partition they cover', () => {

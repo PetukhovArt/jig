@@ -49,14 +49,14 @@ A finder's grade comes from its kind, not from its angles ([finders](../steps/04
 
 | Kind or role | Tier / effort |
 |---|---|
-| `behavior` (angles 1–5, 8, 12, 14, 15, and project angles of kind `behavior`) | deep / high |
-| `conventions` (project angles of kind `conventions` only) | standard / high |
-| `tests` (angle 16, agent `jig:test-reviewer`) | standard / medium |
-| `ux` (angle 18, agent `jig:finder`) | standard / high |
-| `verify` (agent `jig:judge`) | deep / medium |
-| `outcome` (agent `jig:outcome-checker`) | deep / medium |
-| `composer` (agent `jig:composer`) | standard / medium |
-| `deepening` (agent `jig:deepener`) | deep / high |
+| `behavior` (angles 1–5, 8, 12, 14, 15, and project angles of kind `behavior`) | pro / high |
+| `conventions` (project angles of kind `conventions` only) | balanced / high |
+| `tests` (angle 16, agent `jig:test-reviewer`) | balanced / medium |
+| `ux` (angle 18, agent `jig:finder`) | balanced / high |
+| `verify` (agent `jig:judge`) | pro / high |
+| `outcome` (agent `jig:outcome-checker`) | pro / medium |
+| `composer` (agent `jig:composer`) | balanced / medium |
+| `deepening` (agent `jig:deepener`) | pro / high |
 
 The verify judge takes another model of its tier than the finder whose candidates it judges ([verify](../steps/05-verify.md#judges)).
 

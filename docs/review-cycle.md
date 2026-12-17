@@ -57,7 +57,7 @@ The skill never schedules itself (`jig loop` is the journal improvement loop, no
 
 ## Cost
 
-A re-review is planned before its runner is spawned (`jig review-plan <base> --rereview --state <path>`): one that runs inline gets a fork of the orchestrator, which starts from its prompt cache; one with finders gets a fresh runner, since a fork cannot fan out. The scope counts only the branch's own changes since the last review, so a base merged into the branch does not inflate it.
+The cycle uses Balanced/high for the pass, fresh Pro/medium runners for first reviews and re-reviews, and Fast/low for posters. Resolve each role with `jig tiers --review --effort <effort>`. A host with fewer nesting levels can keep orchestration in a non-Max session. The scope counts only the branch's own changes since the last review, so a base merged into the branch does not inflate it.
 
 Each pass records its estimated cost with `jig review cost --record`; `jig review cost --report --by project` (or `--by week`) compares $ per 1000 diff lines and $ per thread across projects and over time, so a change to the process shows its effect ([commands](commands.md)).
 

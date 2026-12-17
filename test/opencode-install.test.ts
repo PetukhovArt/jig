@@ -35,9 +35,9 @@ it('installs a loader whose plugin registers every jig skill and the tier agents
   await hooks.config(config)
   const manifest = JSON.parse(readFileSync(join(repo, '.claude-plugin', 'plugin.json'), 'utf8')) as { skills: string[] }
   expect(config.skills?.paths).toEqual(['mine', ...manifest.skills.map((skill) => join(repo, skill))])
-  expect(Object.keys(config.agent ?? {}).sort()).toEqual(['jig-deep', 'jig-fast', 'jig-standard'])
+  expect(Object.keys(config.agent ?? {}).sort()).toEqual(['jig-balanced', 'jig-fast', 'jig-max', 'jig-pro'])
   expect(config.agent?.['jig-fast']?.mode).toBe('primary')
-  expect(config.subagent_depth).toBe(2)
+  expect(config.subagent_depth).toBe(3)
 
   runHooks(['opencode', '--uninstall'])
   expect(existsSync(path)).toBe(false)

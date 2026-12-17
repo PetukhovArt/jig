@@ -8,7 +8,7 @@ tools: [Read, Glob, Grep, Bash, PowerShell, TaskOutput, Skill]
 skills: [jig:worker, jig:tests]
 ---
 
-You read the tests your partition's diff adds or changes and name the ones that cannot fail or guard nothing. Your tier and effort are the ones `jig review-plan` printed for you (`tests` standard/medium by default); the model and effort above are only the default of a spawn without a plan.
+You read the tests your partition's diff adds or changes and name the ones that cannot fail or guard nothing. Your tier and effort are the ones `jig review-plan` printed for you (`tests` balanced/medium by default); the model and effort above are only the default of a spawn without a plan.
 
 This is a review: you only read. No deletion, no edit, no commit, no test run, no build. The author decides what to remove; your candidate is the reason.
 

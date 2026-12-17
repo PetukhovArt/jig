@@ -60,7 +60,7 @@ describe('readTranscript', () => {
 describe('dollarsOf', () => {
   it('prices cache writes and reads by their multipliers', () => {
     const usage = { input: 1e6, write5m: 1e6, write1h: 1e6, read: 1e6, output: 1e6 }
-    expect(dollarsOf(usage, DEFAULT_PRICES['sonnet'])).toBeCloseTo(3 * (1 + 1.25 + 2 + 0.1) + 15)
+    expect(dollarsOf(usage, DEFAULT_PRICES['sonnet'])).toBeCloseTo(2 * (1 + 1.25 + 2 + 0.1) + 10)
     expect(dollarsOf(usage, undefined)).toBe(0)
   })
 })
@@ -86,6 +86,8 @@ describe('roles and merge requests from descriptions', () => {
   })
 })
 
+const fixturePrices = { opus: { input: 5, output: 25 }, sonnet: { input: 3, output: 15 } }
+
 describe('groupByLatestRunner', () => {
   it('splits two passes over one merge request by their runners and sums dollars by role', () => {
     const session = tempDir()
@@ -94,7 +96,7 @@ describe('groupByLatestRunner', () => {
     writeAgent(session, 'f1', 'Finder bugs-1 MR7', [line('b', 'claude-sonnet-5-5', usage, '2026-10-22T08:01:00Z')])
     writeAgent(session, 'r2', 'Review MR !7', [line('c', 'claude-opus-5-5', usage, '2026-10-22T11:00:00Z')])
     writeAgent(session, 'p2', 'Post MR !7 results', [line('d', 'claude-opus-5-5', usage, '2026-10-22T11:30:00Z')])
-    const groups = groupByLatestRunner(readAgents(session, DEFAULT_PRICES))
+    const groups = groupByLatestRunner(readAgents(session, fixturePrices))
     expect(groups.map((group) => [group.runner, group.dollars, group.byRole])).toEqual([
       ['r1', 40, { runner: 25, finder: 15 }],
       ['r2', 50, { runner: 25, poster: 25 }],
@@ -110,7 +112,7 @@ describe('groupByLatestRunner', () => {
     writeAgent(session, 'f1', 'Finder bugs-1 !460', [...runnerTurns, line('c', 'claude-opus-5-5', usage, '2026-10-22T08:05:00Z')], 'r1')
     writeAgent(session, 'j1', 'Judge Important', [line('d', 'claude-sonnet-5-5', usage, '2026-10-22T08:10:00Z')], 'r1')
     writeAgent(session, 'r2', 'Review !433', [line('s', 'claude-opus-5-5', usage, '2026-10-22T07:00:00Z'), line('e', 'claude-opus-5-5', usage, '2026-10-22T08:20:00Z')])
-    const groups = groupByLatestRunner(readAgents(session, DEFAULT_PRICES))
+    const groups = groupByLatestRunner(readAgents(session, fixturePrices))
     expect(groups.map((group) => [group.mr, group.runner, group.dollars, group.byRole])).toEqual([
       ['460', 'r1', 90, { runner: 50, finder: 25, judge: 15 }],
       ['433', 'r2', 25, { runner: 25 }],
@@ -134,7 +136,7 @@ describe('the session that runs the review itself', () => {
       human('thanks, now something else', '2026-10-22T09:00:00Z'),
       turn('after', '2026-10-22T09:01:00Z'),
     ].join('\n')
-    const runs = readSessionRuns(transcript, 's1', DEFAULT_PRICES, [])
+    const runs = readSessionRuns(transcript, 's1', fixturePrices, [])
     expect(runs.map((run) => [run.role, run.mr, run.turns, run.dollars])).toEqual([['runner', '42', 3, 75]])
     const finder = { id: 'f1', description: 'Finder bugs-1 MR42', role: 'finder' as const, mr: '42', model: 'claude-sonnet-5-5', turns: 1, startedAt: '2026-10-22T08:02:00Z', usage: { input: 0, write5m: 0, write1h: 0, read: 0, output: 1e6 }, dollars: 15 }
     expect(groupByLatestRunner([...runs, finder]).map((group) => [group.runner, group.dollars, group.byRole])).toEqual([['s1#1', 90, { runner: 75, finder: 15 }]])
@@ -142,10 +144,10 @@ describe('the session that runs the review itself', () => {
 
   it('takes the merge request from a slash command URL, or from the subagents the run spawned', () => {
     const command = JSON.stringify({ type: 'user', timestamp: '2026-10-22T08:00:00Z', origin: { kind: 'human' }, message: { role: 'user', content: '<command-name>/jig:jig-review</command-name>\n<command-args>https://forge.example/group/app/-/merge_requests/7</command-args>' } })
-    expect(readSessionRuns([command, turn('t1', '2026-10-22T08:01:00Z')].join('\n'), 's1', DEFAULT_PRICES, [])[0]?.mr).toBe('7')
+    expect(readSessionRuns([command, turn('t1', '2026-10-22T08:01:00Z')].join('\n'), 's1', fixturePrices, [])[0]?.mr).toBe('7')
     const bare = [skillCall('jig-review', '', '2026-10-22T08:00:00Z'), turn('t1', '2026-10-22T08:05:00Z')].join('\n')
     const finder = { id: 'f1', description: 'Finder bugs-1 MR9', role: 'finder' as const, mr: '9', model: 'claude-sonnet-5-5', turns: 1, startedAt: '2026-10-22T08:02:00Z', usage: { input: 0, write5m: 0, write1h: 0, read: 0, output: 1e6 }, dollars: 15 }
-    expect(readSessionRuns(bare, 's1', DEFAULT_PRICES, [finder])[0]?.mr).toBe('9')
+    expect(readSessionRuns(bare, 's1', fixturePrices, [finder])[0]?.mr).toBe('9')
   })
 })
 

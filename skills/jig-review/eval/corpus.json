@@ -7,6 +7,7 @@
       "range": "main..feature",
       "mode": "review",
       "description": "evals/agent/review/fixture/REVIEW_TARGET.md",
+      "spec": "evals/agent/review/fixture/TASK.md",
       "mustFind": [
         {
           "where": "src/features/camera-settings/save-settings.ts:30",

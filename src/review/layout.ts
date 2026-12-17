@@ -1,3 +1,4 @@
+import { familyOf } from '../tiers/catalog/resolve.mjs'
 import { TIERS, type Tier } from '../tiers/tiers'
 import { groupFiles, partitionFiles, type Edge, type Group, type Partition, type PartitionFile } from './partition'
 
@@ -7,7 +8,7 @@ export const CEILINGS = ['Important', 'Nit'] as const
 export type Ceiling = (typeof CEILINGS)[number]
 
 export interface Grade {
-  tier: Tier
+  tier: Exclude<Tier, 'max'>
   effort: Effort
 }
 
@@ -50,14 +51,14 @@ export const SELECTOR_TOKENS = [...SPECIAL_TOKENS, ...Object.keys(TOKEN_ANGLES),
 const PRESETS: Readonly<Record<string, string | undefined>> = { full: undefined, quick: 'important' }
 
 export const DEFAULT_GRADES: Readonly<Record<string, Grade>> = {
-  behavior: { tier: 'deep', effort: 'high' },
-  conventions: { tier: 'standard', effort: 'high' },
-  tests: { tier: 'standard', effort: 'medium' },
-  ux: { tier: 'standard', effort: 'high' },
-  verify: { tier: 'deep', effort: 'medium' },
-  outcome: { tier: 'deep', effort: 'medium' },
-  composer: { tier: 'standard', effort: 'medium' },
-  deepening: { tier: 'deep', effort: 'high' },
+  behavior: { tier: 'pro', effort: 'high' },
+  conventions: { tier: 'balanced', effort: 'high' },
+  tests: { tier: 'balanced', effort: 'medium' },
+  ux: { tier: 'balanced', effort: 'high' },
+  verify: { tier: 'pro', effort: 'high' },
+  outcome: { tier: 'pro', effort: 'medium' },
+  composer: { tier: 'balanced', effort: 'medium' },
+  deepening: { tier: 'pro', effort: 'high' },
 }
 export const GRADE_KEYS = Object.keys(DEFAULT_GRADES)
 export const REMOVED_GRADE_KEYS: readonly string[] = ['flow']
@@ -213,7 +214,7 @@ const inapplicable = (angle: Angle, shape: Shape): string | undefined => {
 }
 
 const roleGrade = (key: string, grades: Readonly<Record<string, Grade>>): Grade =>
-  grades[key] ?? { tier: 'deep', effort: 'medium' }
+  grades[key] ?? { tier: 'pro', effort: 'medium' }
 
 const partitionFinders = (
   partitions: readonly Partition[],
@@ -356,13 +357,13 @@ export interface JudgeModel {
 
 export const judgeModels = (finderModels: readonly string[], verifyModels: readonly string[]): JudgeModel[] =>
   [...new Set(finderModels)].flatMap((finderModel): JudgeModel[] => {
-    const other = verifyModels.find((model) => model !== finderModel)
+    const other = verifyModels.find((model) => model !== finderModel && (!familyOf(model) || familyOf(model) !== familyOf(finderModel)))
     const first = verifyModels[0]
     if (other !== undefined) return [{ finderModel, judgeModel: other, same: false }]
     return first === undefined ? [] : [{ finderModel, judgeModel: first, same: true }]
   })
 
-export const isTier = (value: string): value is Tier => (TIERS as readonly string[]).includes(value)
+export const isTier = (value: string): value is Grade['tier'] => value !== 'max' && (TIERS as readonly string[]).includes(value)
 export const angleNumber = (key: string): Angle | undefined => {
   const value = Number(key)
   return Number.isInteger(value) && isAngle(value) ? value : undefined

@@ -6,6 +6,8 @@ The subagent path ([layout](01-prepare.md#layout)). This step is for you, the or
 
 **Required before verify.** The key is `root` plus mechanism ([finder output](04-finders.md#what-a-finder-returns)): candidates with one key collapse into one, even when they point at different lines of the chain. Keep the most concrete failure scenario and the root line; the other lines of the chain become evidence. Without `root` the key is the line. One defect reported by five finders at three different lines of one chain did not collapse under the key "line"; that is why `root` exists.
 
+Preserve each angle's evidence when merging. When angle 15 is selected and a bug also contradicts a quoted task requirement, keep the spec path, quote and contradicting line in the candidate. Give the judge both gate files. A missing caller can refute the bug path while the spec violation still passes its own rule gate. Report the surviving claim once under its proven angle.
+
 Several finders that raised one defect reach verify as ONE candidate: otherwise one defect eats the judge's budget twice and reaches the author as two threads. Record which finders and which models raised it: two models finding one defect independently is the strongest signal the run has.
 
 One line with **different** mechanisms: two candidates, never merged.
@@ -24,7 +26,7 @@ Read the head from the forge, never from the local checkout: `node "<root>/bin/j
 
 ## Layout lean
 
-Only when `jig review-plan` printed `layout: lean`: you judge every candidate; one judge subagent on another model takes only the `Important` ones.
+Only when `jig review-plan` printed `layout: lean`: you judge every candidate; only `Important` candidates get a second check.
 
 ### Judge yourself
 
@@ -36,7 +38,7 @@ Per candidate record what a judge returns: verdict, severity, `severity_class`, 
 
 No `CONFIRMED` `Important` after your own gates: no subagent; the output says `judge: you only (no Important candidate)`.
 
-One or more: spawn **one** judge subagent for all of them, agent `jig:judge`, fresh, in the foreground, on the model and grade `jig review-plan` printed (`candidates from <model A> → judge <model B>`; a tier with one model: the summary says `judge: same model as the finder`). Brief, in this order:
+Group Important candidates by the judge model printed for their finder. Spawn one fresh foreground `jig:judge` per group in sequence with that model and the plan's verify effort. On OpenCode use the tier whose model matches the judge. If no mapping exists, choose another non-Max family where possible. Report a same-model check honestly. Each judge gets only its group. Brief:
 
 1. the diff index `jig review-plan` printed under `diff files:` (the judge reads its candidates' files by their line ranges in the parts);
 2. the Important candidates with your evidence;
@@ -46,7 +48,7 @@ One or more: spawn **one** judge subagent for all of them, agent `jig:judge`, fr
 
 Never `sleep` and never poll its output.
 
-**Its verdict stands.** `CONFIRMED` by it: the item carries "two models". `REFUTED`: the candidate goes to the refuted list with the judge's reason. You still hold a quoted line it ignored: apply its verdict anyway and log the doubt as `runner disagrees: <id> · <reason>` ([output](08-output.md#output)). A severity it lowered stands with its `severity_gate`.
+**Its verdict stands.** `CONFIRMED` by it: the item carries "two models" only for distinct models. `REFUTED`: the candidate goes to the refuted list with the judge's reason. You still hold a quoted line it ignored: apply its verdict anyway and log the doubt as `runner disagrees: <id> · <reason>` ([output](08-output.md#output)). A severity it lowered stands with its `severity_gate`.
 
 ## Layout solo
 

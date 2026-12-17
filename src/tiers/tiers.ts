@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { catalog } from './catalog/resolve.mjs'
 import { parseArgs } from 'node:util'
 import { Validator, childPath } from '../core/config'
 import { parseJsonc } from '../core/jsonc'
 
 type Command = (args: string[]) => number | Promise<number>
 
-export const TIERS = ['deep', 'standard', 'fast'] as const
+export const TIERS = ['max', 'pro', 'balanced', 'fast'] as const
 export type Tier = (typeof TIERS)[number]
 export type TierMap = Partial<Record<Tier, string[]>>
 
@@ -36,20 +37,17 @@ const AGENT_OVERRIDE_ENV = 'JIG_AGENT'
 const DEFAULT_LABEL = '~/.jig/config.jsonc'
 const AGENT_ID = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
 const NO_MAPPING =
-  'no mapping: choose a model that fits the tier (deep = strongest reasoning, standard = balanced, fast = cheap mechanical work)'
+  'no mapping: choose a model that fits the tier (max = explicit only, pro = complex reasoning, balanced = everyday work, fast = mechanical work)'
 
-const DEFAULT_TIERS: Readonly<Record<string, TierMap>> = {
-  claude: { deep: ['opus', 'sonnet'], standard: ['sonnet'], fast: ['haiku'] },
-  codex: { deep: ['gpt-6.1-sol', 'gpt-6.1-terra'], standard: ['gpt-6.1-terra'], fast: ['gpt-6-luna'] },
-  agy: { deep: ['pro'], standard: ['flash'], fast: ['flash_lite'] },
-}
+export const canonicalTier = (key: string) => key === 'deep' ? 'pro' : key === 'standard' ? 'balanced' : key
 
 const AGENT_ENV: readonly { agent: string; vars: readonly string[] }[] = [
   { agent: 'claude', vars: ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT'] },
-  { agent: 'agy', vars: ['ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CLI_ALIAS', 'PLUGIN_ROOT'] },
-  { agent: 'cursor', vars: ['CURSOR_AGENT', 'CURSOR_VERSION'] },
+  { agent: 'agy', vars: ['ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CLI_ALIAS'] },
   { agent: 'codex', vars: ['CODEX_THREAD_ID', 'CODEX_SANDBOX', 'CODEX_SANDBOX_NETWORK_DISABLED'] },
   { agent: 'opencode', vars: ['OPENCODE'] },
+  { agent: 'cursor', vars: ['CURSOR_AGENT', 'CURSOR_VERSION'] },
+  { agent: 'agy', vars: ['PLUGIN_ROOT'] },
 ]
 
 const emptyUserConfig = (): UserConfig => ({ tiers: {}, prices: {} })
@@ -68,12 +66,13 @@ const readModels = (validator: Validator, value: unknown, path: string): string[
 }
 
 const readTierMap = (validator: Validator, value: unknown, path: string): TierMap | undefined => {
-  const object = validator.object(value, path, TIERS)
+  const object = validator.object(value, path, [...TIERS, 'deep', 'standard'])
   if (object === undefined) return undefined
   const map: TierMap = {}
   for (const tier of TIERS) {
-    if (!Object.hasOwn(object, tier)) continue
-    const models = readModels(validator, object[tier], childPath(path, tier))
+    const key = Object.hasOwn(object, tier) ? tier : Object.keys(object).find(name => canonicalTier(name) === tier)
+    if (!key) continue
+    const models = readModels(validator, object[key], childPath(path, key))
     if (models !== undefined) {
       map[tier] = models
     }
@@ -150,17 +149,37 @@ export const loadUserConfig = (env: NodeJS.ProcessEnv = process.env): LoadedUser
 }
 
 export const detectAgent = (flag: string | undefined, env: NodeJS.ProcessEnv = process.env): string => {
-  if (flag) return flag
-  const override = env[AGENT_OVERRIDE_ENV]?.trim()
-  if (override) return override
+  const id = flag?.trim() || env[AGENT_OVERRIDE_ENV]?.trim()
+  if (id === 'claude-code') return 'claude'
+  if (id === 'codex-cli') return 'codex'
+  if (id === 'antigravity' || id === 'antigravity-cli') return 'agy'
+  if (id) return id
   const match = AGENT_ENV.find(({ vars }) => vars.some((name) => Boolean(env[name])))
   return match?.agent ?? UNKNOWN_AGENT
 }
 
-export const resolveTiers = (agent: string, userConfig: UserConfig): TierMap | undefined => {
-  const merged: TierMap = { ...DEFAULT_TIERS[agent], ...userConfig.tiers[agent] }
-  return Object.keys(merged).length > 0 ? merged : undefined
+export const tierResolver = (agent: string, userConfig: UserConfig) => {
+  const select = catalog(agent)
+  return (effort: string, review = false): TierMap | undefined => {
+    const map: TierMap = {}
+    const pins = userConfig.tiers[agent]
+    for (const tier of TIERS) {
+      if (review && tier === 'max') continue
+      const model = select(tier, effort)
+      const list = pins?.[tier] ?? (model ? [model] : [])
+      for (const id of list) {
+        if (review && (pins?.max?.includes(id) || select.isMax(id))) {
+          throw new Error('Review excludes Max: ' + id + ' is mapped to ' + tier)
+        }
+      }
+      const compatible = list.filter(id => select.supports(id, effort))
+      if (compatible.length) map[tier] = compatible
+    }
+    return Object.keys(map).length ? map : undefined
+  }
 }
+
+export const resolveTiers = (agent: string, config: UserConfig) => tierResolver(agent, config)('medium')
 
 export const isUserMapped = (agent: string, userConfig: UserConfig): boolean => Object.hasOwn(userConfig.tiers, agent)
 
@@ -178,14 +197,17 @@ const formatTiers = (agent: string, tiers: TierMap | undefined): string => {
 }
 
 export const runTiers: Command = (args) => {
-  const { values } = parseArgs({ args, options: { agent: { type: 'string' }, json: { type: 'boolean' } }, strict: true })
+  const { values } = parseArgs({ args, options: { review: { type: 'boolean' }, effort: { type: 'string' }, agent: { type: 'string' }, json: { type: 'boolean' } }, strict: true })
+  if (values.effort && !['low', 'medium', 'high'].includes(values.effort)) throw new Error('Expected low, medium or high effort')
   const loaded = loadUserConfig()
   if (loaded.error !== undefined) {
     throw new Error(`${loaded.label}: ${loaded.error}`)
   }
   const agent = detectAgent(values.agent)
-  const tiers = resolveTiers(agent, loaded.config)
-  const output = values.json ? JSON.stringify({ agent, tiers: tiers ?? null }) : formatTiers(agent, tiers)
+  const tiers = tierResolver(agent, loaded.config)(values.effort ?? 'medium', values.review)
+  const output = values.json ? JSON.stringify({ agent, tiers: tiers ?? null }) : values.review && !tiers
+    ? 'agent: ' + agent + '\nno review mapping: select compatible pro, balanced and fast models explicitly. Max is excluded.'
+    : formatTiers(agent, tiers)
   process.stdout.write(`${output}\n`)
   return 0
 }

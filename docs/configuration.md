@@ -33,13 +33,13 @@ jig creates only `.jig/` in your project: `config.jsonc` goes to git, `config.lo
 
 ```jsonc
 {
-  "tiers": { "claude": { "deep": ["opus"], "standard": ["sonnet"], "fast": ["haiku"] } },
+  "tiers": { "claude": { "max": ["fable"], "pro": ["opus"], "balanced": ["sonnet"], "fast": ["haiku"] } },
   "prices": { "opus": { "input": 5, "output": 25 } }
 }
 ```
 
-- `tiers`: the models of each tier per agent (`jig tiers`), for example `"codex": { "deep": ["gpt-5.6-terra"] }` when your Codex account lists other models (`codex debug models`). `JIG_AGENT` names the agent when its environment variables do not.
-- `prices`: estimated US dollars per million tokens per model family, matched as a substring of the model id; replaces the built-in entry of that family (opus 5/25, sonnet 3/15, haiku 1/5). Cache writes cost ×1.25 of input (5-minute) or ×2 (1-hour), cache reads ×0.1. Used by `jig review cost` and by the cost estimate of `jig review-plan`; every figure they print is an estimate.
+- `tiers` pins IDs per host. `max` is explicit only. Review accepts `pro`, `balanced`, `fast` and maps old `deep` and `standard` to `pro` and `balanced`. `jig tiers --review --effort high` shows the eligible models. `JIG_AGENT` selects a host. The aliases `claude-code`, `codex-cli` and `antigravity` or `antigravity-cli` map to `claude`, `codex` and `agy` respectively. Codex and Antigravity query their CLI and fall back to the bundled snapshot on failure. Any host can supply `{"inventories":{"custom":[{"id":"local/solver","tier":"pro","efforts":["medium","high"]}]}}` and run `jig tiers --agent custom`. Shared family overrides in `~/.config/model-catalog/overrides.json` apply before jig pins.
+- `prices`: estimated US dollars per million tokens per model family, matched as a substring of the model id; replaces the built-in entry of that family. Cache writes cost ×1.25 of input (5-minute) or ×2 (1-hour), cache reads ×0.1. Used by `jig review cost` and by the cost estimate of `jig review-plan`; every figure they print is an estimate.
 
 ## Slots and worktrees
 

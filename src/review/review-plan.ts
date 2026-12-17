@@ -14,7 +14,7 @@ import { listWorktrees } from '../worktree/list'
 import { realPath } from '../core/proc'
 import { isLockfile } from '../catalog'
 import { fileSource, isTestFile } from '../catalog/languages'
-import { detectAgent, loadUserConfig, resolveTiers, type TierMap } from '../tiers/tiers'
+import { detectAgent, loadUserConfig, canonicalTier, tierResolver, type TierMap } from '../tiers/tiers'
 import { DIFF_PART_MAX_LINES, isUnreviewed, writeDiffFiles, type Audience, type DiffFiles } from './diff-files'
 import { estimateLine, estimateReview, finderReader, type Estimate } from './estimate'
 import { GROUP_NAME, importEdges, resolveGroups, type Edge, type GroupSpec, type Partition, type PartitionFile } from './partition'
@@ -208,9 +208,10 @@ const readGrades = (validator: Validator, value: unknown): Record<string, Grade>
     const path = childPath('$.tiers', key)
     const grade = validator.object(entry, path, ['tier', 'effort'])
     if (grade === undefined) continue
-    const tier = validator.string(grade['tier'], childPath(path, 'tier'))
+    const raw = validator.string(grade['tier'], childPath(path, 'tier'))
+    const tier = raw && canonicalTier(raw)
     const effort = validator.oneOf(grade['effort'], childPath(path, 'effort'), EFFORTS)
-    if (tier !== undefined && !isTier(tier)) validator.report(childPath(path, 'tier'), 'expected one of deep, standard, fast')
+    if (tier !== undefined && !isTier(tier)) validator.report(childPath(path, 'tier'), 'expected one of pro, balanced, fast')
     if (tier !== undefined && isTier(tier) && effort !== undefined) grades[key] = { tier, effort }
   }
   return grades
@@ -333,6 +334,7 @@ export interface ReviewPlanReport {
   maxParallel: number
   config: string | null
   agent: string
+  byEffort: Record<Grade['effort'], TierMap | undefined>
   models: TierMap | undefined
   finderModels: Record<string, string | undefined>
   judge: JudgeModel[]
@@ -462,7 +464,7 @@ const finderLines = (report: ReviewPlanReport): string[] => {
   if (plan.finders.length > 0 && report.policy !== null) lines.push(`partition policy (to every finder, brief item 7): ${policyText(report.policy)}`)
   for (const finder of plan.finders) {
     lines.push(
-      `finder ${finder.name}: partition ${finder.partition} (${partitionText(byName.get(finder.partition))}) · ${finder.kind}${finder.role === 'finder' ? '' : ` (role ${finder.role})`}: angles ${angleList([...finder.angles, ...finder.projectAngles])} · ${gradeText(finder, report.models)} · fresh, never a fork`,
+      `finder ${finder.name}: partition ${finder.partition} (${partitionText(byName.get(finder.partition))}) · ${finder.kind}${finder.role === 'finder' ? '' : ` (role ${finder.role})`}: angles ${angleList([...finder.angles, ...finder.projectAngles])} · ${gradeText(finder, report.byEffort[finder.effort])} · fresh, never a fork`,
     )
     lines.push(...diffLine(report.reads[finder.name]), ...rulesLine(report.reads[finder.name]))
   }
@@ -475,7 +477,7 @@ const finderLines = (report: ReviewPlanReport): string[] => {
 }
 
 export const formatReport = (report: ReviewPlanReport): string => {
-  const { plan, models } = report
+  const { plan, byEffort } = report
   const excluded = Object.entries(report.files.excluded)
     .filter(([, count]) => count > 0)
     .map(([kind, count]) => `${count} ${kind}`)
@@ -501,19 +503,21 @@ export const formatReport = (report: ReviewPlanReport): string => {
   ]
   if (plan.path === 'none') lines.push('finders: none (nothing to review)')
   if (plan.path === 'subagents') lines.push(RUNNER_LINE)
+  lines.push(`runner model: pro/medium ${byEffort.medium?.pro?.[0] ?? '(host selection)'} · poster: fast/low ${byEffort.low?.fast?.[0] ?? '(host selection)'}`)
+  if (report.rereview) lines.push(`reply judge: ${gradeText(plan.verify, byEffort[plan.verify.effort])}`)
   if (plan.grouping === 'pending') return [...lines, ...groupingLines(report)].join('\n')
   lines.push(...finderLines(report))
-  if (plan.deepening !== undefined) lines.push(`deepening: ${gradeText(plan.deepening, models)}`)
+  if (plan.deepening !== undefined) lines.push(`deepening: ${gradeText(plan.deepening, byEffort[plan.deepening.effort])}`)
   if (plan.judging === 'self') {
     lines.push('verify: no judge subagents; every finder proves its own candidates, you dedup and apply the verdicts')
   } else {
-    lines.push(`verify: you judge every candidate by the gate files; one judge subagent for the Important ones, ${plan.verify.tier}/${plan.verify.effort}`)
+    lines.push(`verify: you judge every candidate by the gate files; one judge per target model for Important candidates, ${plan.verify.tier}/${plan.verify.effort}`)
     for (const judge of report.judge) {
       lines.push(`  candidates from ${judge.finderModel} → judge ${judge.judgeModel}${judge.same ? ' (same model: one model in the tier)' : ''}`)
     }
     if (report.judge.length === 0) lines.push(`  judge: a ${plan.verify.tier} model other than the finder's`)
   }
-  lines.push(`outcome check: ${gradeText(plan.outcome, models)} · composer: ${gradeText(plan.composer, models)}`)
+  lines.push(`outcome check: ${gradeText(plan.outcome, byEffort[plan.outcome.effort])} · composer: ${gradeText(plan.composer, byEffort[plan.composer.effort])}`)
   if (plan.skipped.length > 0) {
     lines.push(`skipped angles: ${plan.skipped.map((skip) => `${skip.angle} (${skip.reason})`).join(', ')}`)
   }
@@ -640,9 +644,12 @@ export const buildReport = (root: string, options: ReportOptions): ReviewPlanRep
   const loaded = loadUserConfig()
   if (loaded.error !== undefined) throw new Error(`${loaded.label}: ${loaded.error}`)
   const agent = detectAgent(options.agent)
-  const models = resolveTiers(agent, loaded.config)
-  const finderModels = Object.fromEntries(plan.finders.map((finder) => [finder.name, models?.[finder.tier]?.[0]]))
-  const verifyModels = models?.[plan.verify.tier] ?? []
+  const resolve = tierResolver(agent, loaded.config)
+  const byEffort = { low: resolve('low', true), medium: resolve('medium', true), high: resolve('high', true) }
+  const models = byEffort.medium
+  const finderModels = Object.fromEntries(plan.finders.map((finder) => [finder.name, byEffort[finder.effort]?.[finder.tier]?.[0]]))
+  const verify = byEffort[plan.verify.effort]
+  const verifyModels = [...(verify?.[plan.verify.tier] ?? []), ...(plan.verify.tier === 'pro' ? verify?.balanced ?? [] : [])]
   const usedModels = Object.values(finderModels).filter((model): model is string => model !== undefined)
   const run = newRunId()
   const mode = options.mode ?? 'review'
@@ -693,6 +700,7 @@ export const buildReport = (root: string, options: ReportOptions): ReviewPlanRep
     config: project?.label ?? null,
     agent,
     models,
+    byEffort,
     finderModels,
     judge: plan.judging === 'self' ? [] : judgeModels(usedModels, verifyModels),
     run,

@@ -127,11 +127,12 @@ const runJig = (hook, payload, cwd) =>
   })
 
 const TIER_AGENTS = {
-  deep: 'strongest reasoning: synthesis, judging, design, root cause',
-  standard: 'balanced reasoning and cost: exploring, finding, fixing',
+  max: 'explicit requests outside review only',
+  pro: 'strongest reasoning: synthesis, judging, design, root cause',
+  balanced: 'balanced reasoning and cost: exploring, finding, fixing',
   fast: 'cheapest capable model: mechanical work',
 }
-const REVIEW_DEPTH = 2
+const REVIEW_DEPTH = 3
 
 const skillPaths = (root = ROOT) => {
   try {

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { detectAgent, loadUserConfig, resolveTiers, runTiers } from '../src/tiers/tiers'
+import { detectAgent, loadUserConfig, resolveTiers, runTiers, tierResolver } from '../src/tiers/tiers'
 
 const dirs: string[] = []
 
@@ -21,9 +21,15 @@ afterEach(() => {
 })
 
 describe('resolveTiers', () => {
+  it('migrates old keys and refuses Max disguised as a review tier', () => {
+    const { config } = loadUserConfig({ JIG_USER_CONFIG: userConfigFile('{"tiers":{"custom":{"deep":["one"],"standard":["two"]}}}') })
+    expect(tierResolver('custom', config)('high', true)).toEqual({ pro: ['one'], balanced: ['two'] })
+    config.tiers.custom = { pro: ['gpt-6.3-astra'] }
+    expect(() => tierResolver('custom', config)('high', true)).toThrow('Review excludes Max')
+  })
   it('replaces the built-in default per tier key, not per agent', () => {
     const tiers = resolveTiers('claude', { tiers: { claude: { fast: ['sonnet'] } }, prices: {} })
-    expect(tiers).toEqual({ deep: ['opus', 'sonnet'], standard: ['sonnet'], fast: ['sonnet'] })
+    expect(tiers).toEqual({ max: ['fable'], pro: ['opus'], balanced: ['sonnet'], fast: ['sonnet'] })
   })
 })
 
@@ -41,6 +47,9 @@ describe('loadUserConfig', () => {
 describe('detectAgent', () => {
   it('prefers the flag over the environment', () => {
     expect(detectAgent('codex', { CLAUDECODE: '1' })).toBe('codex')
+    expect(detectAgent('claude-code', { CODEX_THREAD_ID: '1' })).toBe('claude')
+    expect(detectAgent(undefined, { JIG_AGENT: 'antigravity' })).toBe('agy')
+    expect(detectAgent('other-cli', { CLAUDECODE: '1' })).toBe('other-cli')
   })
 
   it('prefers claude when Claude Code runs inside a Cursor terminal', () => {
@@ -54,7 +63,7 @@ describe('runTiers', () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true)
     expect(runTiers(['--agent', 'cursor'])).toBe(0)
     expect(write).toHaveBeenCalledWith(
-      'agent: cursor\nno mapping: choose a model that fits the tier (deep = strongest reasoning, standard = balanced, fast = cheap mechanical work)\n',
+      'agent: cursor\nno mapping: choose a model that fits the tier (max = explicit only, pro = complex reasoning, balanced = everyday work, fast = mechanical work)\n',
     )
   })
 })
