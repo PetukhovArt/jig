@@ -2,7 +2,7 @@
 name: lite-reviewer
 description: "reviews alone."
 model: sonnet
-effort: medium
+effort: high
 maxTurns: 20
 tools: [Read, Glob, Grep, Bash, PowerShell]
 skills: [jig:worker]

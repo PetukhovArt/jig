@@ -220,7 +220,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 | [jig:lite-env-ready](agents/lite-env-ready.md) | sonnet/medium | prepares Lite fixtures. |
 | [jig:lite-implementer](agents/lite-implementer.md) | opus/high | builds a Lite plan. |
 | [jig:lite-planner](agents/lite-planner.md) | opus/high | plans narrow tickets. |
-| [jig:lite-reviewer](agents/lite-reviewer.md) | sonnet/medium | reviews alone. |
+| [jig:lite-reviewer](agents/lite-reviewer.md) | sonnet/high | reviews alone. |
 | [jig:lite-verifier](agents/lite-verifier.md) | sonnet/high | checks Lite acceptance. |
 | [jig:module-sketcher](agents/module-sketcher.md) | opus/high | jig module-design only: sketches one interface. |
 | [jig:outcome-checker](agents/outcome-checker.md) | opus/medium | jig-review only: rechecks earlier findings. |
