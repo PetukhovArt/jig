@@ -255,6 +255,12 @@ var installAgyPlugin = (pluginRoot, targetDir) => {
   if (existsSync2(skillsSrc)) {
     cpSync(skillsSrc, skillsDst, { recursive: true });
   }
+  const binSrc = join2(pluginRoot, "bin");
+  const binDst = join2(targetDir, "bin");
+  rmSync(binDst, { recursive: true, force: true });
+  if (existsSync2(binSrc)) {
+    cpSync(binSrc, binDst, { recursive: true });
+  }
 };
 var uninstallAgyPlugin = (targetDir) => {
   if (!existsSync2(join2(targetDir, MARKER_FILE))) return false;

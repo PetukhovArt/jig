@@ -138,6 +138,13 @@ export const installAgyPlugin = (pluginRoot: string, targetDir: string): void =>
   if (existsSync(skillsSrc)) {
     cpSync(skillsSrc, skillsDst, { recursive: true })
   }
+
+  const binSrc = join(pluginRoot, 'bin')
+  const binDst = join(targetDir, 'bin')
+  rmSync(binDst, { recursive: true, force: true })
+  if (existsSync(binSrc)) {
+    cpSync(binSrc, binDst, { recursive: true })
+  }
 }
 
 export const uninstallAgyPlugin = (targetDir: string): boolean => {

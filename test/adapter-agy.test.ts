@@ -197,6 +197,8 @@ describe('agy plugin installer', () => {
     installAgyPlugin(ROOT, target)
     expect(existsSync(join(target, 'plugin.json'))).toBe(true)
     expect(existsSync(join(target, 'hooks.json'))).toBe(true)
+    expect(existsSync(join(target, 'bin', 'jig.mjs'))).toBe(true)
+    expect(readFileSync(join(target, 'bin', 'jig.mjs'), 'utf8')).toBe(readFileSync(join(ROOT, 'bin', 'jig.mjs'), 'utf8'))
     expect(existsSync(join(target, 'agents', 'triage.md'))).toBe(true)
     expect(existsSync(join(target, 'skills', 'jig', 'SKILL.md'))).toBe(true)
     expect(readFileSync(join(target, 'agents', 'triage.md'), 'utf8')).toContain('model: pro')
