@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util'
 import { Validator, childPath } from '../core/config'
 import { git, gitStatus, gitToplevel } from '../core/git'
 import { readJournal } from '../core/journal'
+import { testReasons } from '../rules/test-reason'
 import { scopeOf as uiScopeOf } from '../pre-mr/ui-requirements'
 import { createMatcher } from '../core/glob'
 import { parseJsonc } from '../core/jsonc'
@@ -656,7 +657,8 @@ export const buildReport = (root: string, options: ReportOptions): ReviewPlanRep
   const state = mode === 'review' && options.mergeRequest === true && options.noState !== true
   const pluginRoot = options.pluginRoot ?? resolvePluginRoot()
   const diffFiles =
-    plan.path === 'none' || pending ? null : writeDiffFiles(root, [diffBase, ...pathspec(diffPaths)], reviewDirOf(root, state), (path) => audienceOf(path, root, testPaths), plan.partitions)
+    plan.path === 'none' || pending ? null : writeDiffFiles(root, [diffBase, ...pathspec(diffPaths)], reviewDirOf(root, state), (path) => audienceOf(path, root, testPaths), plan.partitions,
+      mode === 'pre-mr' && shape.tests ? testReasons(root) : undefined)
   const partsOf = (partition: string | undefined, angles: readonly Angle[]): string[] => {
     if (diffFiles === null) return []
     const own = partition === undefined ? diffFiles.audiences : diffFiles.partitions[partition]

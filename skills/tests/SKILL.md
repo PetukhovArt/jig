@@ -9,7 +9,7 @@ metadata:
 # Tests
 
 - Default: no new test. Write one only if you can finish the sentence "this test fails when a developer <edit>, which breaks <behavior>" with a realistic edit.
-- Worth a test: a regression of a real bug, a contract between modules, an edge case with a high error cost, an integration with infrastructure, a state machine or invariant.
+- For each added case record the integration seam or contract, or the critical regression it catches, before review: `jig test-reason <file>:<line> contract|regression "<why>"`. For unsupported languages give the reason per case in the review brief.
 - Two imagined edits judge a test: break the behavior, it must fail; restructure the internals, it must still pass.
 - Search the existing tests of the unit first. Extend a table-driven case instead of adding a near duplicate.
 - Junk: no assertion or a trivial one (exists, truthy, does not throw); the expected value computed by or copied from the code under test (a table taken from its own mapping); a name its setup contradicts; mocking the unit under test; a mock that implements the asserted behavior; grepping source text; a negative case that passes for an unrelated reason.

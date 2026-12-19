@@ -36,6 +36,9 @@ export interface ReferenceDiff {
   sizeMismatch: boolean
 }
 
+export const pixelPercent = (diff: ReferenceDiff) =>
+  diff.differing > 0 && diff.ratio < 0.00005 ? '<0.01' : (diff.ratio * 100).toFixed(2)
+
 export interface StateResult {
   state: string
   failure?: string
@@ -61,6 +64,7 @@ export interface SkippedCombo {
 }
 
 export interface ProveResult {
+  exactFailed?: boolean
   branch: string
   generatedAt: string
   tree: string

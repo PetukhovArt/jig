@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { git } from '../src/core/git'
+import { runTestReason } from '../src/rules/test-reason'
 import { finderCount, gateFiles, judgeModels, planReview, stepsFor, type Layout, type Mode, type ProjectAngle, type Shape } from '../src/review/layout'
 import { buildReport, countLines, formatReport, parseNumstat, parseProjectConfig, readsFor, resolveLayout } from '../src/review/review-plan'
 
@@ -296,6 +297,33 @@ describe('buildReport on a repository', () => {
     expect(report.diffFiles?.dir.startsWith(tmpdir().replaceAll('\\', '/'))).toBe(true)
     expect(buildReport(root, { base: 'main', spec: false, agent: 'claude' }).run).not.toBe(report.run)
     expect(Object.keys(report.reads)).toEqual(['p1-behavior', 'p2-behavior', 'p2-tests'])
+  })
+
+  it('carries reasons for individual new cases into the local test review only', () => {
+    const root = mkdtempSync(join(tmpdir(), 'jig-review-plan-'))
+    dirs.push(root)
+    vi.stubEnv('JIG_USER_CONFIG', join(root, 'absent.jsonc'))
+    const run = (...args: string[]) => expect(git(['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], root).ok).toBe(true)
+    run('init', '-q', '-b', 'main')
+    const file = 'sum.test.ts'
+    write(root, file, "it('adds', f)\n")
+    run('add', '-A')
+    run('commit', '-qm', 'base')
+    const cases = "it('adds', f)\nit('loads', g)\nit('saves', h)\nconst example = \"it('fake', j)\"\n"
+    write(root, file, cases)
+    const parts = (mode: Mode) => buildReport(root, { base: 'HEAD', mode, spec: false, agent: 'claude' }).diffFiles?.audiences.tests.map(part => readFileSync(part, 'utf8')).join('')
+    expect(parts('pre-mr')).toContain('sum.test.ts:2 missing')
+    expect(parts('pre-mr')).toContain('sum.test.ts:3 missing')
+    expect(parts('pre-mr')).not.toContain('sum.test.ts:1 missing')
+    expect(parts('pre-mr')).not.toContain('sum.test.ts:4 missing')
+    runTestReason([file + ':2', 'contract', 'reader must reload saved records'], root)
+    write(root, file, '\n' + cases)
+    const local = parts('pre-mr')
+    expect(local).toContain('sum.test.ts:3 contract "reader must reload saved records"')
+    expect(local).toContain('sum.test.ts:4 missing')
+    expect(parts('review')).not.toContain('test-reason')
+    write(root, file, cases.replace('loads', 'retries'))
+    expect(parts('pre-mr')).toContain('sum.test.ts:2 missing')
   })
 
   it('writes the diff for subagents once, compact, in parts that keep each file whole and an index of line ranges', () => {

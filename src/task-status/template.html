@@ -69,6 +69,9 @@ time, .mono { font: 12px/1.5 var(--mono); color: var(--ink-3); font-variant-nume
 .runs li { padding: 2px 0; overflow-wrap: anywhere; }
 
 .inbox { margin-bottom: 32px; }
+.agents li { margin: 8px 0; overflow-wrap: anywhere; }
+.agents ol ol { padding-left: 16px; border-left: 2px solid var(--line); }
+.agents .mono { color: var(--ink-2); }
 .ask { padding: 16px; background: var(--card); border: 1px solid var(--accent); border-radius: 12px; margin-bottom: 14px; cursor: pointer; }
 .ask[aria-expanded="true"] { cursor: default; }
 .ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -145,6 +148,9 @@ const LABELS = {
     fromRun: run => `from run: ${run}`,
     steps: 'Steps',
     runs: 'Runs in this journal',
+    agents: 'Agents',
+    model: 'Model',
+    effort: 'Effort',
     runItem: (at, count) => `${at}, ${count} rows`,
     theme: 'Light or dark theme',
     open: 'Open questions',
@@ -181,6 +187,9 @@ const LABELS = {
     fromRun: run => `из прогона: ${run}`,
     steps: 'Шаги',
     runs: 'Прогоны в журнале',
+    agents: 'Агенты',
+    model: 'Модель',
+    effort: 'Глубина рассуждения',
     runItem: (at, count) => `${at}, строк: ${count}`,
     theme: 'Светлая или тёмная тема',
     open: 'Открытые вопросы',
@@ -302,6 +311,25 @@ const answersText = () => {
 };
 const COPIED_MS = 2500;
 
+const agentTree = agents => {
+  const children = new Map(agents.map(a => [a.id, []]));
+  const roots = [];
+  for (const agent of agents) (children.get(agent.parent) ?? roots).push(agent);
+  const seen = new Set();
+  const draw = a => {
+    if (seen.has(a.id)) return '';
+    seen.add(a.id);
+    const list = children.get(a.id).map(draw).join('');
+    const times = [a.startedAt, a.stoppedAt].map(ts => ts ? hm(ts) : '—').join(' → ');
+    const seconds = (Date.parse(a.stoppedAt) - Date.parse(a.startedAt)) / 1000;
+    const elapsed = seconds >= 0 ? new Intl.NumberFormat(L.locale, {style: 'unit', unit: 'second'}).format(seconds) : '';
+    const details = [times, elapsed, esc(a.id), a.parent && !children.has(a.parent) && '↑ ' + esc(a.parent),
+      a.model && L.model + ' ' + esc(a.model), a.effort && L.effort + ' ' + esc(a.effort)].filter(Boolean);
+    return `<li><strong>${esc(a.responsibility || a.id)}</strong><div class="mono">${details.join(' · ')}</div>${list ? '<ol>' + list + '</ol>' : ''}</li>`;
+  };
+  return [...roots, ...agents].map(draw).join('');
+};
+
 document.documentElement.lang = lang;
 const theme = localStorage.getItem('jig-task-status-theme');
 document.body.classList.toggle('light', theme === 'light');
@@ -319,6 +347,7 @@ document.getElementById('app').innerHTML = `<div class="page">
   </aside>
   <main class="feed" data-f="${filter}">
     ${openQuestions.length ? `<section class="inbox"><h2>${L.open} <span class="pill accent">${openQuestions.length}</span></h2>${openQuestions.map(askCard).join('')}</section>` : ''}
+    ${S.agents?.length ? `<section class="inbox agents"><h2>${L.agents} <span class="pill">${S.agents.length}</span></h2><ol>${agentTree(S.agents)}</ol></section>` : ''}
     <h2>${L.journal}</h2>
     ${rows.length ? `<div class="chips" role="toolbar">${FILTERS.filter(([, , count]) => count).map(([k, label, count]) => `<button type="button" data-f="${k}" aria-pressed="${filter === k}">${label} · ${count}</button>`).join('')}</div>
     ${[...rows].reverse().map(row => `<div class="ev ${kindOf(row)}"><time>${hm(row.ts)}</time><span class="ico">${ICON[kindOf(row)]}</span>${rowItem(row)}</div>`).join('')}` : `<p class="empty">${L.nothing}</p>`}

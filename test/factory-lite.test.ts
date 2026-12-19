@@ -89,7 +89,7 @@ describe('Lite delivery evidence', () => {
       const review = { ...common, base: head, head, verdict: 'clean', actOn: [] }
       const observed = { surface: 'real-dev', target: 'dev-a', fixtureId: 'running' }
       const ready = { ...common, head, fixtures: [{ ...observed, id: 'running', profile: required.profile, ownership: 'reused', evidence: 'live data' }] }
-      const item = { ...observed, item: 'HP-1', set: 'visible', check: 'replayed', result: 'passed' }
+      const item = { ...observed, item: 'HP-1', set: 'visible', check: 'replayed', detail: 'record restored', result: 'passed' }
       const verify = { ...common, head, verdict: 'PASS', items: [item] }
       const run = ([plan, second, readiness, verified]: object[]) => factoryEvidenceProblems({ plan, second, readiness, verified }, root, head, head)
       expect(run([plan, review, ready, verify])).toEqual([])
@@ -170,7 +170,7 @@ esac
       { ...common, profile: 'lite', card: 'ready', goal: 'small fix', doneWhen: 'new docs', validation: [{ kind: 'HP', id: 'HP-1', scenario: 'Open the docs' }] },
       { ...report, actOn: [], base, head: sha },
       { ...common, head: sha, fixtures: [] },
-      { ...common, head: sha, verdict: 'PASS', items: [{ item: 'HP-1', set: 'visible', check: 'replay', result: 'passed' }] },
+      { ...common, head: sha, verdict: 'PASS', items: [{ item: 'HP-1', set: 'visible', check: 'replay', detail: 'record restored', result: 'passed' }] },
     ].map((json, index) => {
       const file = resolve(dir, `report-${index}.json`)
       writeFileSync(file, JSON.stringify(json))

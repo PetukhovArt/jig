@@ -198,7 +198,7 @@ const formatTiers = (agent: string, tiers: TierMap | undefined): string => {
 
 export const runTiers: Command = (args) => {
   const { values } = parseArgs({ args, options: { review: { type: 'boolean' }, effort: { type: 'string' }, agent: { type: 'string' }, json: { type: 'boolean' } }, strict: true })
-  if (values.effort && !['low', 'medium', 'high'].includes(values.effort)) throw new Error('Expected low, medium or high effort')
+  if (values.effort && !['low', 'medium', 'high', 'xhigh', 'max'].includes(values.effort)) throw new Error('Expected low, medium, high, xhigh or max effort')
   const loaded = loadUserConfig()
   if (loaded.error !== undefined) {
     throw new Error(`${loaded.label}: ${loaded.error}`)

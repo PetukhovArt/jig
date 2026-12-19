@@ -34,7 +34,7 @@ const tagEnd = (text: string, from: number): number => {
   return i + 1
 }
 
-const markupRanges: RangeLexer = (text) => {
+const markupRanges = (text: string, visitTag?: (start: number, end: number) => void): Range[] => {
   const found: Range[] = []
   const lower = text.toLowerCase()
   const n = text.length
@@ -52,6 +52,7 @@ const markupRanges: RangeLexer = (text) => {
       continue
     }
     const bodyStart = tagEnd(text, i)
+    visitTag?.(i, bodyStart)
     const block = EMBEDDED_BLOCK.exec(lower.slice(i, i + 8))?.[1]
     if (block === undefined) {
       i = bodyStart
@@ -80,3 +81,32 @@ const vueRanges: RangeLexer = (text) => {
 export const lexMarkup = commentLexer(markupRanges)
 
 export const lexVue = commentLexer(vueRanges)
+
+const ATTRIBUTE = /(\s+)([^\s"'=<>]+)(\s*=\s*)(["'])(.*?)\4/gs
+const TECHNICAL = /^(?:class|style|id|ref|data-.*)$/i
+const DIRECTIVE = /^(?:v-|[@#])/
+const BINDING = /^(?:v-bind:|[:.])/
+const STRING_LITERAL = /^\s*(['"`])(?:\\.|(?!\1)[^\\\n])*\1\s*$/
+
+const labelSource = (source: string, vue: boolean): string => {
+  let result = ''
+  let offset = 0
+  markupRanges(source, (start, end) => {
+    result += source.slice(offset, start)
+    const tag = source.slice(start, end)
+    result += tag.replace(ATTRIBUTE, (attribute: string, space: string, name: string, equals: string, _quote: string, value: string) => {
+      const bound = vue && BINDING.test(name)
+      const key = bound ? name.replace(BINDING, '').split('.')[0] ?? '' : name
+      if (!TECHNICAL.test(key)) {
+        if (bound && STRING_LITERAL.test(value)) return space + key + '=' + value.trim() + (equals + value).replace(/[^\n]/g, '')
+        if (!bound && !(vue && DIRECTIVE.test(name))) return attribute
+      }
+      return attribute.replace(/[^\n]/g, ' ')
+    })
+    offset = end
+  })
+  return result + source.slice(offset)
+}
+
+export const vueLabelSource = (source: string): string => labelSource(source, true)
+export const markupLabelSource = (source: string): string => labelSource(source, false)

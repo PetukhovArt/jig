@@ -18,20 +18,22 @@ Terms: a **section** (`S1`, `S2` …) groups the scenarios of one happy path ins
 Every scenario and every list item has an ID, and the ID is the contract between the text, the run and the proof:
 
 - The replay step that drives the scenario in the running app (the named use case of the app control tool) carries the ID as its name.
-- Agent `jig:verifier` checks each ID by running it and records it in `jig pre-mr verdict` as `<id>: <check> -> <result>`; a worker's Evidence reports per ID the same way.
+- Agent `jig:verifier` checks each ID by running it and records it as one `items` row in `jig pre-mr verdict --report <file>`. Workers report evidence per ID.
 - The ID is unique in the catalog. In the default layout it is `<story folder>/<id in the title>`, for example `us-01/HP02-ALT-01`; a project scheme whose IDs are already unique uses them as they are.
 - An acceptance list uses `HP-1`, `ALT-1`, `EXC-1` …
 
 An ID never changes meaning. A changed behavior rewrites its scenario under the same ID; a removed one frees its ID only after its replay step is deleted.
+
+For each key guarantee in either form, name the measurable outcome and an independent observation that would expose a false success. A success banner alone cannot prove persistence. When no independent read is available, mark the guarantee unverified.
 
 ## Acceptance list
 
 One line per item: the ID, the action, the visible end state.
 
 ```
-HP-1   The user clicks "Stop": new records stop appearing, the button reads "Start".
-ALT-1  The user clicks "Start" after a stop: records missed while stopped appear on top.
-EXC-1  The server drops the connection: the banner "Connection lost" shows, the loaded records stay.
+HP-1   Save two records. A second session reads both IDs exactly once.
+ALT-1  Retry the same save after a timeout. A fresh export still lists each ID once.
+EXC-1  Save with an expired revision. The editor reports a conflict and a fresh read shows the other writer's revision unchanged.
 ```
 
 `HP` is the main path, `ALT` an alternative path to the same goal, `EXC` an error or refusal the user sees. Step lines follow [references/style.md](references/style.md) in one sentence. Done when every user-visible branch of the task is an item or named out of scope.

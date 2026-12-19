@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { git } from '../src/core/git'
-import { readJournal } from '../src/core/journal'
+import { appendJournal, readJournal } from '../src/core/journal'
 import { reportProblems } from '../src/hook/agent-report'
 import { preMr, skipVerify, type PreMrContext } from '../src/pre-mr/pre-mr'
 import { appendRow, journalLocation } from '../src/task-status/task-status'
@@ -52,6 +52,71 @@ afterEach(() => {
 })
 
 describe('jig pre-mr', () => {
+  it('rejects ambiguous legacy receipts before they can hide failed or unverified checks', () => {
+    const glued = Array.from({ length: 15 }, (_, i) => `HP-${i}: run -> ${i === 12 ? 'failed' : 'passed'}`).join(' ')
+    for (const proof of [glued, 'HP: run -> passed EXC: probe -> not checked', 'HP: run -> unknown', 'HP: run -> passed; ALT: missing', 'bare text']) {
+      expect(run(['verdict', 'PASS', proof]), proof).toBe(1)
+    }
+    expect(readJournal(root).map((entry) => entry.rule)).toEqual(Array(5).fill('invalid'))
+    write(root, 'src/a.ts', 'export const a = 2\n')
+    expect(run(['verdict', 'PASS', 'HP: run -> passed'])).toBe(0)
+    const receipt = readJournal(root).at(-1)
+    if (!receipt) throw new Error('missing receipt')
+    const { items, ts, ...legacy } = receipt
+    appendJournal(root, { ...legacy, message: glued, ts: new Date(Date.parse(ts) + 1).toISOString() })
+    out = []
+    expect(run(['main', '--json'])).toBe(1)
+    expect(JSON.parse(stdout())).toMatchObject({ ready: false, verdict: { status: 'FAIL' }, evidence: [] })
+  })
+
+  it('checks every row of the verifier report and preserves each result across the journal and factory boundary', () => {
+    vi.stubEnv('CLAUDE_PLUGIN_ROOT', resolve(__dirname, '..'))
+    write(root, 'src/a.ts', 'export const a = 2\n')
+    const items = Array.from({ length: 15 }, (_, i) => ({
+      item: `HP-${i}`, check: 'a -> b; c: d', result: 'passed', detail: 'x'.repeat(320),
+    }))
+    const report = { status: 'done', verdict: 'PASS', summary: 'run', evidence: [], notChecked: [], decisions: [], questions: [], items }
+    const privateDir = mkdtempSync(join(tmpdir(), 'jig-report-'))
+    dirs.push(privateDir)
+    const submit = (body: unknown) => {
+      write(privateDir, 'report.json', typeof body === 'string' ? body : JSON.stringify(body))
+      return run(['verdict', '--factory', '--report', join(privateDir, 'report.json')])
+    }
+    const last = items[14]
+    for (const invalid of [null, { ...last, result: 'failed' }, { ...last, check: '  ' }, { ...last, result: 'unknown' },
+      { ...last, items: [{ result: 'failed' }] }, { ...last, nested: { result: 'failed' } }, items[0]]) {
+      expect(submit({ ...report, items: [...items.slice(0, 14), invalid] })).toBe(1)
+    }
+    expect(submit({ ...report, items: [] })).toBe(1)
+    expect(readJournal(root).some((entry) => entry.items !== undefined || entry.message !== undefined)).toBe(false)
+    expect(submit(report)).toBe(0)
+    out = []
+    expect(run(['main', '--json'])).toBe(0)
+    const { evidence, verdict } = JSON.parse(stdout())
+    expect(evidence.map((entry: { item: string }) => entry.item)).toEqual(items.map((row) => row.item))
+    expect(verdict.items).toMatchObject(items)
+
+    expect(submit('{"summary":"private case",')).toBe(1)
+    out = []
+    expect(run(['main', '--json'])).toBe(1)
+    expect(JSON.parse(stdout())).toMatchObject({ ready: false, verdict: { status: 'FAIL' }, evidence: [] })
+
+    expect(submit({ ...report, status: 'issues', verdict: 'FAIL', items: [
+      ...items, { item: 'ALT', check: 'device', result: 'not checked', detail: 'offline' },
+      { item: 'private case', set: 'hidden', check: 'secret command', result: 'failed', detail: 'secret output' },
+    ] })).toBe(0)
+    expect(JSON.stringify(readJournal(root))).not.toMatch(/secret|private case/)
+    out = []
+    expect(run(['main', '--json'])).toBe(1)
+    expect(JSON.parse(stdout())).toMatchObject({
+      ready: false,
+      verdict: { status: 'FAIL', items: expect.arrayContaining([expect.objectContaining({ result: 'failed' })]) },
+      notChecked: expect.arrayContaining(['ALT: offline']),
+    })
+    expect(stdout()).not.toMatch(/secret|private case/)
+    expect(stdout()).toContain('Hidden checks')
+  })
+
   it('asks for no UI receipt without a ui section, but for a verdict on the current files', () => {
     write(root, 'src/App.vue', '<template><span /></template>\n')
 
@@ -60,15 +125,15 @@ describe('jig pre-mr', () => {
     expect(stderr()).toContain('- verdict: not recorded. Run: spawn agent `jig:verifier`')
     expect(stderr()).not.toContain('Verification level: full')
 
-    expect(run(['verdict', 'FAIL', 'AC1: span missing'])).toBe(0)
+    expect(run(['verdict', 'FAIL', 'AC1: unit test -> failed: span missing'])).toBe(0)
     err = []
     expect(run(['main'])).toBe(1)
     expect(stderr()).toContain('- verdict: FAIL at ')
 
-    expect(run(['verdict', 'PASS', 'AC1: span renders, unit test green'])).toBe(0)
+    expect(run(['verdict', 'PASS', 'AC1: unit test -> passed: span renders'])).toBe(0)
     out = []
     expect(run(['main'])).toBe(0)
-    expect(stdout()).toContain('Verdict: PASS (AC1: span renders, unit test green)')
+    expect(stdout()).toContain('Verdict: PASS (AC1: unit test -> passed: span renders)')
 
     write(root, 'src/App.vue', '<template><b /></template>\n')
     err = []
@@ -78,7 +143,7 @@ describe('jig pre-mr', () => {
 
   it('reads paths after -- from the current directory and refuses a scope with no changes', () => {
     write(root, 'src/a.ts', 'export const a = 2\n')
-    expect(run(['verdict', 'PASS', 'a is 2'])).toBe(0)
+    expect(run(['verdict', 'PASS', 'AC1: read a -> passed: 2'])).toBe(0)
 
     expect(run(['main', '--', 'a.ts'], join(root, 'src'))).toBe(0)
     expect(() => run(['main', '--', 'src/a.ts'], join(root, 'src'))).toThrow('nothing changed against main under src/src/a.ts')
@@ -91,13 +156,13 @@ describe('jig pre-mr', () => {
     expect(JSON.parse(stdout())).toMatchObject({ ready: false, verdict: { status: 'missing' }, ui: { state: 'no-ui-section' }, notChecked: ['UI: no ui section in .jig/config.jsonc'] })
 
     expect(skip(['--level', 'unit-test', '--why', 'no display'])).toBe(0)
-    expect(run(['verdict', 'PASS', 'AC1: span renders'])).toBe(0)
+    expect(run(['verdict', 'PASS', 'AC1: render -> passed'])).toBe(0)
     out = []
     expect(run(['main', '--json'])).toBe(0)
     expect(JSON.parse(stdout())).toMatchObject({
       ready: true,
       base: { ref: 'main' },
-      verdict: { status: 'PASS+NOTES', evidence: 'AC1: span renders' },
+      verdict: { status: 'PASS+NOTES', evidence: 'AC1: render -> passed' },
       notChecked: ['UI: no ui section in .jig/config.jsonc', 'checks waived at level unit-test (no display)'],
     })
   })
@@ -175,7 +240,7 @@ describe('verifier report schema', () => {
       decisions: [],
       questions: [],
       verdict: 'PASS',
-      items: [{ item: 'AC1', set: 'visible', check: 'vitest', result: 'passed' }],
+      items: [{ item: 'AC1', set: 'visible', check: 'vitest', result: 'passed', detail: '3 passed' }],
       ...overrides,
     }
     return `STATUS: ${body.status}\n\n\`\`\`json\n${JSON.stringify(body)}\n\`\`\`\n`
@@ -185,17 +250,17 @@ describe('verifier report schema', () => {
     expect(reportProblems(report({}), schema)).toEqual([])
     expect(reportProblems(report({ notChecked: ['live UI skipped'] }), schema)).toContain('$.notChecked: expected at most 0 items')
     expect(
-      reportProblems(report({ items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'not checked' }] }), schema),
+      reportProblems(report({ items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'not checked', detail: 'offline' }] }), schema),
     ).toContain('$.items[0].result: expected "passed"')
     expect(
       reportProblems(
-        report({ status: 'issues', verdict: 'PASS+NOTES', notChecked: ['live UI'], items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'not checked' }] }),
+        report({ status: 'issues', verdict: 'PASS+NOTES', notChecked: ['live UI'], items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'not checked', detail: 'offline' }] }),
         schema,
       ),
     ).toEqual([])
     expect(
       reportProblems(
-        report({ status: 'issues', verdict: 'PASS+NOTES', items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'failed' }] }),
+        report({ status: 'issues', verdict: 'PASS+NOTES', items: [{ item: 'AC1', set: 'visible', check: 'ui', result: 'failed', detail: 'missing label' }] }),
         schema,
       ),
     ).toContain('$.items[0].result: expected one of "passed", "not checked"')
@@ -268,7 +333,7 @@ describe('factory behavior proof', () => {
   it('allows an explicit non-behavior change without visiting the running app', () => {
     write(root, 'src/a.ts', 'export const a = 2\n')
     expect(run(['behavior', 'none', 'offline metric calculation'])).toBe(0)
-    expect(run(['verdict', 'PASS', 'unit checks -> passed'])).toBe(0)
+    expect(run(['verdict', 'PASS', 'AC1: unit checks -> passed'])).toBe(0)
     out = []
     expect(run(['main', '--factory', '--json'])).toBe(0)
     expect(JSON.parse(stdout()).breakIt).toEqual({ state: 'not-needed' })

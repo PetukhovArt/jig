@@ -90,6 +90,37 @@ describe('jig ui mockup', () => {
     expect(text).toContain('summary: 1 MISSING, 1 EXTRA, 1 NOT IN MOCKUP, 1 DUPLICATE, 1 TYPOGRAPHY')
   })
 
+  it('compares literal labels across revisions without counting template expressions as labels or duplicates', () => {
+    const file = 'src/comp/Panel.vue'
+    write(file, '<template><Panel :title="status" /></template>')
+    write('src/comp/view.ts', "export const FONT = { fontSize: 15 }\nexport const fill = 'brand.red'\n")
+    gitIn('add', 'src/comp')
+    gitIn('commit', '-q', '-m', 'binding')
+    const check = () => run('mockup', '1', '--component', 'comp', '--base', 'HEAD', '--role', 'Value=fontSize', 'src/comp')
+    const panel = `<template>
+      <Panel v-if="mode === 'compact'" :title="status"
+        :accentColor="colors['dark']" v-bind:data-id="idFor(item, 'row')"
+        v-bind:class="'inline small'" v-show="
+          canRead && status !== 'off'
+        "
+        :disabled="!hidden" @click="toggle(item)" class="wide bold"
+        :label="Save"
+        title="Save" />
+    </template>`
+    write(file, panel)
+    expect(check(), out.join('')).toBe(0)
+    out = []
+    write(file, panel.replace(':title="status"', `title="status" :hint="'Try again'" :title="\n'cancel'\n"`) + '\n<script setup>const label = "New item"</script>')
+    write('src/comp/Button.html', '<button class="wide bold" title="Save"></button>')
+    expect(check()).toBe(1)
+    expect(out.join('')).toMatch(/^NOT IN MOCKUP "status"/m)
+    expect(out.join('')).toMatch(/^NOT IN MOCKUP "Try again"/m)
+    expect(out.join('')).toMatch(/^NOT IN MOCKUP "New item"/m)
+    expect(out.join('')).toMatch(/^NOT IN MOCKUP "cancel"/m)
+    expect(out.join('')).toContain('4 NOT IN MOCKUP, 1 DUPLICATE')
+    expect(out.join('')).toMatch(/^DUPLICATE +"Save" +now 2×, was 0×/m)
+  })
+
   it('counts a color that a code name of a design token refers to, and reads the changed files when no path is given', () => {
     write('src/comp/view.ts', "export const FONT = { fontSize: 15 }\nexport const fill = 'brand.red'\n")
     expect(run('mockup', '1', '--component', 'comp', '--base', 'main', '--role', 'Value=fontSize')).toBe(0)

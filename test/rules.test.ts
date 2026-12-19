@@ -114,6 +114,9 @@ describe('deny once, then let the same call pass', () => {
     expect(first).toMatch(/^jig\/tests: the edit adds 1 test case\(s\) to src\/sum\.test\.ts\. Read the rules first, then repeat the same call — it will pass\./)
     expect(first).toContain(TEST_RULE_LINE)
     expect(gate('src/sum.test.ts', edits, defaultConfig()).reason).toBeUndefined()
+    const next = [{ before: '', after: "it('subtracts', () => {})\n" }]
+    expect(gate('src/sum.test.ts', next, defaultConfig()).reason).toContain('jig test-reason')
+    expect(gate('src/sum.test.ts', next, defaultConfig()).reason).toBeUndefined()
   })
 
   it('stays silent when the test gate is off', () => {

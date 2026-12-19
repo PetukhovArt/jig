@@ -8,6 +8,8 @@ import { git, gitStatus, gitToplevel } from '../core/git'
 import { appendJournal, readJournal, type JournalEntry, type JournalRecord } from '../core/journal'
 import { ensureJigDir, resolvePluginRoot } from '../core/paths'
 import { isObject } from '../core/validator'
+import { SchemaChecker } from '../core/json-schema'
+import { reportSchemaFile } from '../hook/agent-report'
 import { factoryEvidenceProblems } from '../blueprint/evidence'
 import { MAIN_AGENT } from '../core/state'
 import { requireScopedChanges, resolveBase, splitPathspec, toRootPaths, type FileStat } from '../review/review-plan'
@@ -15,8 +17,9 @@ import { logToActiveJournal } from '../task-status/task-status'
 import { listWorktrees } from '../worktree/list'
 import { councilRosterStamp } from '../ui/council/roster'
 import { formatRisk, isRiskLevel, RISK_HINT, riskFloor, riskJson, riskVerdict, type RiskVerdict } from './risk'
-import { factoryVerdictEvidence, type Evidence, verdictItems, verifierEvidence, verifierNotChecked } from './evidence'
+import { type Evidence, verdictEvidence, verifierEvidence, verifierNotChecked } from './evidence'
 import { liteWorktreeCoordinator } from '../review/factory-worktree'
+import { preMrCheck } from './open'
 import { externalReviewProof } from '../review/external-proof'
 import { breakItMinutes, scopeOf, SCOPE_HINT, uiRequirements } from './ui-requirements'
 
@@ -57,9 +60,9 @@ const isBreakIt = (entry: JournalRecord): boolean => entry.kind === 'break-it' |
 const WAIVED_BY_SKIP: ReadonlySet<string> = new Set<string>(['ui-matrix', 'ui-council'])
 
 export const VERDICTS = ['PASS', 'PASS+NOTES', 'FAIL'] as const
-const VERDICT_USAGE = `usage: jig pre-mr verdict [--factory] ${VERDICTS.join('|')} "<each acceptance item or scenario id: how it was checked and what it showed, or not checked and why>"`
+const VERDICT_USAGE = 'usage: jig pre-mr verdict [--factory] --report <verifier.json>'
 const BEHAVIOR_USAGE = 'jig pre-mr behavior changed|none "<reason>"'
-const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [--external-review <id>] [--lite-evidence <file>] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict <status> "<evidence>" | jig pre-mr risk <level> "<why>"'
+const PRE_MR_USAGE = 'usage: jig pre-mr [<base>] [--json] [--factory] [--external-review <id>] [--lite-evidence <file>] [-- <pathspec>...] | jig pre-mr behavior changed|none "<reason>" | jig pre-mr break-it "<result>" | jig pre-mr verdict [--factory] --report <verifier.json> | jig pre-mr risk <level> "<why>"'
 const SKIP_USAGE = `usage: jig skip-verify --level ${VERIFY_LEVELS.join('|')} --why "<reason>"`
 
 class UsageError extends Error {}
@@ -183,16 +186,24 @@ const branchView = ({ root, mergeBase, head, tree, files }: Omit<Evaluation, 're
   }
 }
 
+type Receipt = JournalRecord & ReturnType<typeof verdictEvidence>
+
 export type AgentVerdict =
   | { type: 'missing'; latest?: JournalRecord }
-  | { type: 'failed'; verdict: JournalRecord }
-  | { type: 'given'; verdict: JournalRecord; status: (typeof VERDICTS)[number]; skips: JournalRecord[] }
+  | { type: 'failed'; verdict: Receipt }
+  | { type: 'given'; verdict: Receipt; status: (typeof VERDICTS)[number]; skips: JournalRecord[] }
 
-export const evaluateVerdict = (evaluation: Evaluation): AgentVerdict => {
+export const evaluateVerdict = (evaluation: Evaluation, factory = false): AgentVerdict => {
   const { onBranch, isFresh } = branchView(evaluation)
   const verdicts = evaluation.records.filter((entry) => entry.kind === 'verdict')
-  const verdict = verdicts.find(isFresh)
-  if (verdict === undefined) return verdicts[0] === undefined ? { type: 'missing' } : { type: 'missing', latest: verdicts[0] }
+  const entry = verdicts.find(isFresh)
+  if (entry === undefined) return verdicts[0] === undefined ? { type: 'missing' } : { type: 'missing', latest: verdicts[0] }
+  let verdict: Receipt
+  try {
+    verdict = { ...entry, ...verdictEvidence(entry, factory) }
+  } catch {
+    return { type: 'failed', verdict: { ...entry, rule: 'FAIL', items: [], message: 'invalid verifier receipt; verify again with --report' } }
+  }
   if (verdict.rule === 'FAIL') return { type: 'failed', verdict }
   const skips = evaluation.records.filter((entry) => entry.kind === 'skip-verify' && onBranch(entry))
   return { type: 'given', verdict, status: verdict.rule === 'PASS' && skips.length === 0 ? 'PASS' : 'PASS+NOTES', skips }
@@ -347,9 +358,11 @@ const agentVerdictJson = (verdict: AgentVerdict) => {
     case 'missing':
       return { status: 'missing', ...(verdict.latest === undefined ? {} : { staleAt: verdict.latest.ts }) }
     case 'failed':
-      return { status: 'FAIL', evidence: verdict.verdict.message ?? '', at: verdict.verdict.ts }
     case 'given':
-      return { status: verdict.status, evidence: verdict.verdict.message ?? '', at: verdict.verdict.ts }
+      return {
+        status: verdict.type === 'failed' ? 'FAIL' : verdict.status,
+        evidence: verdict.verdict.message, items: verdict.verdict.items, at: verdict.verdict.ts,
+      }
   }
 }
 
@@ -362,7 +375,7 @@ const evidenceOf = (verdict: Verdict, agentVerdict: AgentVerdict): Evidence[] =>
 ]
 
 const notCheckedOf = (verdict: Verdict, agentVerdict: AgentVerdict): string[] => [
-  ...(agentVerdict.type === 'given' ? verifierNotChecked(agentVerdict.verdict) : []),
+  ...(agentVerdict.type === 'missing' ? [] : verifierNotChecked(agentVerdict.verdict)),
   ...(verdict.type === 'no-ui-section' ? ['UI: no ui section in .jig/config.jsonc'] : []),
   ...(verdict.type === 'skipped' ? verdict.gaps.map((gap) => `${gap.rule}: waived at level ${verdict.skip.rule ?? 'none'} (${verdict.skip.message ?? 'no reason given'})`) : []),
   ...(agentVerdict.type === 'given' ? agentVerdict.skips.map((skip) => `checks waived at level ${skip.rule ?? 'none'} (${skip.message ?? 'no reason given'})`) : []),
@@ -398,16 +411,14 @@ const check = (args: string[], ctx: PreMrContext): number => {
   if (positionals.length > 1 || (values['lite-evidence'] !== undefined && values.factory !== true)) throw new UsageError(PRE_MR_USAGE)
   const root = requireRoot(ctx.cwd)
   const paths = toRootPaths(root, ctx.cwd, split.paths ?? [])
+  const markReady = preMrCheck(root, values.factory === true, paths)
   const base = resolveBase(root, positionals[0], 'pre-mr', paths)
   const files = [...new Set([...base.stats.map((stat) => stat.path), ...untrackedPaths(root, paths)])]
   requireScopedChanges(paths, files.length, base.ref)
   const { head, tree } = snapshot(root)
   const evaluation = { root, mergeBase: base.mergeBase, head, tree, files, records: recordsOf(root), config: loadConfig(root) }
   const verdict = evaluate(evaluation)
-  const rawVerdict = evaluateVerdict(evaluation)
-  const agentVerdict = values.factory === true && rawVerdict.type !== 'missing'
-    ? { ...rawVerdict, verdict: { ...rawVerdict.verdict, message: factoryVerdictEvidence(rawVerdict.verdict.message ?? '') } }
-    : rawVerdict
+  const agentVerdict = evaluateVerdict(evaluation, values.factory === true)
   const risk = evaluateRisk(evaluation, base.stats)
   const behavior = behaviorProof(evaluation, values.factory === true)
   const coordinator = process.env['BERTH_AGENT_ID']
@@ -422,6 +433,7 @@ const check = (args: string[], ctx: PreMrContext): number => {
   const riskGap = lite && (risk.type !== 'rated' || risk.level !== 'low') ? 'Lite delivery requires a fresh low risk rating, including the project risk floor' : undefined
   const liteGap = scopeGap ?? riskGap ?? liteEvidenceGap(root, base.mergeBase, head, values['lite-evidence'], externalReview.profile, ctx.cwd)
   const isReady = liteGap === undefined && verdict.type !== 'missing' && agentVerdict.type === 'given' && behavior.state !== 'missing' && externalReview.state !== 'blocked'
+  if (isReady) markReady()
   const evidence = evidenceOf(verdict, agentVerdict).filter((entry) => behavior.state === 'not-needed' || entry.source !== 'break-it')
   if (behavior.state === 'recorded') evidence.push({ source: 'break-it', check: 'break-it', result: behavior.receipt.message ?? '', at: behavior.receipt.ts })
   if (values.json === true) {
@@ -535,34 +547,47 @@ const missingUiGaps = (root: string, snap: { head: string; tree: string }): Gap[
   return verdict.type === 'missing' ? verdict.gaps : []
 }
 
-const verdictContradiction = (status: (typeof VERDICTS)[number], evidence: string, root: string, snap: { head: string; tree: string }): string | undefined => {
-  if (status === 'FAIL') return undefined
-  const items = verdictItems(evidence)
-  const failed = items.filter((item) => item.result === 'failed').map((item) => item.item || item.check)
-  if (failed.length > 0) return `cannot record ${status}: evidence has failed items (${failed.join(', ')}); record FAIL`
-  const notChecked = items.filter((item) => item.result === 'not checked').map((item) => item.item || item.check)
-  if (status === 'PASS' && notChecked.length > 0) return `cannot record PASS: evidence has not-checked items (${notChecked.join(', ')}); use PASS+NOTES`
-  const gaps = missingUiGaps(root, snap)
-  if (gaps.length > 0) return `cannot record ${status}: missing UI receipts (${gaps.map((gap) => gap.rule).join(', ')}); record them or record FAIL`
-  return undefined
+const verifierReport = (path: string, head: string) => {
+  let report: unknown
+  try {
+    report = JSON.parse(readFileSync(path, 'utf8'))
+  } catch {
+    throw new Error('cannot read verifier report as JSON')
+  }
+  const errors = new SchemaChecker().violations(reportSchemaFile(resolvePluginRoot(), 'verifier'), report)
+  if (errors.length > 0) throw new Error(errors.join('; '))
+  if (!isObject(report) || typeof report['verdict'] !== 'string') throw new Error('missing verifier verdict')
+  if (report['head'] !== undefined && report['head'] !== head) throw new Error('verifier report is for a different HEAD')
+  return { rule: report['verdict'], items: report['items'] }
 }
 
 const recordVerdict = (args: string[], ctx: PreMrContext): number => {
   const factory = args[0] === '--factory'
   const [status, ...rest] = factory ? args.slice(1) : args
-  if (!isVerdict(status)) throw new UsageError(VERDICT_USAGE)
-  const evidence = textArgument(rest, VERDICT_USAGE)
+  const path = rest[0]
   const root = requireRoot(ctx.cwd)
-  const problem = verdictContradiction(status, evidence, root, snapshot(root))
-  if (problem !== undefined) {
-    ctx.io.err(`jig: ${problem}\n`)
+  ensureJigDir(root)
+  const snap = snapshot(root)
+  let shared: ReturnType<typeof verdictEvidence>
+  try {
+    if (status !== '--report' && !isVerdict(status)) throw new UsageError(VERDICT_USAGE)
+    if (status === '--report' && (!path || rest.length !== 1)) throw new UsageError(VERDICT_USAGE)
+    const receipt = status === '--report' && path ? verifierReport(resolve(ctx.cwd, path), snap.head)
+      : { rule: status, message: textArgument(rest, VERDICT_USAGE) }
+    shared = verdictEvidence(receipt, factory)
+    const gaps = shared.rule === 'FAIL' ? [] : missingUiGaps(root, snap)
+    if (gaps.length > 0) throw new Error(`cannot record ${shared.rule}: missing UI receipts (${gaps.map((gap) => gap.rule).join(', ')}); record them or record FAIL`)
+  } catch (error) {
+    preMrCheck(root, factory)
+    record(root, { kind: 'verdict', rule: 'invalid', ...snap })
+    if (isUsageError(error)) throw error
+    ctx.io.err(`jig: ${error instanceof Error ? error.message : String(error)}\n`)
     return EXIT_MISSING
   }
-  ensureJigDir(root)
-  const shared = factory ? factoryVerdictEvidence(evidence) : evidence
-  const entry = record(root, { kind: 'verdict', rule: status, message: shared, ...snapshot(root) })
-  mirror(root, `verdict:${status}`, { evidence: shared })
-  ctx.io.out(`jig: recorded verdict ${status} at ${entry.ts}; an edit to the branch's files makes it stale\n`)
+  const entry = record(root, { kind: 'verdict', ...shared, ...snap })
+  if (shared.rule === 'FAIL') preMrCheck(root, factory)
+  mirror(root, `verdict:${shared.rule}`, { evidence: shared.message })
+  ctx.io.out(`jig: recorded verdict ${shared.rule} at ${entry.ts}; an edit to the branch's files makes it stale\n`)
   return 0
 }
 

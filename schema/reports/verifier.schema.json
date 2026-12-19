@@ -18,11 +18,13 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["item", "check", "result"],
+            "additionalProperties": false,
+            "required": ["item", "check", "result", "detail"],
             "properties": {
               "item": { "type": "string", "minLength": 1, "description": "The acceptance item or scenario id" },
               "set": { "enum": ["visible", "hidden"], "description": "visible: the plan's Validation the implementer built to; hidden: a HID-<n> scenario it never saw" },
               "check": { "type": "string", "minLength": 1, "description": "The check run on it" },
+              "detail": { "type": "string", "minLength": 1, "description": "Observed output or the reason this check could not run" },
               "surface": { "enum": ["live-app", "real-dev", "mock"], "description": "Observed surface, not the one requested in the plan" },
               "target": { "type": "string", "minLength": 1, "description": "Rechecked fixture target, without secrets" },
               "fixtureId": { "type": "string", "minLength": 1 },
@@ -35,12 +37,13 @@
         }
       },
       "if": { "required": ["status"], "properties": { "status": { "enum": ["done", "issues"] } } },
-      "then": { "required": ["verdict"] }
+      "then": { "required": ["verdict"], "properties": { "items": { "minItems": 1 } } }
     },
     {
       "if": { "required": ["verdict"], "properties": { "verdict": { "const": "PASS" } } },
       "then": {
         "properties": {
+          "status": { "const": "done" },
           "notChecked": { "maxItems": 0 },
           "items": {
             "items": {
@@ -56,6 +59,7 @@
       "if": { "required": ["verdict"], "properties": { "verdict": { "const": "PASS+NOTES" } } },
       "then": {
         "properties": {
+          "status": { "const": "issues" },
           "items": {
             "items": {
               "properties": {
@@ -65,6 +69,10 @@
           }
         }
       }
+    },
+    {
+      "if": { "required": ["verdict"], "properties": { "verdict": { "const": "FAIL" } } },
+      "then": { "properties": { "status": { "const": "issues" } } }
     }
   ]
 }

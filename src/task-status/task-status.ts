@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { parseArgs } from 'node:util'
 import { gitCurrentBranch, gitShortSha } from '../core/git'
 import { ensureJigDir, jigPaths, resolveProjectRoot, toSlash } from '../core/paths'
 import { writeFileAtomic } from '../core/state'
 import template from './template.html'
+import { agentRow, agentsOf, isAgentRow } from './agents'
 
 type Command = (args: string[]) => number | Promise<number>
 
@@ -50,6 +52,7 @@ const LOG_FLAGS = new Map<string, 'why' | 'evidence' | 'result'>([
 ])
 const LOG_USAGE = 'usage: task-status log <phase> <decision> [--why <text>] [--evidence <text>] [--result <text>]'
 const PLAN_USAGE = 'usage: task-status plan <step> [<step>...]'
+const AGENT_USAGE = 'usage: task-status agent start <id> <responsibility> | stop <id> [--parent <id>] [--model <model>] [--effort <effort>]'
 
 class TaskStatusFailure extends Error {
   constructor(
@@ -139,6 +142,8 @@ export const logToActiveJournal = (projectRoot: string, input: RowInput, now: Da
   const location = journalLocation(projectRoot)
   const rows = readJournalRows(location.journal)
   if (rows === undefined || !isActive(rows, now)) return false
+  if (input.phase === 'agent' && input.result === 'stop' &&
+    !currentRunRows(rows).some(row => isAgentRow(row) && row.decision === input.decision && row.result === 'start')) return false
   appendRow(location.journal, input, now)
   return true
 }
@@ -174,6 +179,21 @@ const parseLog = (args: string[]): RowInput => {
   const isComplete = phase !== undefined && cleanCell(phase) !== '' && decision !== undefined && cleanCell(decision) !== ''
   if (!isComplete || rest.length > 0) throw usage(LOG_USAGE)
   return { phase, decision, ...options }
+}
+
+const parseAgent = (args: string[]): RowInput => {
+  const field = { type: 'string' } as const
+  try {
+    const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { parent: field, model: field, effort: field } })
+    const [action, id, responsibility] = positionals.map(cleanCell)
+    if (id && values.parent !== id && Object.values(values).every(value => value.trim())) {
+      if (action === 'start' && responsibility && positionals.length === 3) return agentRow(action, id, responsibility, values)
+      if (action === 'stop' && positionals.length === 2) return agentRow(action, id, '', values)
+    }
+  } catch (error) {
+    throw usage(`${error instanceof Error ? error.message : String(error)}. ${AGENT_USAGE}`)
+  }
+  throw usage(AGENT_USAGE)
 }
 
 const parsePlan = (args: string[]): string[] => {
@@ -249,7 +269,8 @@ export interface PageData {
 }
 
 export const renderPage = (data: PageData): string => {
-  const json = JSON.stringify(data, null, 2).replace(/</g, '\\u003c')
+  const agents = agentsOf(currentRunRows(data.rows))
+  const json = JSON.stringify(agents.length ? { ...data, agents } : data, null, 2).replace(/</g, '\\u003c')
   return template.replace(DATA_BLOCK, (_match, open: string, _body: string, close: string) => `${open}\n${json}\n${close}`)
 }
 
@@ -292,12 +313,13 @@ export const taskState = (location: JournalLocation, rows: readonly Row[]) => {
     journal: toSlash(location.journal),
     title: start?.decision ?? '',
     updatedAt: rows.at(-1)?.ts ?? '',
+    agents: agentsOf(runRows),
     steps: [...carried.map((step) => ({ ...step, carried: true })), ...runSteps],
     openQuestions: latestByDecision(runRows.filter((row) => row.phase === 'question'))
       .filter((row) => row.result === '' || /^open\b/i.test(row.result))
       .map((row) => ({ question: row.decision, why: row.why, at: row.ts })),
     decisions: runRows
-      .filter((row) => row.phase !== START_PHASE && row.phase !== STEP_PHASE && row.phase !== 'question')
+      .filter((row) => row.phase !== START_PHASE && row.phase !== STEP_PHASE && row.phase !== 'question' && !isAgentRow(row))
       .map(({ ts, ...row }) => ({ ...row, at: ts })),
   }
 }
@@ -316,8 +338,8 @@ const dispatch = (args: string[], now: Date): string => {
     write()
     return toSlash(location.journal)
   }
-  if (sub === 'log') {
-    const input = parseLog(rest)
+  if (sub === 'log' || sub === 'agent') {
+    const input = sub === 'agent' ? parseAgent(rest) : parseLog(rest)
     return record(() => appendRow(location.journal, input, now))
   }
   if (sub === 'plan') {
@@ -329,7 +351,7 @@ const dispatch = (args: string[], now: Date): string => {
     if (readJournalRows(location.journal) === undefined) throw noJournal(location)
     return toSlash(location.journal)
   }
-  throw usage(`unknown task-status subcommand ${sub ?? '(none)'}, expected log, plan, open, path or --json`)
+  throw usage(`unknown task-status subcommand ${sub ?? '(none)'}, expected log, agent, plan, open, path or --json`)
 }
 
 export const runTaskStatus: Command = (args) => {

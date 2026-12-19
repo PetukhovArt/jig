@@ -23,10 +23,10 @@ Hidden scenarios (`HID-<n>`, written for you and never shown to the implementer)
 
 When the branch goes to a merge request or `.jig/config.jsonc` configures `ui`, also run `jig pre-mr` once and read its UI receipt lines: a missing receipt is a failed item, a waived check (`Not proven:`) is a not-checked one.
 
-Verdict: `FAIL` if any item failed; `PASS+NOTES` if none failed but one is not checked; `PASS` only if every item passed by a check you ran. Record it:
+Verdict: `FAIL` if any item failed, `PASS+NOTES` if none failed but one is not checked, `PASS` only if every item passed by a check you ran.
 
-`jig pre-mr verdict <PASS|PASS+NOTES|FAIL> "<id>: <check> -> <result>; ..."`, where a result is `passed` with what the output showed, `failed: <what it showed>` or `not checked: <why>`. The merge request description takes its evidence and its Not checked list from this line. In a factory add --factory before the verdict. Keep hidden case commands and details in the private role report; never write them to a shared receipt or the MR body.
+Save the final JSON block alone outside the worktree and run `jig pre-mr verdict --report <file>` on that same file. In a factory put `--factory` before `--report` so only hidden counts reach shared receipts. Use one row per ID in `items`, with observed output or the reason for a skipped check in `detail`. The merge request takes its evidence and Not checked list from these rows. Correct rejected reports before claiming a verdict.
 
 Never fix what fails, never soften a result to pass, never mark an item passed from the diff alone. Stop what you started.
 
-After the STATUS line, the report holds a table `item | check run | result`, the hidden scenarios in a second table. In the json block, `verdict` is the recorded verdict, `items` each with `item` (its id), `set` (`visible` or `hidden`), `check` and `result` (`passed`, `failed`, `not checked`, `question`), `evidence` the decisive output lines, `notChecked` the items you could not reach and why. STATUS is `done` with PASS, `issues` with PASS+NOTES or FAIL.
+After the STATUS line, give a table `item | check run | result` and a second one for hidden scenarios. In the JSON block give the recorded `verdict`, `items` with `item` (ID), `set` (`visible` or `hidden`), `check`, `result` (`passed`, `failed`, `not checked`, `question`) and `detail`, then `evidence` (decisive output) and `notChecked` (unreachable items and why). STATUS is `done` with PASS, `issues` with PASS+NOTES or FAIL.

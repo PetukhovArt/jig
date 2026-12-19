@@ -20,7 +20,7 @@ For each test resource, search the tests for each of its top-level entries (keys
 
 When your brief lists `tests parts of the run`, search the other partitions' tests parts for a test of the same behavior as each subject; a match makes the weaker of the two a `redundant` candidate. Those parts hold no subjects of yours.
 
-For each subject:
+For each subject check its `test-reason` against the actual boundary or critical failure. List missing reasons by case in the report. An absent local record alone never disqualifies a test.
 
 1. Finish the sentence "this test fails when a developer <edit>, which breaks <behavior>". No realistic edit, or the sentence describes the implementation, not a behavior: a candidate. Check the behavior against the test's name: a setup that contradicts the name ("without X" that builds X) is a `wrong` candidate, whatever else it guards.
 2. Match it against the junk list of the angle file and skill `jig:tests`.

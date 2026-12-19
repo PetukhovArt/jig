@@ -6,7 +6,7 @@ import { toProjectPath } from '../core/paths'
 import type { EditPair, JigEvent, Outcome } from '../hook/types'
 import type { AgentAdapter } from './adapter'
 import { JIG_PROJECT_DIR } from './project-dir'
-import { absoluteOf, buildHookParser, isObject, readCurrent, text, type Json, type PathContext } from './shared'
+import { absoluteOf, buildHookParser, forgeCall, isObject, readCurrent, text, type Json, type PathContext } from './shared'
 
 const SHELL_CALL = 'shell'
 const FULL_TRANSCRIPT = 'transcript_full.jsonl'
@@ -109,9 +109,12 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
     case 'touch':
       return touchEvent(toolName, args, paths)
     case 'pre-shell': {
+      const forge = forgeCall(toolName, args)
+      if (forge) return forge
       const command = text(args, 'CommandLine')
       const event: JigEvent = { kind: 'pre-shell', callId: toolId ?? SHELL_CALL }
-      return command === undefined ? event : { ...event, command }
+      const cwd = text(args, 'Cwd')
+      return command === undefined ? event : { ...event, command, ...(cwd ? { cwd: absoluteOf(cwd, paths) } : {}) }
     }
     case 'post-shell': {
       const command = text(args, 'CommandLine') ?? ''
@@ -155,6 +158,7 @@ export const formatAgyOutcome = (kind: JigEvent['kind'], outcome: Outcome): stri
     case 'pre-edit':
     case 'pre-patch':
     case 'pre-shell':
+    case 'pre-forge':
     case 'pre-spawn':
       if (outcome.type === 'deny' || outcome.type === 'ask') {
         return JSON.stringify({ decision: outcome.type, reason: outcome.reason })

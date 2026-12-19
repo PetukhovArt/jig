@@ -113,10 +113,10 @@ const editedSource =
 
 const testSection = (input: GateInput): { text: string; hit: GateHit } | undefined => {
   const added = addedTestCases(input.file, input.edits, editedSource(input))
-  if (added <= 0 || !claimFirst(input, `test\n${input.file}`)) return undefined
+  if (added <= 0 || !claimFirst(input, `test\n${input.file}\n${JSON.stringify(input.edits)}`)) return undefined
   const head = `jig/tests: the edit adds ${added} test case(s) to ${input.file}. ${RETRY}`
   return {
-    text: `${head}\n\n${rulesText(input, 'tests', TEST_REMINDER)}`,
+    text: `${head}\nAfter editing, record each new case: jig test-reason <file>:<line> contract|regression "<why>".\n\n${rulesText(input, 'tests', TEST_REMINDER)}`,
     hit: { rule: 'jig/tests', message: `${added} new test case(s) in ${input.file}` },
   }
 }

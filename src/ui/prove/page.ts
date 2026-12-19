@@ -1,126 +1,130 @@
-import { describeSwitch, type Combo } from '../matrix'
-import { auditErrors, failuresOf, type AuditFinding, type AuditOutcome, type ComboResult, type ProveResult, type StateResult } from './result'
+import type { Combo } from '../matrix'
+import { auditErrors, failuresOf, pixelPercent, type AuditFinding, type ProveResult } from './result'
+import type { Report } from './report'
+import { SCRIPT, STYLE } from './viewer'
 
-const STYLE = `
-:root { color-scheme: light dark; --bg: #fff; --fg: #1b1f24; --muted: #59636e; --line: #d1d9e0; --card: #f6f8fa; --err: #b3261e; --warn: #8a5a00; --ok: #1a7f37; }
-@media (prefers-color-scheme: dark) { :root { --bg: #0d1117; --fg: #e6edf3; --muted: #9198a1; --line: #30363d; --card: #161b22; --err: #ff7b72; --warn: #e3b341; --ok: #56d364; } }
-* { box-sizing: border-box; }
-body { margin: 0 auto; max-width: 1400px; padding: 24px; background: var(--bg); color: var(--fg); font: 14px/1.5 system-ui, sans-serif; }
-h1, h2, h3 { margin: 0 0 8px; }
-h2 { margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
-code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
-.meta, figcaption, .muted { color: var(--muted); }
-.status-fail { color: var(--err); font-weight: 600; }
-.status-ok { color: var(--ok); font-weight: 600; }
-.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; align-items: start; }
-figure { margin: 0; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
-figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); }
-figcaption { margin-bottom: 6px; font-size: 12px; }
-table { width: 100%; margin: 8px 0 16px; border-collapse: collapse; }
-th, td { padding: 4px 8px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-th { color: var(--muted); font-weight: 600; }
-.sev-error { color: var(--err); font-weight: 600; }
-.sev-warn { color: var(--warn); }
-.manual, .notes, .deviations { padding: 8px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; }
-pre { margin: 0; white-space: pre-wrap; }
-`
+const html = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-const comboTitle = (combo: Combo): string =>
-  [
-    combo.target,
-    `${combo.width}${combo.height === undefined ? '' : ` x ${combo.height}`} px`,
-    combo.input,
-    `theme ${combo.theme}${combo.themeSwitch === undefined ? '' : ` (${describeSwitch(combo.themeSwitch)})`}`,
-    ...(combo.locale === undefined ? [] : [`locale ${combo.locale}`]),
-  ]
-    .filter((part): part is string => part !== undefined)
-    .join(' · ')
-
-const targetLabel = (finding: AuditFinding): string => {
-  const { target } = finding
-  const label = target.testid !== undefined ? `testid=${target.testid}` : (target.name ?? target.text ?? target.selector)
-  return `${target.role === undefined ? '' : `${target.role} `}${label}`
+function asset(path?: string) {
+  if (!path || !/(?:\.png|(?:^|\/)[^.\/]+)$/i.test(path) || /[:\\\x00-\x1f]/.test(path)) return ''
+  const parts = path.split('/')
+  return parts.some(part => !part || part === '..' || part === '.') ? '' : parts.map(encodeURIComponent).join('/')
 }
 
-const figure = (caption: string, path: string | undefined): string =>
-  path === undefined ? '' : `<figure><figcaption>${escapeHtml(caption)}</figcaption><a href="${escapeHtml(path)}"><img src="${escapeHtml(path)}" alt="${escapeHtml(caption)}" loading="lazy"></a></figure>`
+const size = (combo: Combo) => combo.width + (combo.height ? ' × ' + combo.height : '') + ' px'
 
-const percent = (ratio: number): string => `${(ratio * 100).toFixed(2)} %`
-
-const auditTable = (audit: AuditOutcome): string => {
-  const head = `<h4>${audit.kind === 'scene' ? 'scene audit' : 'layout audit'}: ${audit.errors} errors, ${audit.warnings} warnings${audit.scanned === undefined ? '' : `, ${audit.scanned} elements`}</h4>`
-  if (audit.note !== undefined) return `${head}<p class="muted">${escapeHtml(audit.note)}</p>`
-  if (audit.findings.length === 0) return `${head}<p class="muted">no findings</p>`
-  const shot = audit.shot === undefined ? '' : ` <a href="${escapeHtml(audit.shot)}">shot</a>`
-  const rows = audit.findings
-    .map(
-      (finding) =>
-        `<tr><td>${escapeHtml(finding.rule)}</td><td class="sev-${finding.severity}">${finding.severity}</td><td><code>${escapeHtml(targetLabel(finding))}</code></td><td>${escapeHtml(finding.detail)}</td><td>${shot}</td></tr>`,
-    )
-    .join('')
-  return `${head}<table class="audit"><thead><tr><th>rule</th><th>severity</th><th>target</th><th>detail</th><th>evidence</th></tr></thead><tbody>${rows}</tbody></table>`
+function targetName({ target }: AuditFinding) {
+  const id = target.testid ? 'testid=' + target.testid : target.name ?? target.text ?? target.selector
+  return target.role ? target.role + ' ' + id : id
 }
 
-const stateBlock = (state: StateResult): string => {
-  const images = [
-    figure('result', state.shot),
-    ...state.diffs.flatMap((diff) => [
-      figure(`reference ${diff.n}`, diff.reference),
-      figure(`diff map ${diff.n}: ${percent(diff.ratio)} of pixels differ${diff.sizeMismatch ? ', sizes differ' : ''}`, diff.map),
-    ]),
-    ...state.audits.map((audit) => (audit.findings.length > 0 ? figure(`${audit.kind} audit shot`, audit.shot) : '')),
-  ].join('')
-  const failure = state.failure === undefined ? '' : `<p class="status-fail">${escapeHtml(state.failure)}</p>`
-  const note = state.referenceNotes.map((entry) => `<p class="muted">${escapeHtml(entry)}</p>`).join('')
-  return `<article><h3>${escapeHtml(state.state)}</h3>${failure}${note}<div class="shots">${images}</div>${state.audits.map(auditTable).join('')}</article>`
-}
+const fold = (title: string, content: string) => content ? `<details><summary>${html(title)}</summary>${content}</details>` : ''
+const link = (path: string, title: string) => path ? `<a href="${path}">${html(title)}</a>` : ''
+const range = (name: string, title: string, start: number, min: number, max: number) =>
+  `<label>${title} <input name="${name}" type="range" min="${min}" max="${max}" value="${start}"><output>${start}%</output></label>`
 
-const comboBlock = (combo: ComboResult): string => {
-  const failures = failuresOf(combo).map((text) => `<p class="status-fail">${escapeHtml(text)}</p>`).join('')
-  return `<section class="combo" id="${escapeHtml(combo.id)}"><h2>${escapeHtml(comboTitle(combo.combo))}</h2>${failures}${combo.states.map(stateBlock).join('')}</section>`
-}
-
-export const renderPage = (result: ProveResult, deviations: string | undefined): string => {
+export const renderPage = (result: ProveResult, deviations: string | undefined, report: Report): string => {
+  const ru = report.lang === 'ru'
+  const t = (en: string, russian: string) => ru ? russian : en
+  const label = (id: string) => report.labels.get(id) ?? id
+  const missing = t('No data', 'Нет данных')
+  const frames = result.combos.flatMap(({ combo, states }) => states.map(state => {
+    const screen = report.screens.get(state.state) ?? combo.target
+    const resolution = [combo.target, size(combo), combo.locale].filter(Boolean).join(' · ')
+    const theme = label(combo.theme)
+    const title = [label(screen), label(state.state), resolution, theme].join(' · ')
+    return { combo, state, screen, resolution, theme, title }
+  }))
   const errors = result.combos.reduce((sum, combo) => sum + auditErrors(combo), 0)
-  const warnings = result.combos.reduce((sum, combo) => sum + combo.states.reduce((inner, state) => inner + state.audits.reduce((acc, audit) => acc + audit.warnings, 0), 0), 0)
-  const failed = errors > 0 || result.combos.some((combo) => failuresOf(combo).length > 0)
-  const status = failed ? `<p class="status-fail">${errors} audit errors, ${warnings} warnings</p>` : `<p class="status-ok">no audit errors, ${warnings} warnings</p>`
-  const notes = [
-    ...result.notes,
-    ...result.skipped.map((skipped) => `skipped ${comboTitle(skipped.combo)}: ${skipped.why}`),
-  ]
-  const manual =
-    result.manual.length === 0
-      ? ''
-      : `<section><h2>Check by hand</h2><div class="manual"><p class="muted">jig cannot drive these targets; the user proves them.</p><ul>${result.manual
-          .map((target) => `<li><code>${escapeHtml(target.name)}</code> (${escapeHtml(target.runtime)}${target.widths.length > 0 ? `, ${target.widths.join(', ')} px` : ''})</li>`)
-          .join('')}</ul></div></section>`
-  const deviationBlock = deviations === undefined ? '' : `<section><h2>Accepted deviations</h2><div class="deviations"><pre>${escapeHtml(deviations.trim())}</pre></div></section>`
-  const noteBlock = notes.length === 0 ? '' : `<section><h2>Notes</h2><div class="notes"><ul>${notes.map((note) => `<li>${escapeHtml(note)}</li>`).join('')}</ul></div></section>`
+  const failures = result.combos.flatMap(combo => failuresOf(combo).map(reason => combo.id + ' · ' + reason))
+  const warnings = frames.flatMap(({ state }) => state.audits).reduce((sum, audit) => sum + audit.warnings, 0)
+  const groups = new Map<string, { finding: AuditFinding; examples: number[] }>()
+  const issues = [...result.notes, ...result.skipped.map(item => item.id + ' · ' + item.why)]
+  const shots = frames.filter(({ state }) => asset(state.shot)).length
+  const compared = frames.filter(({ state }) => state.diffs.length).length
+  const manual = result.manual.map(item => `<code>${html(item.name)}</code> (${html(item.runtime)} ${html(item.widths.join(', '))})`).join(', ')
+  const articles = frames.map(({ combo, state, screen, resolution, theme, title }, i) => {
+    const shot = asset(state.shot)
+    const resultTitle = t('Capture', 'Снимок')
+    const refTitle = t('Reference', 'Макет')
+    const attrs = Object.entries({
+      screen: [screen, label(screen)], state: [state.state, label(state.state)],
+      resolution: [resolution, resolution], theme: [combo.theme, theme],
+    }).map(([key, pair]) => `data-${key}="${html(pair[0] ?? '')}" data-${key}-label="${html(pair[1] ?? '')}"`).join(' ')
+    const details = state.audits.map(audit => {
+      const rows = audit.findings.map(finding => {
+        const { rule, severity, detail } = finding
+        const key = JSON.stringify([rule, severity, detail])
+        const group = groups.get(key) ?? { finding, examples: [] }
+        group.examples.push(i)
+        groups.set(key, group)
+        return `<tr><td>${html(rule)}</td><td class="sev-${html(severity)}">${html(severity)}</td><td><code>${html(targetName(finding))}</code></td><td>${html(detail)}</td></tr>`
+      }).join('')
+      return `<p>${html(audit.kind)} · ${t('Scanned','Проверено элементов')} ${html(String(audit.scanned ?? '—'))} ${link(asset(audit.shot), t('Annotated shot','Снимок с отметками'))}</p>
+        ${audit.note ? '<pre>' + html(audit.note) + '</pre>' : ''}
+        ${rows ? `<div class="scroll"><table><thead><tr><th>${t('Rule','Правило')}</th><th>${t('Level','Уровень')}</th><th>${t('Target','Элемент')}</th><th>${t('Evidence','Данные')}</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`
+    }).join('')
+    const views = (state.diffs.length ? state.diffs : [undefined]).map(diff => {
+      const ref = asset(diff?.reference)
+      const compare = ref && diff ? `${link(ref, refTitle + ' ' + diff.n)} ${range('split',refTitle + ' ↔ ' + resultTitle,50,0,100)}` : ''
+      const overlay = ref ? `<img class="overlay" src="${ref}" alt="${refTitle}" loading="lazy"><span class="line"></span>` : ''
+      const map = diff ? fold(t('Difference map','Карта различий') + ' · ' + pixelPercent(diff) + '% · ' + diff.differing + ' / ' + diff.total,link(asset(diff.map), t('Open map','Открыть карту'))) : ''
+      return shot ? `<div class="row">${link(shot,resultTitle)}${compare}</div>
+        <figure tabindex="0" aria-label="${html(title)}"><div class="canvas"><img src="${shot}" alt="${html(title)}" loading="lazy">${overlay}</div></figure>${map}` : ''
+    }).join('')
+    issues.push(...state.referenceNotes.map(note => title + ' · ' + note))
+    const mismatch = state.referenceNotes.filter(note => note.includes('≠'))
+    const geometry = mismatch.length ? `<p class="warn">${t('Different dimensions. Comparison skipped.', 'Размеры отличаются. Сравнение пропущено.')} ${html(mismatch.join(', '))}</p>` : ''
+    const info = [combo.target, size(combo).replace('×','x'),combo.input,t('theme ','тема ') + combo.theme,combo.locale].filter(Boolean).join(' · ')
+    return `<article id="frame-${i}" tabindex="-1" ${attrs}${i ? ' hidden' : ''}>
+      ${state.failure ? '<p class="error">' + html(state.failure) + '</p>' : ''}
+      ${geometry}${views}${fold(t('Audit details','Подробности проверки'), '<small>' + html(info) + '</small>' + details)}</article>`
+  }).join('')
+  const problems = [...groups.values()].sort((a,b) => b.examples.length - a.examples.length).map(({ finding, examples }) => {
+    const links = [...new Set(examples)].map(i => `<a data-frame="${i}" href="#frame-${i}">${html(frames[i]?.title ?? '')}</a>`).join('<br>')
+    const rule = finding.rule === 'contrast' ? t('Contrast','Контраст') : finding.rule
+    const ratio = finding.rule === 'contrast' ? /^([\d.]+:1), below ([\d.]+:1)/.exec(finding.detail) : null
+    const title = ratio ? ratio[1] + t(' below ', ' при норме ') + ratio[2] : finding.detail
+    const level = finding.severity === 'error' ? t('Error · ','Ошибка · ') : ''
+    return fold(`${level}${rule} × ${examples.length} · ${title}`, (ratio ? '<p>' + html(finding.detail) + '</p>' : '') + links)
+  }).join('')
+  const failed = errors || failures.length || result.exactFailed
+  const incomplete = !shots || issues.length || manual || compared < shots
+  const headline = failed ? t('Checks failed','Есть ошибки') : incomplete ? t('Some checks remain open','Проверка неполная') :
+    warnings ? t('Review the warnings','Есть предупреждения') : t('No audit errors','Ошибок аудита нет')
+  const filters = Object.entries({screen:t('Screen','Экран'),state:t('State','Состояние'),resolution:t('Resolution','Разрешение'),theme:t('Theme','Тема')})
+    .map(([key,title]) => `<label>${title}<select name="${key}"></select></label>`).join('')
   return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
-<title>UI evidence: ${escapeHtml(result.branch)}</title>
+<html lang="${report.lang}">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${t('UI report','Проверка интерфейса')} · ${html(result.branch)}</title>
 <style>${STYLE}</style>
-</head>
-<body>
 <header>
-<h1>UI evidence <code>${escapeHtml(result.branch)}</code></h1>
-<p class="meta">generated ${escapeHtml(result.generatedAt)}${result.reference === undefined ? ', no reference' : `, reference: ${escapeHtml(result.reference)}`}${result.root === undefined ? '' : `, audit root: ${escapeHtml(result.root)}`}</p>
-<p>${result.combos.length} combinations proven.</p>
-${status}
-<nav>${result.combos.map((combo) => `<a href="#${escapeHtml(combo.id)}">${escapeHtml(combo.id)}</a>`).join(' · ')}</nav>
+<small>Jig / ${t('UI report','Проверка интерфейса')}</small>
+<h1>${headline}</h1>
+<div class="row stats">
+<span>${t('Captures','Кадры')} <strong>${shots}</strong></span>
+<span>${t('Compared','Сравнено с макетом')} <strong>${compared} / ${shots}</strong></span>
+<span>${t('Audit errors','Ошибки аудита')} <strong>${errors}</strong></span>
+<span class="warn">${t('Warnings','Предупреждения')} <strong>${warnings}</strong></span>
+</div>
+${failures.map(text => '<p class="error">' + html(text) + '</p>').join('')}
+${result.exactFailed ? '<p class="error">' + t('Exact match not proven','Точное совпадение не подтверждено') + '</p>' : ''}
+${issues.some(text => text.includes('≠')) ? '<p class="warn">' + t('Dimensions differ. Incompatible pairs excluded.', 'Размеры отличаются. Пары с разной геометрией исключены.') + '</p>' : ''}
+${result.skipped.length ? '<p class="warn">' + t('Missing combinations','Нет результатов по комбинациям') + ' · ' + result.skipped.length + '</p>' : ''}
+${manual ? '<p>' + t('Check manually','Проверить вручную') + ' · ' + manual + '</p>' : ''}
+<p><b>${t('Independent UI review','Независимое UI-ревью')}</b> · ${html(report.review || missing)}</p>
+<p><b>${t('Static comparison','Статическая сверка')}</b> · ${html(report.mockup || missing)}</p>
+${report.decisions ? '<p><b>' + t('Decisions','Решения') + '</b> · ' + html(report.decisions) + '</p>' : ''}
+${fold(t('Deviations and decisions','Отклонения и решения'), deviations ? '<pre>' + html(deviations) + '</pre>' : '')}
+${problems}
+${fold(t('Skipped and notes','Пропуски и примечания') + ' · ' + issues.length,issues.map(text => '<p>' + html(text) + '</p>').join(''))}
 </header>
-${noteBlock}
-${result.combos.map(comboBlock).join('\n')}
-${manual}
-${deviationBlock}
-</body>
-</html>
-`
+${frames.length ? `<section><div class="filters">${filters}</div>
+<div class="row">${range('zoom',t('Zoom','Масштаб'),100,50,300)}<small id="current" aria-live="polite"></small></div>
+${articles}</section>` : ''}
+<footer><small>${html(result.branch)} · ${html(result.generatedAt)}</small>
+${fold(t('Sources','Источники'),html([result.reference,result.root,result.tree].filter(Boolean).join(' · ')))}</footer>
+<script>${SCRIPT}</script>
+</html>`
 }

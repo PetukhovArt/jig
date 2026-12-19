@@ -21,12 +21,12 @@ Restate the goal, the done check (can pass or fail; none given: propose one), th
 
 ## While working
 - A skill a step or a `Skills:` line names: invoke it first (`jig:<name>` through the host's skill tool, else read `<root>/skills/<name>/SKILL.md`). Invoke also a discipline whose trigger in the index below matches your next action.
-- When a step names an agent `jig:<name>`, spawn that agent type with your brief: goal, scope, file pointers. Its model, effort and ground rules are in `<root>/agents/<name>.md`; a host without plugin agents spawns a subagent whose prompt begins `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.` (and the SKILL.md of each other skill in its `skills:`), on the tier of the file's model (`opus` pro, `sonnet` balanced, `haiku` fast; `jig tiers` for the models; OpenCode's `task` tool takes `subagent_type: jig-<tier>`). Its report starts with `STATUS:`; act on the status, check its `evidence`; `notChecked` is unproven.
+- Spawn named agents with goal, scope and paths. Without plugin agents start the brief with `Read <root>/agents/<name>.md and <root>/skills/worker/SKILL.md and follow them.` Include its other `skills:`. Use the file's tier (opus pro, sonnet balanced, haiku fast, OpenCode `jig-<tier>`). Respect human choices and host limits. Default effort: setup and collection medium, implementation high, complex design and disputed judgments highest advertised for that model (`jig tiers --effort <level>`). Inherit fixed effort. Check `STATUS:` and evidence. `notChecked` stays unproven.
 - Naming a type, field or term, a growing if/else on one shape, an ADR-level decision: skill `jig:domain-model`.
 - Code crossing a function boundary: `flows/feature/module-design.md` first.
-- **App control**: a tool that starts the app, acts as the user on elements they see, replays the step a scenario ID names (skill `jig:to-gherkin`) and takes screenshots. Pick it by environment; use the app's own runtime and port. None: `skip: no app control`.
-- **A check never takes the user's focus** (keyboard, mouse, a window they watch): headless, or an unactivated window behind others. A check that must take it: hitl asks first; afk skips it, finishes the rest, runs `jig skip-verify --level <what ran> --why "the check would take the user's screen"` and ends the report with the checks left and whether to run them now.
-- **Where the app runs**: never in a checkout where another agent writes meanwhile; a lone writer uses its own. Otherwise a slot (`jig slot show <n> <branch>`, skill `jig-slots`), which shows commits only: commit first.
+- **App control** starts the app on its own runtime and port, drives visible controls, replays scenario IDs (skill `jig:to-gherkin`) and takes screenshots. Unavailable: `skip: no app control`.
+- **Never take focus.** Check headless or behind other windows. Otherwise hitl asks, afk runs other checks, records `jig skip-verify --level <what ran> --why "would take focus"` and reports pending checks.
+- **Where the app runs**: a lone writer's checkout or a committed slot (`jig slot show <n> <branch>`, skill `jig-slots`), never alongside another writer.
 - A hook denial: fix the cause it names, never work around it.
 
 ## Disciplines

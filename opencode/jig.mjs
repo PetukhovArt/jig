@@ -10,6 +10,7 @@ const BIN = join(ROOT, 'bin', 'jig.mjs')
 const EDIT_TOOLS = { edit: 'Edit', write: 'Write', multiedit: 'MultiEdit', apply_patch: 'apply_patch', patch: 'apply_patch' }
 const TOUCH_TOOLS = { read: 'Read', grep: 'Grep', glob: 'Glob', list: 'Glob' }
 const SHELL_TOOLS = { bash: 'Bash' }
+const CREATE_REQUEST = /(^|_)create_(pull|merge)_request$/
 
 const TIMEOUTS = { 'session-start': 15, compact: 10, 'user-prompt-submit': 10, 'pre-edit': 10, 'pre-shell': 10, 'post-edit': 30, touch: 10, 'post-shell': 10, stop: 120 }
 
@@ -38,17 +39,20 @@ const toClaudeInput = (tool, args = {}) => {
     new_string: args.newString,
     content: args.content,
     command: args.command,
+    workdir: args.workdir,
     pattern: args.pattern,
     path: args.path,
   })
 }
 
 const toClaudeCall = (tool, args) => {
+  if (CREATE_REQUEST.test(tool)) return { tool_name: tool, tool_input: args }
   const name = EDIT_TOOLS[tool] ?? TOUCH_TOOLS[tool] ?? SHELL_TOOLS[tool]
   return name === undefined ? undefined : { tool_name: name, tool_input: toClaudeInput(tool, args) }
 }
 
 const hooksFor = (tool) => {
+  if (CREATE_REQUEST.test(tool)) return { before: 'pre-shell' }
   if (Object.hasOwn(EDIT_TOOLS, tool)) return { before: 'pre-edit', after: 'post-edit' }
   if (Object.hasOwn(SHELL_TOOLS, tool)) return { before: 'pre-shell', after: 'post-shell' }
   if (Object.hasOwn(TOUCH_TOOLS, tool)) return { after: 'touch' }

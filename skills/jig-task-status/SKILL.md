@@ -8,11 +8,12 @@ disable-model-invocation: true
 
 The trail is one append-only TSV journal per branch: `.jig/runs/<branch>/task-status.tsv`, kept out of git. A reviewer who stepped away reads it, or the page built from it, and follows the evidence.
 
-CLI: `node "<root>/bin/jig.mjs" task-status <log|plan|open|path>`. `<root>` is the plugin root: `${CLAUDE_PLUGIN_ROOT}` when the agent sets it, otherwise the directory two levels above this file.
+CLI: `node "<root>/bin/jig.mjs" task-status <log|agent|plan|open|path>`. `<root>` is the plugin root: `${CLAUDE_PLUGIN_ROOT}` when the agent sets it, otherwise the directory two levels above this file.
 
 - `task-status log <phase> <decision> [--why <text>] [--evidence <text>] [--result <text>]` appends one row. Quote each value. Columns: `ts`, `phase`, `decision`, `why`, `evidence`, `result`; the CLI turns tabs and line breaks into spaces and keeps backslashes, so a Windows path stays intact.
 - `task-status plan "<step>" ["<step>" ...]` appends a `todo` step row for each title the run has no step row for yet.
 - `task-status open [--lang en|ru] [--no-browser]` builds `task-status.html` next to the journal and opens it. It is a snapshot: run it again for newer rows.
+- For each delegate, run `task-status agent start <id> "<responsibility>" [--parent <id>]` at spawn and `task-status agent stop <id>` on return in the coordinator's checkout. Use the host ID to join automatic hook events, otherwise a unique run-local ID. Pass `--model` and `--effort` on either event only for values the host reports as actual. Omit unknowns and requested defaults.
 - `task-status path` prints the journal path; exit 1 when the branch has no journal yet.
 
 ## Procedure

@@ -28,6 +28,11 @@ export const text = (object: Json, key: string): string | undefined => {
   return typeof value === 'string' ? value : undefined
 }
 
+export const forgeCall = (name: string | undefined, args: Json, interactive = false): JigEvent | undefined => {
+  if (!/(^|_)create_(pull|merge)_request$/.test(name ?? '')) return undefined
+  return { kind: 'pre-forge', source: text(args, 'head') ?? text(args, 'source_branch'), interactive }
+}
+
 export const readCurrent = (absolutePath: string): string => {
   try {
     return readFileSync(absolutePath, 'utf8')
@@ -40,7 +45,7 @@ export const absoluteOf = (raw: string, paths: PathContext): string => (isAbsolu
 
 export const parseJson = (raw: string): unknown => {
   try {
-    return JSON.parse(raw)
+    return JSON.parse(raw.replace(/^\uFEFF/, ''))
   } catch {
     return undefined
   }

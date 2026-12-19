@@ -1,6 +1,6 @@
-import { join } from 'node:path'
+import { languageFor } from '../../catalog/languages'
 import { git } from '../../core/git'
-import { readText } from '../text'
+import { changedLines, isOnChangedLine } from '../../tools/tool'
 import { flattenTree, normText, type FlatNode, type Tree } from '../tree'
 import { isTestFile, location, parseRoles, sizesInCode, type CodeColors, type CodeFile } from './code'
 import type { SizeToken } from '../tokens'
@@ -215,29 +215,7 @@ const geometrySection = (ctx: Context): string[] => {
   return out
 }
 
-interface AddedLine {
-  file: string
-  text: string
-}
-
 const pathspec = (paths: readonly string[]): string[] => (paths.length > 0 ? ['--', ...paths] : [])
-
-const addedLines = (root: string, base: string, paths: readonly string[]): AddedLine[] => {
-  const added: AddedLine[] = []
-  const diff = git(['-c', 'core.quotePath=false', 'diff', '--unified=0', '--no-color', base, ...pathspec(paths)], root)
-  let current: string | null = null
-  for (const line of diff.stdout.split('\n')) {
-    if (line.startsWith('+++ ')) current = line.slice(6)
-    else if (line.startsWith('+') && current !== null && !isTestFile(current)) added.push({ file: current, text: line.slice(1) })
-  }
-  const untracked = git(['-c', 'core.quotePath=false', 'ls-files', '--others', '--exclude-standard', ...pathspec(paths)], root)
-  for (const file of untracked.stdout.split('\n').filter((entry) => entry !== '' && !isTestFile(entry))) {
-    const content = readText(join(root, file))
-    if (content === undefined) continue
-    for (const line of content.split(/\r?\n/)) added.push({ file, text: line })
-  }
-  return added
-}
 
 const baseCodeOf = (root: string, base: string, paths: readonly string[], code: readonly CodeFile[]): CodeFile[] => {
   const deleted = git(['-c', 'core.quotePath=false', 'diff', '--name-only', '--diff-filter=D', base, ...pathspec(paths)], root)
@@ -248,41 +226,51 @@ const baseCodeOf = (root: string, base: string, paths: readonly string[], code: 
   })
 }
 
-const occurrences = (label: string, source: readonly CodeFile[]): string[] => {
-  const hits: string[] = []
-  const quoted = new RegExp(`(['"\`])${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\1`)
-  for (const { file, lines } of source) lines.forEach((line, index) => { if (quoted.test(line)) hits.push(location(file, index)) })
-  return hits
-}
-
 const isVisibleString = (label: string, before: string): boolean => {
   if (!/\p{L}/u.test(label) || PATH_LIKE.test(label)) return false
   return UI_KEY.test(before) || !IDENTIFIER_LIKE.test(label)
 }
 
+interface LabelHit {
+  file: string
+  index: number
+}
+
+const labelHits = (code: readonly CodeFile[]): Map<string, LabelHit[]> => {
+  const hits = new Map<string, LabelHit[]>()
+  for (const { file, lines } of code) {
+    const source = languageFor(file)?.labelSource?.(lines.join('\n')).split('\n') ?? lines
+    source.forEach((line, index) => {
+      for (const match of line.matchAll(/(['"`])((?:\\.|(?!\1)[^\\])*)\1/g)) {
+        const label = match[2] ?? ''
+        if (label.includes('${') || label.length < 2 || !isVisibleString(label, line.slice(0, match.index))) continue
+        const places = hits.get(label) ?? []
+        places.push({ file, index })
+        hits.set(label, places)
+      }
+    })
+  }
+  return hits
+}
+
 const labelsSection = (ctx: Context): string[] => {
   const { input, nodes, counts } = ctx
-  const out = ['', '## labels the change adds']
-  const added = addedLines(input.root, input.base, input.paths)
-  const baseCode = baseCodeOf(input.root, input.base, input.paths, input.code)
+  const out: string[] = []
+  const changed = changedLines(input.root, input.code.map(({ file }) => file), input.base)
+  const previous = labelHits(baseCodeOf(input.root, input.base, input.paths, input.code))
   const mockTexts = nodes.map((node) => node.text).filter(Boolean).map((sample) => normText(sample.replace(/\{\/?\w+\}|\*\*/g, '')))
   const inMockup = (label: string): boolean => {
     const wanted = normText(label)
     return mockTexts.some((sample) => sample === wanted || ` ${sample} `.includes(` ${wanted} `))
   }
-  const labels = new Map<string, string>()
-  for (const { file, text: line } of added) {
-    for (const match of line.matchAll(/(['"`])((?:\\.|(?!\1).)*?)\1/g)) {
-      const label = match[2] ?? ''
-      if (label === '' || label.includes('${') || label.length < 2) continue
-      if (!isVisibleString(label, line.slice(0, match.index ?? 0))) continue
-      if (!labels.has(label)) labels.set(label, file)
-    }
-  }
   let kept = 0
-  for (const [label, file] of labels) {
-    const after = occurrences(label, input.code)
-    const before = occurrences(label, baseCode).length
+  for (const [label, hits] of labelHits(input.code)) {
+    const earlier = previous.get(label) ?? []
+    const added = hits.find(({ file, index }) => isOnChangedLine(changed.get(file), index + 1))
+      ?? (hits.length > earlier.length ? hits.find(({ file }) => hits.filter(hit => hit.file === file).length > earlier.filter(hit => hit.file === file).length) : undefined)
+    if (added === undefined) continue
+    const after = hits.map(({ file, index }) => location(file, index))
+    const before = earlier.length
     if (after.length <= before) {
       kept++
       continue
@@ -292,11 +280,11 @@ const labelsSection = (ctx: Context): string[] => {
     if (notIn) counts.notInMockup++
     if (duplicate) counts.duplicate++
     const tags = [notIn && 'NOT IN MOCKUP', duplicate && 'DUPLICATE'].filter(Boolean).join(' + ') || 'ok'
-    out.push(`${tags.padEnd(13)} ${JSON.stringify(label)}  ${duplicate ? `now ${after.length}×, was ${before}×: ${after.slice(0, 4).join(', ')}` : file}`)
+    out.push(`${tags.padEnd(13)} ${JSON.stringify(label)}  ${duplicate ? `now ${after.length}×, was ${before}×: ${after.slice(0, 4).join(', ')}` : added.file}`)
   }
   if (kept > 0) out.push(`(${kept} strings on changed lines stand in the code no more often than before)`)
-  if (labels.size === 0) out.push(`none (diff against ${input.base.slice(0, 12)})`)
-  return out
+  if (out.length === 0) out.push(`none (diff against ${input.base.slice(0, 12)})`)
+  return ['', '## labels the change adds', ...out]
 }
 
 export type MockupResult = { type: 'unknown-node' } | { type: 'report'; report: MockupReport }

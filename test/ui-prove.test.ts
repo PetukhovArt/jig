@@ -136,6 +136,16 @@ describe('jig ui prove with ui.driver', () => {
 
     expect(await proveWith(fakeDriver(), '--launched', 'dark')).toBe(0)
     expect(proofs()).toContain('ui-matrix')
+
+    const launches = themes.map(({ name }) => ({ name, switch: { launch: 'THEME=' + name } }))
+    write('.jig/config.jsonc', JSON.stringify({ ui: { ...PROFILE.ui, themes: launches, driver: DRIVER } }))
+    for (const theme of ['light', 'dark']) {
+      expect(await proveWith(fakeDriver(), '--states', 'пусто,готово', '--launched', theme, '--lang', 'ru')).toBe(0)
+    }
+    const result = JSON.parse(readFileSync(join(evidenceDir(), 'result.json'), 'utf8'))
+    expect(result.combos).toHaveLength(4)
+    expect(result.combos[0].states[0].shot).not.toEqual(result.combos[0].states[1].shot)
+    expect(result.skipped).toEqual([])
   })
 
   it('compares the result with the image of a reference and, with --exact, fails on a pixel difference', async () => {
@@ -150,6 +160,42 @@ describe('jig ui prove with ui.driver', () => {
     const diff = JSON.parse(readFileSync(join(evidenceDir(), 'result.json'), 'utf8')).combos[0].states[0].diffs[0]
     expect(diff.differing).toBe(800 * 100)
     expect(decodePng(readFileSync(join(evidenceDir(), diff.map))).width).toBe(800)
+    expect(readFileSync(join(evidenceDir(), 'index.html'), 'utf8')).toContain('phone-390-dark')
+
+    write('.jig/ui/feature/report.json', JSON.stringify({
+      screens: { first: 'panel', second: 'panel' }, labels: { panel: { ru: 'Раздел' } }, review: '</script><img src=x>', mockup: 'pending',
+    }))
+    const refs = '.jig/ui/feature/references.json'
+    write(refs, readFileSync(join(root, refs), 'utf8').replace('desktop light', 'panel desktop light'))
+    const run: CommandRunner = (command, cwd) => {
+      const result = fakeDriver()(command, cwd)
+      const second = /^capture 800 "second" "(.*)"$/.exec(command)?.[1]
+      if (second) writeFileSync(join(second, 'shot.png'), solid(800, 110, [255, 255, 255]))
+      return result
+    }
+    expect(await proveWith(run, '--target', 'desktop', '--states', 'first,second', '--lang', 'ru', '--exact')).toBe(1)
+    const page = readFileSync(join(evidenceDir(), 'index.html'), 'utf8')
+    expect(page).toContain('Раздел')
+    expect(page).toContain('&lt;/script&gt;&lt;img src=x&gt;')
+    expect(page).toContain('800×100 ≠ 800×110')
+    expect(page).toContain('name="split"')
+  })
+
+  it('binds references to whole state names and refuses an unknown scope or incompatible geometry', async () => {
+    for (const [index, scope] of ['audit', 'audti', 'context', 'audit-empty', undefined].entries()) {
+      write('ref.png', solid(800, index === 3 ? 120 : 100, [255, 255, 255]))
+      expect(ui(['reference', 'add', 'design-' + index, ...(scope ? ['--covers', scope] : [])], { cwd: root, io })).toBe(0)
+      expect(ui(['reference', 'attach', String(index + 1), '--image', 'ref.png'], { cwd: root, io })).toBe(0)
+    }
+    const args = ['--target', 'desktop', '--states', 'audit,audit-empty']
+    expect(await proveWith(fakeDriver(), ...args)).toBe(0)
+    const result = JSON.parse(readFileSync(join(evidenceDir(), 'result.json'), 'utf8'))
+    const [audit, empty] = result.combos[0].states
+    expect(audit.diffs.map((diff: { n: number }) => diff.n)).toEqual([1])
+    expect(empty.diffs).toEqual([])
+    expect(empty.referenceNotes.join(' ')).toContain('800×120')
+    expect(result.notes.join(' ')).toContain('audti')
+    expect(await proveWith(fakeDriver(), ...args, '--exact')).toBe(1)
   })
 
   it('exits 2 and keeps the evidence of the combinations done when a capture command fails', async () => {

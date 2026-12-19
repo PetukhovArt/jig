@@ -112,7 +112,7 @@ Agent `jig:examiner` (Opus, medium, read-only) runs once the plan card is approv
 
 The runner keeps the scenarios outside the implementer's worktree and gives them only to the verifier. The implementer's hook refuses any brief that carries them (above); it is not a sandbox, so the store must be where the implementer's tools do not reach.
 
-Agent `jig:verifier` checks the visible and the hidden scenarios the same way and reports them apart: each item has `set` `visible` or `hidden`, and `jig pre-mr --json` marks each item of `evidence` with its `set`. A hidden scenario that demands what the card and the ticket do not say is a question, not a failure: the verifier records no verdict and ends with `STATUS: question`, and the person's answer starts verification again. Schema: `schema/reports/verifier.schema.json`.
+Agent `jig:verifier` checks visible and hidden scenarios alike. Each private report item has `set` `visible` or `hidden`. Keep that file outside the worktree and run `jig pre-mr verdict --factory --report <file>` on the checked tree. Only counts by result reach shared receipts for hidden scenarios. If a hidden scenario demands something missing from both the card and the ticket, the verifier records no verdict and ends with `STATUS: question`. Verification restarts with the person's answer. See the [verifier schema](../schema/reports/verifier.schema.json).
 
 ## Learning triage
 

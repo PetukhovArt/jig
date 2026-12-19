@@ -79,6 +79,7 @@ export const splitDiff = (
   audienceOf: (path: string) => Audience = () => 'code',
   maxLines: number = DIFF_PART_MAX_LINES,
   partitionOf: (path: string) => string = () => '',
+  reasons?: (file: string, chunk: string[]) => string[],
 ): { parts: DiffPart[]; files: DiffFileRange[]; skipped: string[] } => {
   const lines = text.split('\n')
   if (lines.at(-1) === '') lines.pop()
@@ -102,6 +103,7 @@ export const splitDiff = (
           skipped.push(path)
           continue
         }
+        if (audience === 'tests' && reasons) chunk.push(...reasons(path, chunk))
         const current = own.at(-1)
         const part = current !== undefined && current.length + chunk.length <= maxLines ? current : []
         if (part !== current) own.push(part)
@@ -132,17 +134,19 @@ export const writeDiffFiles = (
   reviewDir: string,
   audienceOf?: (path: string) => Audience,
   partitions: readonly { name: string; files: readonly string[] }[] = [],
+  reasons?: (file: string, chunk: string[]) => string[],
   now: number = Date.now(),
 ): DiffFiles => {
   const result = git(['diff', '--no-color', '--no-ext-diff', ...diffArgs], root)
   if (!result.ok) throw new Error(`git diff failed: ${result.stderr.trim()}`)
   const owner = new Map(partitions.flatMap((partition) => partition.files.map((file) => [file, partition.name] as const)))
   const partitionOf = (path: string): string => owner.get(path) ?? partitions[0]?.name ?? ''
-  const hash = createHash('sha1').update(DIFF_FORMAT).update(JSON.stringify(partitions)).update(result.stdout).digest('hex').slice(0, 12)
+  const { parts, files, skipped } = splitDiff(result.stdout, audienceOf, DIFF_PART_MAX_LINES, partitionOf, reasons)
+  const hash = createHash('sha1').update(DIFF_FORMAT).update(JSON.stringify(partitions)).update(result.stdout)
+    .update(parts.filter(part => part.audience === 'tests').map(part => part.text).join('')).digest('hex').slice(0, 12)
   const dir = join(reviewDir, `${DIFF_DIR_PREFIX}${hash}`)
   mkdirSync(dir, { recursive: true })
   pruneOldDiffDirs(reviewDir, dir, now)
-  const { parts, files, skipped } = splitDiff(result.stdout, audienceOf, DIFF_PART_MAX_LINES, partitionOf)
   for (const part of parts) writeFileSync(join(dir, part.name), part.text)
   const index = join(dir, 'index.txt')
   writeFileSync(

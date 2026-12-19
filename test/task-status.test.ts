@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { handleHook } from '../src/hook/dispatch'
 import { activeRunContext, logToActiveJournal, parseJournal, runTaskStatus } from '../src/task-status/task-status'
 
 const T0 = new Date('2026-10-16T10:00:00.000Z')
@@ -214,6 +215,29 @@ describe('jig task-status plan', () => {
 })
 
 describe('jig task-status open', () => {
+  it('joins host events and runner assignments by agent within one run, without filling gaps', async () => {
+    await taskStatus(0, 'agent', 'start', 'child', 'Previous run', '--effort', 'medium')
+    await taskStatus(1, 'log', 'start', 'Ship')
+    expect(await taskStatus(2, 'agent', 'start', 'lead', 'Review')).toBe(0)
+    const input = { cwd: root, session_id: 's', agent_id: 'child', agent_type: 'reader', parent_agent_id: 'lead' }
+    vi.setSystemTime(minutes(3))
+    await handleHook('subagent-stop', JSON.stringify({ ...input, agent_id: 'earlier-run' }), process.env)
+    await handleHook('subagent-start', JSON.stringify({ ...input, prompt: 'private' }), process.env)
+    await taskStatus(4, 'agent', 'start', 'child', 'Inspect </script>')
+    vi.setSystemTime(minutes(5))
+    await handleHook('subagent-stop', JSON.stringify({ ...input, agent_model: 'child-model', agent_effort: 'high' }), process.env)
+    expect(await taskStatus(6, 'agent', 'stop', 'lead')).toBe(0)
+    await taskStatus(7, '--json')
+    expect(JSON.parse(stdout.at(-1) ?? '').agents).toEqual([
+      { id: 'lead', responsibility: 'Review', startedAt: minutes(2), stoppedAt: minutes(6) },
+      { id: 'child', parent: 'lead', responsibility: 'Inspect </script>', startedAt: minutes(3), stoppedAt: minutes(5), model: 'child-model', effort: 'high' },
+    ])
+    expect(journalText()).not.toContain('private')
+    await taskStatus(8, 'open', '--lang', 'ru', '--no-browser')
+    const { html } = drawPage(pageText())
+    expect(html).toMatch(/Агенты[\s\S]*Review[\s\S]*<ol>[\s\S]*Inspect &lt;\/script&gt;[\s\S]*child-model[\s\S]*high/)
+  })
+
   it('builds the page from the TSV on demand and prints its path', async () => {
     await taskStatus(0, 'log', 'start', 'Ship </script><b>')
     await taskStatus(1, 'log', 'step', 'Plan', '--result', 'done')

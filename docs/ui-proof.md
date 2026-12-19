@@ -27,6 +27,8 @@ break-it checks behavior, not looks, and `jig pre-mr` does not require it. In hi
 
 Compares the node tree of reference `<n>` from `references.json` with the code: colors the code lacks, labels the reference lacks or that repeat, typography by role (`--role`), a swapped frame. jig takes the tree in its own schema (node, text, fill, font). What produces it (a design tool's MCP or API, the DOM of a Claude design, a manual export) is the model's call; only skills name tools.
 
+The label check compares quoted strings in both revisions. In Vue templates it skips directive expressions and keeps direct string literals such as `:title="'Save'"`. Vue and HTML markup also exclude class, style, ID, ref and data attributes. Check computed labels on the running screen.
+
 jig reads tokens only from its own table in the open W3C Design Tokens (DTCG) JSON format: the name, the value per theme and the names code uses to refer to the token (`--bg-main`, `colors.primary`, `theme.palette.primary.main`). A token's use is looked up in the code by those names, literally. Color tokens (`$type` color) count as colors; dimension tokens (`$type` dimension, px) give the font size of a typography role: `--role "<text>=<token name or ref>"` maps a text role to the size token the code styles it with, so a size that lives in a token or a utility class needs no literal in the code. The model builds the table any way it likes, or the project command `ui.tokens.command` prints it. jig does not parse CSS, Vuetify, MUI or WPF. The project's other conventions (component prefixes, the language of labels) are not built into jig either.
 
 A design is not always right: it may have been updated before the code, or the task may want something else that its owner forgot to say. So the agent may stop and ask the user about a difference. First the agent fixes the obvious misses. About the rest it asks once, as a list: per finding what the reference shows, what the code shows and its own guess (the design is outdated, or the task requires it). In afk the agent decides by its guess and marks the deviation "decided by the agent". An accepted deviation is written to `.jig/ui/<branch>/deviations.md` with the reason, and reaches the evidence page and the merge request description.
@@ -46,7 +48,24 @@ What brings the app to a combination and captures the result is the executor's b
 
 Exit 1 while an audit error, a state that could not be reproduced or (with `--exact`) a pixel difference stands; warnings do not fail the run.
 
-Every image reference in `references.json` is compared with the combinations it covers (`--covers`; without it, with the combinations of the same width in the first theme). The image is a PNG (8-bit RGB or RGBA); its path may hold `{target}`, `{width}`, `{theme}`, `{locale}` and `{state}` so each combination has its own. The comparison is per pixel (a difference above 12 of 255 in any channel counts; with `--exact` every one). It is evidence, not a gate, unless `--exact` is set for a reference that is an existing implementation.
+Use `jig ui prove --lang ru` for Russian or `--lang en` (default) for English. The offline page keeps raw evidence intact. Choose a screen, state, resolution and theme. Expand a warning to jump to examples. For equal PNG dimensions use the slider and zoom, then expand the map. A difference above 12 of 255 in any channel counts. With `--exact` every difference counts and an unavailable comparison fails.
+
+Bind an image with `ui reference add <source> --covers "audit desktop light"`. Use exact state or screen IDs and optional target and theme IDs separated by spaces or commas. IDs within a dimension are alternatives. The theme defaults to the first. Unknown or ambiguous IDs skip the image. Only one image for a single default state can omit the state. Mark a legend `--covers context`. Different dimensions are reported before comparison and produce no percentage.
+
+Optional `.jig/ui/<branch>/report.json` groups states by screen and supplies captions and summaries. Use the same IDs as the captures. Omitted labels fall back to IDs. Refresh the summaries for each run. They appear as supplied and never affect receipts.
+
+```json
+{
+  "screens": { "empty": "inbox" },
+  "labels": {
+    "inbox": { "en": "Inbox", "ru": "Входящие" },
+    "empty": { "en": "No messages", "ru": "Нет сообщений" }
+  },
+  "review": "Reviewer found a clipped title.",
+  "mockup": "Typography differs.",
+  "decisions": "Confirm the title size."
+}
+```
 
 The `ui-matrix` receipt is written when no audit error stands and every combination has a result for the current working tree. Results of earlier runs on the same tree are kept, so a partial run (`--target`, a combination that needs a relaunch) is completed by the next one.
 

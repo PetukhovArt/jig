@@ -20,6 +20,7 @@ export type JournalKind =
   | 'handback'
   | 'risk'
   | 'proof'
+  | 'test-reason'
   | 'break-it'
   | 'bug-bash'
 
@@ -37,7 +38,9 @@ export interface JournalRecord {
   file?: string
   line?: number
   message?: string
+  items?: unknown
   durationMs?: number
+  testId?: string
   head?: string
   tree?: string
 }

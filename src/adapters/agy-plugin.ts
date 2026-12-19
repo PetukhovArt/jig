@@ -78,7 +78,7 @@ export const agyHooksJson = (pluginRoot: string): Record<string, unknown> => ({
         hooks: [{ type: 'command', command: hookCmd(pluginRoot, 'pre-edit'), timeout: 10 }],
       },
       {
-        matcher: 'run_command',
+        matcher: 'run_command|.*create_(pull|merge)_request$',
         hooks: [{ type: 'command', command: hookCmd(pluginRoot, 'pre-shell'), timeout: 10 }],
       },
       {

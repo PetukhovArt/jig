@@ -7,7 +7,7 @@ import { lexCss, lexScss } from './css-lexer'
 import { lexPython, lexShell } from './hash-lexers'
 import { lexJs, lexTs } from './js-lexer'
 import type { Comment } from './lexer'
-import { lexMarkup, lexVue } from './markup-lexer'
+import { lexMarkup, lexVue, markupLabelSource, vueLabelSource } from './markup-lexer'
 
 export type { Comment, CommentKind } from './lexer'
 
@@ -17,6 +17,7 @@ export interface Language {
   name: string
   extensions: readonly string[]
   lexComments: (source: string) => Comment[]
+  labelSource?: (source: string) => string
   isTestPath?: PathMatcher
   testCase?: RegExp
   testFile?: RegExp
@@ -38,15 +39,15 @@ const CSHARP_TEST_CASE = String.raw`(?<![\w)]\s*)(?<!${CSHARP_TEST_ATTRIBUTE}[^\
 
 const SCRIPT_TESTS = {
   isTestPath: isScriptTestPath,
-  testCase: /(?<![\w$.])(?:it|test)(?:\.\w+)*\s*\(/g,
+  testCase: /(?<![\w$.'"`])(?:it|test)(?:\.\w+)*\s*\(/g,
   testFile: /^\s*(?:describe|it|test)(?:\.\w+)*\s*(?:\([^\n]*?\)\s*)?\(\s*['"`]/m,
 }
 
 export const LANGUAGES: readonly Language[] = [
   { name: 'javascript', extensions: ['.ts', '.mts', '.cts'], lexComments: lexTs, ...SCRIPT_TESTS },
   { name: 'javascript', extensions: ['.tsx', '.js', '.jsx', '.mjs', '.cjs'], lexComments: lexJs, ...SCRIPT_TESTS },
-  { name: 'vue', extensions: ['.vue'], lexComments: lexVue },
-  { name: 'html', extensions: ['.html', '.htm', '.svelte'], lexComments: lexMarkup },
+  { name: 'vue', extensions: ['.vue'], lexComments: lexVue, labelSource: vueLabelSource },
+  { name: 'html', extensions: ['.html', '.htm', '.svelte'], lexComments: lexMarkup, labelSource: markupLabelSource },
   { name: 'css', extensions: ['.css'], lexComments: lexCss },
   { name: 'scss', extensions: ['.scss', '.less'], lexComments: lexScss },
   { name: 'python', extensions: ['.py', '.pyi'], lexComments: lexPython },

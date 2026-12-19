@@ -5,13 +5,20 @@ import { toProjectPath } from '../core/paths'
 import type { EditPair, EventBase, FileEdit, JigEvent, NativeRules, Outcome, SessionSource } from '../hook/types'
 import type { AgentAdapter } from './adapter'
 import { AGENT_PROJECT_DIRS, JIG_PROJECT_DIR } from './project-dir'
-import { absoluteOf, buildHookParser, isObject, readCurrent, text, type Json, type PathContext } from './shared'
+import { absoluteOf, buildHookParser, forgeCall, isObject, readCurrent, text, type Json, type PathContext } from './shared'
 
 const SHELL_CALL = 'shell'
 const PATCH_START = '*** Begin Patch'
 const PATCH_FILE = /^\*\*\* (Update|Add|Delete) File: (.+)$/
 
 const SESSION_SOURCES: readonly SessionSource[] = ['startup', 'resume', 'clear', 'compact', 'fork']
+
+const agentDetails = (input: Json) => {
+  const parent = text(input, 'parent_agent_id')
+  const model = text(input, 'agent_model')
+  const effort = text(input, 'agent_effort')
+  return parent || model || effort ? { details: { ...(parent && { parent }), ...(model && { model }), ...(effort && { effort }) } } : {}
+}
 
 const HOOK_EVENT_NAMES: Record<JigEvent['kind'], string> = {
   'session-start': 'SessionStart',
@@ -25,6 +32,7 @@ const HOOK_EVENT_NAMES: Record<JigEvent['kind'], string> = {
   touch: 'PostToolUse',
   'instructions-loaded': 'InstructionsLoaded',
   'pre-shell': 'PreToolUse',
+  'pre-forge': 'PreToolUse',
   'pre-spawn': 'PreToolUse',
   'post-shell': 'PostToolUse',
   'subagent-start': 'SubagentStart',
@@ -50,7 +58,7 @@ const rawFileOf = (toolName: string | undefined, input: Json): string | undefine
   toolName === 'NotebookEdit' ? text(input, 'notebook_path') : (text(input, 'file_path') ?? text(input, 'path') ?? text(input, 'notebook_path'))
 
 const commandOf = (input: Json): string | undefined => {
-  const command = input['command']
+  const command = input['command'] ?? input['cmd']
   if (typeof command === 'string') return command
   if (Array.isArray(command) && command.every((part) => typeof part === 'string')) return command.join(' ')
   return undefined
@@ -145,9 +153,14 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
       return file === undefined ? undefined : { kind: 'instructions-loaded', file: absoluteOf(file, paths) }
     }
     case 'pre-shell': {
+      const interactive = input['permission_mode'] === 'default'
+      const forge = forgeCall(toolName, toolInput, interactive)
+      if (forge) return forge
       const command = commandOf(toolInput)
       const event: JigEvent = { kind: 'pre-shell', callId: text(input, 'tool_use_id') ?? SHELL_CALL }
-      return command === undefined ? event : { ...event, command }
+      if (command === undefined) return event
+      const cwd = text(toolInput, 'workdir') ?? text(toolInput, 'cwd')
+      return { ...event, command, ...(cwd ? { cwd: absoluteOf(cwd, paths) } : {}), ...(interactive ? { interactive } : {}) }
     }
     case 'pre-spawn':
       return { kind: 'pre-spawn', agentType: text(toolInput, 'subagent_type') ?? '', prompt: text(toolInput, 'prompt') ?? '' }
@@ -160,13 +173,14 @@ const toEvent = (name: string, input: Json, paths: PathContext): JigEvent | unde
       const agentId = text(input, 'agent_id')
       if (agentId === undefined) return undefined
       const prompt = text(input, 'prompt')
-      const event: JigEvent = { kind: 'subagent-start', agentId, agentType: text(input, 'agent_type') ?? '' }
+      const event: JigEvent = { kind: 'subagent-start', agentId, agentType: text(input, 'agent_type') ?? '', ...agentDetails(input) }
       return prompt === undefined ? event : { ...event, prompt }
     }
     case 'subagent-stop': {
       const transcriptPath = text(input, 'agent_transcript_path')
       const event: JigEvent = {
         kind: 'subagent-stop',
+        ...agentDetails(input),
         agentId: text(input, 'agent_id') ?? '',
         agentType: text(input, 'agent_type') ?? '',
         message: text(input, 'last_assistant_message') ?? '',

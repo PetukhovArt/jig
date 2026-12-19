@@ -1,11 +1,14 @@
 import { configWeakening, weakeningQuestion } from './config-guard'
-import { HIDDEN_DENIAL, holdsHiddenScenarios, isImplementer, roleShellDenial } from './role-guard'
+import { forgeProblem } from './forge'
+import { HIDDEN_DENIAL, holdsHiddenScenarios, isImplementer, LEARNING_TRIAGE, roleShellDenial } from './role-guard'
+import { openingProblem } from '../pre-mr/open'
 import { handbackReportIn, JIG_AGENT, reportBlock, reportProblems, reportSchemaFile, roleOf, roleReportContract } from './agent-report'
 import { appendFileSync, existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { resolveAdapter, type AgentAdapter } from '../adapters'
 import { loadConfig } from '../core/config'
-import { activeRunContext } from '../task-status/task-status'
+import { activeRunContext, logToActiveJournal } from '../task-status/task-status'
+import { agentRow } from '../task-status/agents'
 import { appendJournal, rotateJournal, type JournalEntry } from '../core/journal'
 import { ensureJigDir, jigPaths, resolvePluginRoot, toSlash } from '../core/paths'
 import { configDriftLine, loadPlan } from '../core/plan'
@@ -337,17 +340,30 @@ const roleOfCall = (ctx: HookContext): string | undefined =>
 const preSpawn = (event: EventOf<'pre-spawn'>): Outcome =>
   isImplementer(roleOf(event.agentType)) && holdsHiddenScenarios(event.prompt) ? { type: 'deny', reason: HIDDEN_DENIAL } : NONE
 
-const preShell = (event: EventOf<'pre-shell'>, ctx: HookContext): Outcome => {
-  const denial = roleShellDenial(roleOfCall(ctx), event.command ?? '')
+const preShell = (event: EventOf<'pre-shell' | 'pre-forge'>, ctx: HookContext): Outcome => {
+  const role = roleOfCall(ctx)
+  const command = event.kind === 'pre-shell' ? event.command ?? '' : ''
+  const roleDenial = isImplementer(role) || role === LEARNING_TRIAGE
+    ? 'jig/role: only the runner may open a request for this role.'
+    : undefined
+  const denial = event.kind === 'pre-forge' ? roleDenial : roleShellDenial(role, command)
   if (denial !== undefined) {
-    journal(ctx, { kind: 'deny', tool: 'jig', rule: roleOfCall(ctx) ?? '', message: event.command ?? '' })
+    journal(ctx, { kind: 'deny', tool: 'jig', rule: role ?? '', message: command })
     return { type: 'deny', reason: denial }
   }
-  if (!hasProjectConfig(ctx.projectRoot)) return NONE
+  let outcome: Outcome = NONE
+  try {
+    const problem = event.kind === 'pre-forge' ? openingProblem(ctx.cwd, event.source) : forgeProblem(event.cwd ?? ctx.cwd, command, roleDenial)
+    if (problem && (!event.interactive || roleDenial)) return { type: 'deny', reason: problem }
+    if (problem) outcome = { type: 'ask', reason: problem }
+  } catch {
+    return { type: 'deny', reason: 'jig/pre-mr: cannot read the branch verification status. Check the checkout and rerun jig pre-mr.' }
+  }
+  if (event.kind === 'pre-forge' || !hasProjectConfig(ctx.projectRoot)) return outcome
   const snapshot = takeSnapshot(ctx.projectRoot)
   const worktrees = isDepsPooled(ctx.projectRoot) ? worktreePathsOf(ctx) : undefined
   openShellCall(ctx.projectRoot, ctx.sessionId, event.callId, worktrees === undefined ? { snapshot } : { snapshot, worktrees })
-  return NONE
+  return outcome
 }
 
 const attributeShellChanges = (ctx: HookContext, state: SessionState, before: Snapshot): void => {
@@ -380,6 +396,7 @@ const subagentStart = (event: EventOf<'subagent-start'>, ctx: HookContext): Outc
   const state = openSession(ctx)
   resetTold(state, ctx.agent)
   writeState(ctx.projectRoot, state)
+  logToActiveJournal(ctx.projectRoot, agentRow('start', event.agentId, event.agentType, event.details))
   return NONE
 }
 
@@ -396,8 +413,12 @@ const checkReport = (ctx: HookContext, role: string, reports: readonly (string |
 }
 
 const subagentStop = (event: EventOf<'subagent-stop'>, ctx: HookContext): Outcome => {
-  if (!JIG_AGENT.test(event.agentType) || event.stopHookActive) return NONE
-  return checkReport(ctx, roleOf(event.agentType), [event.message, handbackReportIn(event.transcriptPath)])
+  if (JIG_AGENT.test(event.agentType) && !event.stopHookActive) {
+    const outcome = checkReport(ctx, roleOf(event.agentType), [event.message, handbackReportIn(event.transcriptPath)])
+    if (outcome.type === 'block') return outcome
+  }
+  if (event.agentId) logToActiveJournal(ctx.projectRoot, agentRow('stop', event.agentId, '', event.details))
+  return NONE
 }
 
 const roleSessionReport = (event: EventOf<'stop'>, ctx: HookContext): Outcome =>
@@ -445,6 +466,7 @@ const route = (event: JigEvent, ctx: HookContext): Outcome | Promise<Outcome> =>
     case 'instructions-loaded':
       return instructionsLoaded(event, ctx)
     case 'pre-shell':
+    case 'pre-forge':
       return preShell(event, ctx)
     case 'pre-spawn':
       return preSpawn(event)
