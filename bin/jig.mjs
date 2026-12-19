@@ -11146,7 +11146,7 @@ var runRules = (args) => {
 
 // src/pre-mr/pre-mr.ts
 import { spawnSync as spawnSync5 } from "node:child_process";
-import { copyFileSync as copyFileSync5, existsSync as existsSync32, mkdtempSync, readFileSync as readFileSync46, rmSync as rmSync13 } from "node:fs";
+import { copyFileSync as copyFileSync5, existsSync as existsSync32, mkdtempSync, readFileSync as readFileSync46, rmSync as rmSync13, statSync as statSync16, utimesSync as utimesSync2 } from "node:fs";
 import { tmpdir as tmpdir3 } from "node:os";
 import { join as join50, resolve as resolve23 } from "node:path";
 import { parseArgs as parseArgs8 } from "node:util";
@@ -11286,7 +11286,12 @@ var workingTree = (root) => {
   try {
     const index = join50(dir2, "index");
     const current = gitLine2(["rev-parse", "--git-path", "index"], root);
-    if (current !== void 0 && existsSync32(resolve23(root, current))) copyFileSync5(resolve23(root, current), index);
+    if (current !== void 0 && existsSync32(resolve23(root, current))) {
+      const original = resolve23(root, current);
+      const timestamp = Math.floor(statSync16(original).mtimeMs / 1e3);
+      copyFileSync5(original, index);
+      utimesSync2(index, timestamp, timestamp);
+    }
     const withIndex = (args) => spawnSync5("git", args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: "utf8", windowsHide: true, maxBuffer: MAX_BUFFER2 });
     const added = withIndex(["add", "-A"]);
     if (added.status !== 0) throw new Error(`git add -A into a temporary index failed: ${String(added.stderr).trim()}`);
@@ -12464,7 +12469,7 @@ var reviewDecision = (facts2) => {
 
 // src/review-cycle/import-state.ts
 import { createHash as createHash13 } from "node:crypto";
-import { copyFileSync as copyFileSync7, existsSync as existsSync35, mkdirSync as mkdirSync24, readdirSync as readdirSync21, readFileSync as readFileSync48, statSync as statSync16, writeFileSync as writeFileSync23 } from "node:fs";
+import { copyFileSync as copyFileSync7, existsSync as existsSync35, mkdirSync as mkdirSync24, readdirSync as readdirSync21, readFileSync as readFileSync48, statSync as statSync17, writeFileSync as writeFileSync23 } from "node:fs";
 import { tmpdir as tmpdir6 } from "node:os";
 import { basename as basename8, dirname as dirname22, join as join55 } from "node:path";
 
@@ -12661,7 +12666,7 @@ var convertLegacyState = (raw, jigKey, iid) => {
 var finishedAt = (raw, path2) => {
   const stamp = isObject6(raw) && isObject6(raw["timings"]) ? raw["timings"]["finished_at"] : void 0;
   const parsed = typeof stamp === "string" ? Date.parse(stamp) : Number.NaN;
-  return Number.isNaN(parsed) ? statSync16(path2).mtimeMs : parsed;
+  return Number.isNaN(parsed) ? statSync17(path2).mtimeMs : parsed;
 };
 var readJson = (path2) => {
   try {
@@ -13664,7 +13669,7 @@ import { relative as relative13, resolve as resolve26 } from "node:path";
 
 // src/scorer/scorer.ts
 import { createHash as createHash14 } from "node:crypto";
-import { existsSync as existsSync37, readdirSync as readdirSync23, readFileSync as readFileSync54, statSync as statSync17 } from "node:fs";
+import { existsSync as existsSync37, readdirSync as readdirSync23, readFileSync as readFileSync54, statSync as statSync18 } from "node:fs";
 import { join as join57, relative as relative12 } from "node:path";
 var SCORER_SCHEMA = join57("schema", "scorer.schema.json");
 var loadJson2 = (file) => {
@@ -13682,7 +13687,7 @@ var factoryStageIds = (pluginRoot) => {
   );
 };
 var discoverScorerFiles = (dirOrFile) => {
-  const stat = statSync17(dirOrFile);
+  const stat = statSync18(dirOrFile);
   if (stat.isFile()) return [dirOrFile];
   if (!stat.isDirectory()) return [];
   const entries = readdirSync23(dirOrFile, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -13692,7 +13697,7 @@ var discoverScorerFiles = (dirOrFile) => {
       files.push(join57(dirOrFile, entry.name));
     } else if (entry.isDirectory()) {
       const nested = join57(dirOrFile, entry.name, "scorer.md");
-      if (existsSync37(nested) && statSync17(nested).isFile()) files.push(nested);
+      if (existsSync37(nested) && statSync18(nested).isFile()) files.push(nested);
     }
   }
   return files;
@@ -13753,7 +13758,7 @@ var scorerProblems = (pluginRoot, dirOrFile) => {
     return outside.map((path2) => `${SCORER_SCHEMA.replaceAll("\\", "/")}: ${path2} is outside the JSON Schema subset jig checks`);
   }
   if (!existsSync37(dirOrFile)) return [`${dirOrFile.replaceAll("\\", "/")}: path does not exist`];
-  const stat = statSync17(dirOrFile);
+  const stat = statSync18(dirOrFile);
   const files = discoverScorerFiles(dirOrFile);
   if (files.length === 0) return [`${dirOrFile.replaceAll("\\", "/")}: no scorer files found`];
   const base = stat.isDirectory() ? dirOrFile : process.cwd();
@@ -14678,12 +14683,12 @@ import { existsSync as existsSync39 } from "node:fs";
 import { join as join61 } from "node:path";
 
 // src/ui/text.ts
-import { readFileSync as readFileSync58, statSync as statSync18 } from "node:fs";
+import { readFileSync as readFileSync58, statSync as statSync19 } from "node:fs";
 var MAX_BYTES = 1e6;
 var SNIFF_BYTES = 8e3;
 var readText6 = (path2) => {
   try {
-    if (statSync18(path2).size > MAX_BYTES) return void 0;
+    if (statSync19(path2).size > MAX_BYTES) return void 0;
     const buffer = readFileSync58(path2);
     return buffer.subarray(0, SNIFF_BYTES).includes(0) ? void 0 : buffer.toString("utf8");
   } catch {
@@ -15042,11 +15047,11 @@ var loadTokens = (root, cwd, source2, extraFiles, run3) => {
 };
 
 // src/ui/mockup/code.ts
-import { readdirSync as readdirSync24, statSync as statSync19 } from "node:fs";
+import { readdirSync as readdirSync24, statSync as statSync20 } from "node:fs";
 import { join as join62, posix as posix9 } from "node:path";
 var TEST_PATH = /^_?_?tests?_?_?$|\.(test|spec|stories)\.[a-z]+$/;
 var isTestFile2 = (file) => file.split(/[\\/]/).some((part) => TEST_PATH.test(part));
-var statOrUndefined = (path2) => statSync19(path2, { throwIfNoEntry: false });
+var statOrUndefined = (path2) => statSync20(path2, { throwIfNoEntry: false });
 var loadCode = (root, paths, skip) => {
   const files = [];
   const walk2 = (path2) => {
@@ -15492,7 +15497,7 @@ ${MOCKUP_USAGE}`);
 };
 
 // src/ui/prove/prove.ts
-import { existsSync as existsSync42, mkdirSync as mkdirSync28, readFileSync as readFileSync62, rmSync as rmSync19, statSync as statSync20, writeFileSync as writeFileSync27 } from "node:fs";
+import { existsSync as existsSync42, mkdirSync as mkdirSync28, readFileSync as readFileSync62, rmSync as rmSync19, statSync as statSync21, writeFileSync as writeFileSync27 } from "node:fs";
 import { dirname as dirname25, join as join64, relative as relative15 } from "node:path";
 import { parseArgs as parseArgs16 } from "node:util";
 
@@ -16002,7 +16007,7 @@ var latestEdit = (root) => {
   const base = resolveUiBase(root, void 0, "ui prove");
   let latest2;
   for (const file of changedFiles3(root, base.tracked).filter((path2) => !path2.startsWith(".jig/"))) {
-    const at2 = statSync20(join64(root, file)).mtimeMs;
+    const at2 = statSync21(join64(root, file)).mtimeMs;
     if (latest2 === void 0 || at2 > latest2.at) latest2 = { file, at: at2 };
   }
   return latest2;
@@ -16023,7 +16028,7 @@ var collectCombo = (state, combo, edit) => {
   for (const file of files) {
     for (const name of [file.shot, file.audit]) {
       if (name === void 0 || edit === void 0 || !existsSync42(join64(comboDir, name))) continue;
-      if (statSync20(join64(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
+      if (statSync21(join64(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
     }
     const loaded = loadState(state, combo, comboDir, file, scaleFactor);
     if ("problem" in loaded) problems.push(loaded.problem);

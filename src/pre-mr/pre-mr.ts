@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -94,7 +94,12 @@ export const workingTree = (root: string): string => {
   try {
     const index = join(dir, 'index')
     const current = gitLine(['rev-parse', '--git-path', 'index'], root)
-    if (current !== undefined && existsSync(resolve(root, current))) copyFileSync(resolve(root, current), index)
+    if (current !== undefined && existsSync(resolve(root, current))) {
+      const original = resolve(root, current)
+      const timestamp = Math.floor(statSync(original).mtimeMs / 1000)
+      copyFileSync(original, index)
+      utimesSync(index, timestamp, timestamp)
+    }
     const withIndex = (args: string[]) =>
       spawnSync('git', args, { cwd: root, env: { ...process.env, GIT_INDEX_FILE: index }, encoding: 'utf8', windowsHide: true, maxBuffer: MAX_BUFFER })
     const added = withIndex(['add', '-A'])

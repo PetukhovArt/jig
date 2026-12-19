@@ -1,11 +1,11 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { git } from '../src/core/git'
 import { appendJournal, readJournal } from '../src/core/journal'
 import { reportProblems } from '../src/hook/agent-report'
-import { preMr, skipVerify, type PreMrContext } from '../src/pre-mr/pre-mr'
+import { preMr, skipVerify, workingTree, type PreMrContext } from '../src/pre-mr/pre-mr'
 import { appendRow, journalLocation } from '../src/task-status/task-status'
 
 let dirs: string[] = []
@@ -165,6 +165,23 @@ describe('jig pre-mr', () => {
       verdict: { status: 'PASS+NOTES', evidence: 'AC1: render -> passed' },
       notChecked: ['UI: no ui section in .jig/config.jsonc', 'checks waived at level unit-test (no display)'],
     })
+  })
+
+  it('snapshots a same-size edit at the index timestamp without refreshing the real index', () => {
+    gitIn(root, 'config', 'core.trustctime', 'false')
+    gitIn(root, 'config', 'core.checkStat', 'minimal')
+    const file = join(root, 'src/a.ts')
+    const index = join(root, '.git/index')
+    const timestamp = Math.floor(Date.now() / 1000) - 60
+    write(root, 'src/a.ts', 'export const a = 10\n')
+    utimesSync(file, timestamp, timestamp)
+    gitIn(root, 'add', 'src/a.ts')
+    utimesSync(index, timestamp, timestamp)
+    write(root, 'src/a.ts', 'export const a = 20\n')
+    utimesSync(file, timestamp, timestamp)
+    const snapshot = workingTree(root)
+    expect(git(['show', snapshot + ':src/a.ts'], root).stdout).toBe('export const a = 20\n')
+    expect(git(['show', ':src/a.ts'], root).stdout).toBe('export const a = 10\n')
   })
 
   it('gives a description the verifier proofs of the current files and the items it could not prove, and drops proofs of older files', () => {
