@@ -3248,15 +3248,15 @@ var readDoubleQuoted = (cursor) => {
       index++;
       continue;
     }
-    const escape = text6[index + 1] ?? "";
-    if (escape === "u") {
+    const escape2 = text6[index + 1] ?? "";
+    if (escape2 === "u") {
       const hex = text6.slice(index + 2, index + 6);
       if (!/^[0-9a-fA-F]{4}$/.test(hex)) fail(cursor, `invalid escape \\u${hex}`);
       value += String.fromCharCode(Number.parseInt(hex, 16));
       index += 6;
       continue;
     }
-    value += DOUBLE_QUOTE_ESCAPES[escape] ?? fail(cursor, `invalid escape \\${escape}`);
+    value += DOUBLE_QUOTE_ESCAPES[escape2] ?? fail(cursor, `invalid escape \\${escape2}`);
     index += 2;
   }
   return fail(cursor, "unterminated double-quoted string");
@@ -8252,7 +8252,7 @@ var attachFile = (root, entry, kind, from) => {
   if (from !== target) copyFileSync3(from, target);
   return { ...entry, [kind]: `references/${entry.n}/${name}` };
 };
-var referencePath2 = (root, relative16) => join37(existingUiBranchDir(root), relative16);
+var referencePath2 = (root, relative17) => join37(existingUiBranchDir(root), relative17);
 
 // src/pre-mr/ui-requirements.ts
 import { existsSync as existsSync23 } from "node:fs";
@@ -9800,8 +9800,8 @@ var buildReport = (root, options) => {
   const loaded = loadUserConfig();
   if (loaded.error !== void 0) throw new Error(`${loaded.label}: ${loaded.error}`);
   const agent = detectAgent(options.agent);
-  const resolve32 = tierResolver(agent, loaded.config);
-  const byEffort = { low: resolve32("low", true), medium: resolve32("medium", true), high: resolve32("high", true) };
+  const resolve33 = tierResolver(agent, loaded.config);
+  const byEffort = { low: resolve33("low", true), medium: resolve33("medium", true), high: resolve33("high", true) };
   const models = byEffort.medium;
   const finderModels = Object.fromEntries(plan.finders.map((finder) => [finder.name, byEffort[finder.effort]?.[finder.tier]?.[0]]));
   const verify2 = byEffort[plan.verify.effort];
@@ -15497,13 +15497,88 @@ ${MOCKUP_USAGE}`);
 };
 
 // src/ui/prove/prove.ts
-import { existsSync as existsSync42, mkdirSync as mkdirSync28, readFileSync as readFileSync62, rmSync as rmSync19, statSync as statSync21, writeFileSync as writeFileSync27 } from "node:fs";
-import { dirname as dirname25, join as join64, relative as relative15 } from "node:path";
+import { existsSync as existsSync42, mkdirSync as mkdirSync29, readFileSync as readFileSync64, rmSync as rmSync19, statSync as statSync22, writeFileSync as writeFileSync27 } from "node:fs";
+import { dirname as dirname25, join as join64, relative as relative16 } from "node:path";
 import { parseArgs as parseArgs16 } from "node:util";
 
 // src/ui/prove/report.ts
 import { existsSync as existsSync41, readFileSync as readFileSync61 } from "node:fs";
 import { join as join63 } from "node:path";
+
+// src/ui/prove/acceptance.ts
+function readAcceptance(raw, validator) {
+  const root = validator.object(raw, "acceptance", ["title", "summary", "risks", "wording", "examples", "diagrams", "files", "checks"]) ?? {};
+  function records(object, name, keys, path2, parse3) {
+    const value = object[name];
+    if (value === void 0) return [];
+    if (!Array.isArray(value)) {
+      validator.report(path2, "expected an array");
+      return [];
+    }
+    return value.map((item, index) => {
+      const key = path2 + "[" + index + "]";
+      return parse3(validator.object(item, key, keys) ?? {}, key);
+    });
+  }
+  function rows2(name, keys, parse3) {
+    return records(root, name, keys, "acceptance." + name, parse3);
+  }
+  function text6(row, path2, key) {
+    const value = validator.string(row[key], path2 + "." + key);
+    if (value?.trim() === "") validator.report(path2 + "." + key, "expected nonempty text");
+    return value ?? "";
+  }
+  function optional(row, path2, key) {
+    return row[key] === void 0 ? void 0 : text6(row, path2, key);
+  }
+  function rectangle(value, path2) {
+    if (Array.isArray(value) && value.length === 4 && value.every((n) => typeof n === "number" && Number.isFinite(n) && n >= 0) && value[2] > 0 && value[3] > 0 && value[0] + value[2] <= 100 && value[1] + value[3] <= 100) return value;
+    validator.report(path2 + ".area", "expected [left, top, width, height] in percent inside the capture");
+    return [];
+  }
+  return {
+    title: optional(root, "acceptance", "title"),
+    summary: optional(root, "acceptance", "summary"),
+    checks: rows2("checks", ["title", "result", "evidence"], (row, path2) => ({
+      title: text6(row, path2, "title"),
+      result: text6(row, path2, "result"),
+      evidence: text6(row, path2, "evidence")
+    })),
+    risks: rows2("risks", ["title", "impact", "cause", "action", "evidence"], (row, path2) => ({
+      title: text6(row, path2, "title"),
+      impact: text6(row, path2, "impact"),
+      cause: text6(row, path2, "cause"),
+      action: text6(row, path2, "action"),
+      evidence: text6(row, path2, "evidence")
+    })),
+    wording: rows2("wording", ["text", "component", "shot", "area"], (row, path2) => {
+      if (row.area !== void 0 && !row.shot) validator.report(path2 + ".area", "requires a shot");
+      return {
+        text: text6(row, path2, "text"),
+        component: text6(row, path2, "component"),
+        shot: optional(row, path2, "shot"),
+        area: row.area === void 0 ? void 0 : rectangle(row.area, path2)
+      };
+    }),
+    examples: rows2("examples", ["title", "shot", "reference", "before", "notes"], (row, path2) => {
+      if (row.reference !== void 0 && row.before !== void 0) validator.report(path2, "choose reference or before");
+      return {
+        title: text6(row, path2, "title"),
+        shot: text6(row, path2, "shot"),
+        reference: optional(row, path2, "reference"),
+        before: optional(row, path2, "before"),
+        notes: records(row, "notes", ["text", "area"], path2 + ".notes", (note, key) => ({
+          text: text6(note, key, "text"),
+          area: rectangle(note.area, key)
+        }))
+      };
+    }),
+    diagrams: rows2("diagrams", ["title", "source"], (row, path2) => ({ title: text6(row, path2, "title"), source: text6(row, path2, "source") })),
+    files: rows2("files", ["path", "change", "description"], (row, path2) => ({ path: text6(row, path2, "path"), change: text6(row, path2, "change"), description: text6(row, path2, "description") }))
+  };
+}
+
+// src/ui/prove/report.ts
 function readReport(dir2, lang) {
   const file = join63(dir2, "report.json");
   const validator = new Validator();
@@ -15515,7 +15590,8 @@ function readReport(dir2, lang) {
       throw new UsageError3(`${file}: invalid JSON`);
     }
   }
-  const input = validator.object(raw, "$", ["screens", "labels", "review", "mockup", "decisions"]) ?? {};
+  const input = validator.object(raw, "$", ["screens", "labels", "review", "mockup", "decisions", "acceptance"]) ?? {};
+  const acceptance = readAcceptance(input.acceptance === void 0 ? {} : input.acceptance, validator);
   const screens = /* @__PURE__ */ new Map();
   const labels = /* @__PURE__ */ new Map();
   for (const [id, value] of Object.entries(validator.object(input.screens ?? {}, "screens", void 0) ?? {})) {
@@ -15534,7 +15610,7 @@ function readReport(dir2, lang) {
   const mockup2 = summary("mockup");
   const decisions = summary("decisions");
   if (validator.errors.length) throw new UsageError3(`${file}: ${validator.errors.join("; ")}`);
-  return { lang, screens, labels, review, mockup: mockup2, decisions };
+  return { lang, screens, labels, review, mockup: mockup2, decisions, acceptance };
 }
 
 // src/ui/prove/formats.ts
@@ -15658,6 +15734,10 @@ var parseComboResult = (text6) => {
   return { result: { scaleFactor, ...failure2 === void 0 ? {} : { failure: failure2 }, states }, errors: [] };
 };
 
+// src/ui/prove/portable.ts
+import { mkdirSync as mkdirSync28, readFileSync as readFileSync63, realpathSync as realpathSync6, statSync as statSync21 } from "node:fs";
+import { isAbsolute as isAbsolute14, relative as relative15, resolve as resolve29, sep } from "node:path";
+
 // src/ui/prove/result.ts
 var pixelPercent = (diff) => diff.differing > 0 && diff.ratio < 5e-5 ? "<0.01" : (diff.ratio * 100).toFixed(2);
 var auditErrors = (combo) => combo.states.reduce((sum, state) => sum + state.audits.reduce((inner, audit) => inner + audit.errors, 0), 0);
@@ -15668,8 +15748,8 @@ var failuresOf = (combo) => [
 
 // src/ui/prove/viewer.ts
 var STYLE = `
-:root{color-scheme:light dark;--bg:#f4f6f9;--paper:#fff;--ink:#17243a;--sub:#506178;--line:#d5dde7;--link:#075bb9;--warn:#894400;--err:#ad2133}
-@media(prefers-color-scheme:dark){:root{--bg:#10151e;--paper:#192231;--ink:#edf3ff;--sub:#b2bfd2;--line:#39485e;--link:#89beff;--warn:#ffc578;--err:#ff989f}}
+:root{color-scheme:light;--bg:#fff;--paper:#f7f8fa;--ink:#20232a;--sub:#485365;--line:#c8cfd8;--link:#123e82;--warn:#764100;--err:#a2162a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1e1f22;--paper:#2b2d30;--ink:#f2f4f8;--sub:#c0c6d1;--line:#525863;--link:#c2dfff;--warn:#ffd08c;--err:#ffacb3}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;max-width:1280px;margin:auto;padding:clamp(10px,2vw,28px);overflow-wrap:anywhere}
 h1,h2,p{margin:0 0 .45rem}
@@ -15701,8 +15781,46 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;vertical-align:top;padding:6px;border-bottom:1px solid var(--line)}
 .scroll{overflow:auto}
 pre{white-space:pre-wrap;font:inherit}
+.layout{display:grid;grid-template-columns:minmax(155px,205px) minmax(0,1fr);gap:clamp(16px,4vw,48px)}
+nav{position:sticky;top:24px;align-self:start;display:grid;gap:4px}nav a{font-size:14px;text-decoration:none;padding:7px 10px;border-radius:6px}nav a:hover,nav a:focus-visible{background:var(--paper)}
+header{background:var(--bg);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:24px 0;margin-bottom:26px}
+section,footer{background:var(--bg);border:0;padding:0 0 24px;margin:0 0 24px;border-bottom:1px solid var(--line);border-radius:0;scroll-margin:20px}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:clamp(20px,3vw,26px)}h3{margin:12px 0 8px}
+.risk{padding:14px 18px;background:var(--paper);border-inline-start:4px solid var(--warn);margin:10px 0}
+dl{margin:4px 0}dt{font-weight:bold}dd{margin:0 0 6px}
+button,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--sub);border-radius:6px;padding:7px 10px}button{cursor:pointer}button:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+#theme-switch{float:right;margin-left:12px}.word-table{table-layout:fixed}.word-table th:first-child{width:50%}.word-table th:last-child{width:clamp(76px,15%,125px)}
+.image-link{background:none;color:var(--link);border:0;text-decoration:underline;text-align:start;padding:4px}
+.example>.image-link{display:block}.pair{display:flex;gap:12px;align-items:flex-start}.pair>div{flex:1;min-width:0}.thumbnail{display:block;width:100%;border:0;padding:0;cursor:zoom-in}
+.picture{display:block;position:relative}.mark{position:absolute;border:2px solid #ffcf38;box-shadow:0 0 0 1px #171717;pointer-events:none}.mark b{position:absolute;bottom:100%;left:0;background:#ffcf38;color:#141414;font:700 13px/1.3 system-ui;padding:1px 5px}
+dialog{width:min(96vw,1500px);max-width:96vw;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}dialog::backdrop{background:#121820da}dialog .row{justify-content:space-between;margin-bottom:8px}.detail-body{max-height:73vh;overflow:auto}
+@media(max-width:720px){.layout{display:block}nav{position:static;display:flex;flex-wrap:wrap;gap:0;margin-bottom:16px}.pair{flex-direction:column}.pair>div{width:100%}}
 `;
 var SCRIPT = `
+const themeButton=document.getElementById('theme-switch')
+const root=document.documentElement
+root.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
+themeButton.onclick=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'}
+const dialog=document.getElementById('detail')
+if(dialog){
+  const body=dialog.querySelector('.detail-body'), zoom=document.getElementById('detail-zoom')
+  let mark
+  const center=()=>{if(mark){const a=body.getBoundingClientRect(),b=mark.getBoundingClientRect();body.scrollLeft+=b.left-a.left+(b.width-a.width)/2;body.scrollTop+=b.top-a.top+(b.height-a.height)/2}}
+  zoom.oninput=()=>{body.firstElementChild.style.width=zoom.value+'%';center()}
+  document.getElementById('close-detail').onclick=()=>dialog.close()
+  for(const button of document.querySelectorAll('[data-image]')){
+    const template=document.getElementById('image-'+button.dataset.image)
+    if(button.hasAttribute('data-preview'))button.append(template.content.cloneNode(true))
+    button.onclick=()=>{
+      body.replaceChildren(template.content.cloneNode(true))
+      document.getElementById('detail-title').textContent=button.getAttribute('aria-label')
+      mark=button.dataset.point===undefined?null:body.querySelectorAll('.mark')[Number(button.dataset.point)]
+      const img=body.querySelector('img');img.onload=center
+      zoom.value=mark?Math.max(100,Math.min(450,8500/parseFloat(mark.style.width))):100
+      dialog.showModal();zoom.oninput()
+    }
+  }
+}
 const frames = Array.from(document.querySelectorAll('article'))
 const filters = Array.from(document.querySelectorAll('.filters select'))
 function show(frame, changed) {
@@ -15719,18 +15837,23 @@ function show(frame, changed) {
   if (changed) document.getElementById('current').textContent = filters.map(s => s.selectedOptions[0].text).join(' \xB7 ')
 }
 if (frames.length) {
-  const fromLink = () => show(frames.find(frame => '#' + frame.id === location.hash) ?? frames[0], false)
+  const fromLink = () => {
+    const frame = frames.find(item => '#' + item.id === location.hash)
+    if(frame) frame.closest('.captures').open=true
+    show(frame ?? frames[0], false)
+  }
   fromLink()
   addEventListener('hashchange', fromLink)
   for (const filter of filters) filter.onchange = () => show(null,true)
   for (const link of document.querySelectorAll('[data-frame]')) {
     link.onclick = () => {
       const frame = frames[Number(link.dataset.frame)]
+      frame.closest('.captures').open=true
       show(frame,true)
       frame.focus()
     }
   }
-  for (const input of document.querySelectorAll('input[type=range]')) {
+  for (const input of document.querySelectorAll('.captures input[type=range]')) {
     input.oninput = () => {
       input.closest('section').style.setProperty('--'+input.name, input.value+'%')
       for (const peer of document.getElementsByName(input.name)) {
@@ -15742,9 +15865,143 @@ if (frames.length) {
 }
 `;
 
+// src/ui/prove/acceptance-view.ts
+var escapeHtml = (text6) => text6.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function acceptanceView(report, asset) {
+  const { risks, wording, examples } = report.acceptance;
+  const t = (en, ru) => report.lang === "ru" ? ru : en;
+  const section = (id, title, body) => body ? `<section id="${id}"><h2>${title}</h2>${body}</section>` : "";
+  const riskList = risks.map((risk) => `<div class="risk"><h3>${escapeHtml(risk.title)}</h3><p>${escapeHtml(risk.impact)}</p><dl>${[
+    [t("Cause", "\u041F\u0440\u0438\u0447\u0438\u043D\u0430"), risk.cause],
+    [t("Action", "\u0427\u0442\u043E \u0441\u0434\u0435\u043B\u0430\u0442\u044C"), risk.action],
+    [t("Evidence", "\u0414\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C\u0441\u0442\u0432\u043E"), risk.evidence]
+  ].filter(([, value]) => value).map(([label, value]) => `<dt>${label}</dt><dd>${escapeHtml(value)}</dd>`).join("")}</dl></div>`).join("");
+  const shots = [];
+  function image(path2, title, notes = []) {
+    const url = asset(path2);
+    if (!url) return;
+    const index = shots.length;
+    const marks = notes.map((note, i) => {
+      const [x, y, w, h] = note.area;
+      return `<span aria-hidden="true" class="mark" style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"><b>${i + 1}</b></span>`;
+    }).join("");
+    shots.push(`<template id="image-${index}"><span class="picture"><img alt="${escapeHtml(title)}" src="${url}">${marks}</span></template>`);
+    return index;
+  }
+  const button = (index, title, text6, point) => `<button type="button" class="image-link" data-image="${index}"${point === void 0 ? "" : ` data-point="${point}"`} aria-label="${escapeHtml(title)}">${escapeHtml(text6)}</button>`;
+  const words = wording.map((row) => {
+    const index = image(row.shot, row.component, row.area ? [{ text: row.text, area: row.area }] : []);
+    return `<tr><td>${escapeHtml(row.text)}</td><td>${escapeHtml(row.component)}</td><td>${index === void 0 ? t("No capture", "\u041D\u0435\u0442 \u043A\u0430\u0434\u0440\u0430") : button(index, row.text, t("Open", "\u041E\u0442\u043A\u0440\u044B\u0442\u044C"), row.area ? 0 : void 0)}</td></tr>`;
+  }).join("");
+  const wordTable = words && `<table class="word-table"><thead><tr>${[t("Interface text", "\u0422\u0435\u043A\u0441\u0442 \u0432 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0435"), t("Component / screen", "\u041A\u043E\u043C\u043F\u043E\u043D\u0435\u043D\u0442 / \u044D\u043A\u0440\u0430\u043D"), t("Screenshot", "\u0421\u043A\u0440\u0438\u043D\u0448\u043E\u0442")].map((title) => `<th scope="col">${title}</th>`).join("")}</tr></thead><tbody>${words}</tbody></table>`;
+  const pairs = examples.map((item) => {
+    const baseline = item.reference || item.before;
+    const renderShot = (index, title) => `<div><b>${title}</b>${index === void 0 ? `<p class="warn">${t("Image unavailable", "\u0418\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E")}</p>` : `<button type="button" class="thumbnail" data-image="${index}" data-preview aria-label="${title} \xB7 ${escapeHtml(item.title)}"></button>`}</div>`;
+    const result = t("Implementation", "\u0420\u0435\u0430\u043B\u0438\u0437\u0430\u0446\u0438\u044F");
+    const first = item.reference ? t("Design", "\u041C\u0430\u043A\u0435\u0442") : t("Before", "\u0411\u044B\u043B\u043E");
+    const ref = image(baseline, first);
+    const shot = image(item.shot, item.title, item.notes);
+    return `<div class="example"><h3>${escapeHtml(item.title)}</h3><div class="pair">${baseline ? renderShot(ref, first) : ""}${renderShot(shot, result)}</div>${shot === void 0 ? "" : item.notes.map((note, i) => button(shot, note.text, i + 1 + ". " + note.text, i)).join("")}</div>`;
+  }).join("");
+  return {
+    risks: section("risks", t("Risks and decisions", "\u0420\u0438\u0441\u043A\u0438 \u0438 \u0440\u0435\u0448\u0435\u043D\u0438\u044F"), riskList),
+    wording: section("words", t("Interface text", "\u0422\u0435\u043A\u0441\u0442\u044B \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430"), wordTable),
+    examples: section("examples", t("Visual changes", "\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430"), pairs),
+    dialog: shots.length ? `${shots.join("")}<dialog id="detail" aria-labelledby="detail-title"><div class="row"><strong id="detail-title"></strong><button type="button" id="close-detail">${t("Close", "\u0417\u0430\u043A\u0440\u044B\u0442\u044C")} \xD7</button></div><div class="detail-body"></div><label>${t("Zoom", "\u041C\u0430\u0441\u0448\u0442\u0430\u0431")} <input id="detail-zoom" type="range" min="100" max="450" value="100" step="5"></label></dialog>` : ""
+  };
+}
+
+// src/ui/prove/architecture.ts
+import { readFileSync as readFileSync62 } from "node:fs";
+import { gunzipSync } from "node:zlib";
+var escape = (text6) => text6.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+var layers = ["app", "pages", "features", "entities", "shared", "core"];
+function codeTree(files) {
+  const root = { children: /* @__PURE__ */ new Map() };
+  for (const file of files) {
+    let node = root;
+    for (const part of file.path.split("/").filter(Boolean)) {
+      if (!node.children.has(part)) node.children.set(part, { children: /* @__PURE__ */ new Map() });
+      node = node.children.get(part);
+    }
+    node.description = file.description;
+    node.change = file.change;
+  }
+  const rank2 = (name) => layers.includes(name) ? layers.indexOf(name) : layers.length;
+  const lines2 = [];
+  function walk2(node, prefix) {
+    const children = [...node.children].sort(([a], [b]) => rank2(a) - rank2(b) || a.localeCompare(b));
+    children.forEach(([name, child], index) => {
+      const last = index === children.length - 1;
+      const label = escape(name) + (child.children.size ? "/" : "");
+      lines2.push(prefix + (last ? "\u2514\u2500 " : "\u251C\u2500 ") + label + (child.change ? "  \xB7 " + escape(child.change) : "") + (child.description ? "  " + escape(child.description) : ""));
+      walk2(child, prefix + (last ? "   " : "\u2502  "));
+    });
+  }
+  walk2(root, "");
+  return lines2.join("\n");
+}
+var frameScript = `
+addEventListener('message', async event => {
+  if(event.source !== parent || !event.data?.diagram) return;
+  const {diagram, dark, failure} = event.data;
+  const host = document.getElementById('diagram');
+  try {
+    if(!/^\\s*(?:flowchart|graph)\\s+(?:LR|RL|TB|BT|TD)\\b/.test(diagram) || /%%\\{|^\\s*click\\s/im.test(diagram)) throw Error();
+    mermaid.initialize({startOnLoad:false, securityLevel:'strict', htmlLabels:false,
+      theme:'base', themeVariables:{fontFamily:'system-ui', primaryTextColor:dark?'#f2f4f8':'#20232a',
+      primaryColor:dark?'#303339':'#ffffff', primaryBorderColor:dark?'#b4bec7':'#54616d',
+      textColor:dark?'#f2f4f8':'#20232a', lineColor:dark?'#b4bec7':'#54616d',
+      clusterBkg:dark?'#24262b':'#f3f6fb', clusterBorder:dark?'#697585':'#a0afc2',
+      edgeLabelBackground:dark?'#303339':'#fff'}, flowchart:{htmlLabels:false}});
+    const {svg} = await mermaid.render('flow', diagram);
+    host.innerHTML = svg;
+  } catch {host.textContent = failure;}
+  const resize = () => parent.postMessage({architectureHeight:Math.ceil(host.getBoundingClientRect().height + 4)}, '*');
+  new ResizeObserver(resize).observe(host);
+  resize();
+}, {once:true});
+`;
+function diagramsView(diagrams, lang) {
+  const asset = "mermaid-11.12.3.js.gz";
+  const location2 = new URL(import.meta.url.endsWith(".ts") ? "../../../bin/" + asset : "./" + asset, import.meta.url);
+  const license = readFileSync62(new URL("mermaid-LICENSE", location2), "utf8");
+  const library = Buffer.concat([Buffer.from("/* Mermaid 11.12.3\n" + license + "\n*/\n"), gunzipSync(readFileSync62(location2))]).toString("base64");
+  const frame = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'nonce-jig';style-src 'unsafe-inline';form-action 'none';base-uri 'none'"><style>body{margin:0;font:15px system-ui;color:#757575}#diagram{text-align:center}svg{display:block;margin:auto}</style><div id="diagram"></div><script nonce="jig" src="data:text/javascript;base64,` + library + '"></script><script nonce="jig">' + frameScript + "</script>";
+  const copy = lang === "ru" ? "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C Mermaid" : "Copy Mermaid";
+  const figures = diagrams.map((d) => '<figure class="jig-diagram"><figcaption>' + escape(d.title) + '</figcaption><iframe sandbox="allow-scripts" style="border:0;width:100%" title="' + escape(d.title) + '"></iframe><button type="button">' + copy + '</button><span role="status"></span><template>' + escape(d.source) + "</template></figure>").join("");
+  return figures + `<script>(()=>{
+    const frames = new Map();
+    const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';
+    const markup = ${JSON.stringify(frame).replace(/</g, "\\u003c")};
+    for(const figure of document.querySelectorAll('.jig-diagram')){
+      const frame=figure.querySelector('iframe'), source=figure.querySelector('template').content.textContent;
+      frames.set(frame.contentWindow,frame);
+      frame.onload=()=>frame.contentWindow.postMessage({diagram:source,dark:dark(),failure:${JSON.stringify(lang === "ru" ? "\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0441\u0442\u0440\u043E\u0438\u0442\u044C \u0441\u0445\u0435\u043C\u0443" : "Diagram could not be rendered")}},'*');
+      frame.srcdoc=markup;
+      figure.querySelector('button').onclick=async()=>{
+        let copied=false;
+        try{await navigator.clipboard.writeText(source);copied=true}catch{
+          const field=document.createElement('textarea');field.style.cssText='position:fixed;left:-10000px';field.value=source;
+          document.body.append(field);field.select();try{copied=document.execCommand('copy')}catch{copied=false}finally{field.remove();figure.querySelector('button').focus()}
+        }
+        figure.querySelector('[role=status]').textContent=copied?${JSON.stringify(lang === "ru" ? "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E" : "Copied")}:${JSON.stringify(lang === "ru" ? "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E" : "Copy unavailable")};
+      }
+    }
+    addEventListener('message',e=>{const frame=frames.get(e.source);if(frame&&Number.isFinite(e.data?.architectureHeight))frame.style.height=Math.min(6000,Math.max(32,e.data.architectureHeight))+'px'});
+    let theme=dark();const update=()=>{if(dark()===theme)return;theme=dark();for(const f of frames.values())f.srcdoc=markup};
+    new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+    matchMedia('(prefers-color-scheme:dark)').addEventListener('change',update);
+  })()</script>`;
+}
+function renderArchitecture(diagrams, files, lang) {
+  const architecture = diagrams.length ? '<section id="architecture"><h2>' + (lang === "ru" ? "\u0410\u0440\u0445\u0438\u0442\u0435\u043A\u0442\u0443\u0440\u0430" : "Architecture") + "</h2>" + diagramsView(diagrams, lang) + "</section>" : "";
+  const structure = files.length ? '<section id="code"><h2>' + (lang === "ru" ? "\u0421\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0430 \u043A\u043E\u0434\u0430" : "Code structure") + "</h2><pre>" + codeTree(files) + "</pre></section>" : "";
+  return architecture + structure;
+}
+
 // src/ui/prove/page.ts
-var html = (text6) => text6.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-function asset(path2) {
+function relativeAsset(path2) {
   if (!path2 || !/(?:\.png|(?:^|\/)[^.\/]+)$/i.test(path2) || /[:\\\x00-\x1f]/.test(path2)) return "";
   const parts = path2.split("/");
   return parts.some((part) => !part || part === ".." || part === ".") ? "" : parts.map(encodeURIComponent).join("/");
@@ -15754,10 +16011,10 @@ function targetName({ target }) {
   const id = target.testid ? "testid=" + target.testid : target.name ?? target.text ?? target.selector;
   return target.role ? target.role + " " + id : id;
 }
-var fold = (title, content) => content ? `<details><summary>${html(title)}</summary>${content}</details>` : "";
-var link = (path2, title) => path2 ? `<a href="${path2}">${html(title)}</a>` : "";
+var fold = (title, content) => content ? `<details><summary>${escapeHtml(title)}</summary>${content}</details>` : "";
+var link = (path2, title) => path2 ? `<a href="${path2}">${escapeHtml(title)}</a>` : "";
 var range = (name, title, start, min, max) => `<label>${title} <input name="${name}" type="range" min="${min}" max="${max}" value="${start}"><output>${start}%</output></label>`;
-var renderPage2 = (result, deviations, report) => {
+var renderPage2 = (result, deviations, report, asset = relativeAsset, embeddedAssets = "") => {
   const ru = report.lang === "ru";
   const t = (en, russian) => ru ? russian : en;
   const label = (id) => report.labels.get(id) ?? id;
@@ -15776,7 +16033,7 @@ var renderPage2 = (result, deviations, report) => {
   const issues = [...result.notes, ...result.skipped.map((item) => item.id + " \xB7 " + item.why)];
   const shots = frames.filter(({ state }) => asset(state.shot)).length;
   const compared = frames.filter(({ state }) => state.diffs.length).length;
-  const manual = result.manual.map((item) => `<code>${html(item.name)}</code> (${html(item.runtime)} ${html(item.widths.join(", "))})`).join(", ");
+  const manual = result.manual.map((item) => `<code>${escapeHtml(item.name)}</code> (${escapeHtml(item.runtime)} ${escapeHtml(item.widths.join(", "))})`).join(", ");
   const articles = frames.map(({ combo, state, screen, resolution, theme, title }, i) => {
     const shot = asset(state.shot);
     const resultTitle = t("Capture", "\u0421\u043D\u0438\u043C\u043E\u043A");
@@ -15786,7 +16043,7 @@ var renderPage2 = (result, deviations, report) => {
       state: [state.state, label(state.state)],
       resolution: [resolution, resolution],
       theme: [combo.theme, theme]
-    }).map(([key, pair]) => `data-${key}="${html(pair[0] ?? "")}" data-${key}-label="${html(pair[1] ?? "")}"`).join(" ");
+    }).map(([key, pair]) => `data-${key}="${escapeHtml(pair[0] ?? "")}" data-${key}-label="${escapeHtml(pair[1] ?? "")}"`).join(" ");
     const details = state.audits.map((audit) => {
       const rows2 = audit.findings.map((finding) => {
         const { rule, severity, detail } = finding;
@@ -15794,10 +16051,10 @@ var renderPage2 = (result, deviations, report) => {
         const group = groups.get(key) ?? { finding, examples: [] };
         group.examples.push(i);
         groups.set(key, group);
-        return `<tr><td>${html(rule)}</td><td class="sev-${html(severity)}">${html(severity)}</td><td><code>${html(targetName(finding))}</code></td><td>${html(detail)}</td></tr>`;
+        return `<tr><td>${escapeHtml(rule)}</td><td class="sev-${escapeHtml(severity)}">${escapeHtml(severity)}</td><td><code>${escapeHtml(targetName(finding))}</code></td><td>${escapeHtml(detail)}</td></tr>`;
       }).join("");
-      return `<p>${html(audit.kind)} \xB7 ${t("Scanned", "\u041F\u0440\u043E\u0432\u0435\u0440\u0435\u043D\u043E \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432")} ${html(String(audit.scanned ?? "\u2014"))} ${link(asset(audit.shot), t("Annotated shot", "\u0421\u043D\u0438\u043C\u043E\u043A \u0441 \u043E\u0442\u043C\u0435\u0442\u043A\u0430\u043C\u0438"))}</p>
-        ${audit.note ? "<pre>" + html(audit.note) + "</pre>" : ""}
+      return `<p>${escapeHtml(audit.kind)} \xB7 ${t("Scanned", "\u041F\u0440\u043E\u0432\u0435\u0440\u0435\u043D\u043E \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u043E\u0432")} ${escapeHtml(String(audit.scanned ?? "\u2014"))} ${link(asset(audit.shot), t("Annotated shot", "\u0421\u043D\u0438\u043C\u043E\u043A \u0441 \u043E\u0442\u043C\u0435\u0442\u043A\u0430\u043C\u0438"))}</p>
+        ${audit.note ? "<pre>" + escapeHtml(audit.note) + "</pre>" : ""}
         ${rows2 ? `<div class="scroll"><table><thead><tr><th>${t("Rule", "\u041F\u0440\u0430\u0432\u0438\u043B\u043E")}</th><th>${t("Level", "\u0423\u0440\u043E\u0432\u0435\u043D\u044C")}</th><th>${t("Target", "\u042D\u043B\u0435\u043C\u0435\u043D\u0442")}</th><th>${t("Evidence", "\u0414\u0430\u043D\u043D\u044B\u0435")}</th></tr></thead><tbody>${rows2}</tbody></table></div>` : ""}`;
     }).join("");
     const views = (state.diffs.length ? state.diffs : [void 0]).map((diff) => {
@@ -15806,62 +16063,147 @@ var renderPage2 = (result, deviations, report) => {
       const overlay = ref ? `<img class="overlay" src="${ref}" alt="${refTitle}" loading="lazy"><span class="line"></span>` : "";
       const map = diff ? fold(t("Difference map", "\u041A\u0430\u0440\u0442\u0430 \u0440\u0430\u0437\u043B\u0438\u0447\u0438\u0439") + " \xB7 " + pixelPercent(diff) + "% \xB7 " + diff.differing + " / " + diff.total, link(asset(diff.map), t("Open map", "\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u043A\u0430\u0440\u0442\u0443"))) : "";
       return shot ? `<div class="row">${link(shot, resultTitle)}${compare}</div>
-        <figure tabindex="0" aria-label="${html(title)}"><div class="canvas"><img src="${shot}" alt="${html(title)}" loading="lazy">${overlay}</div></figure>${map}` : "";
+        <figure tabindex="0" aria-label="${escapeHtml(title)}"><div class="canvas"><img src="${shot}" alt="${escapeHtml(title)}" loading="lazy">${overlay}</div></figure>${map}` : "";
     }).join("");
     issues.push(...state.referenceNotes.map((note) => title + " \xB7 " + note));
     const mismatch = state.referenceNotes.filter((note) => note.includes("\u2260"));
-    const geometry = mismatch.length ? `<p class="warn">${t("Different dimensions. Comparison skipped.", "\u0420\u0430\u0437\u043C\u0435\u0440\u044B \u043E\u0442\u043B\u0438\u0447\u0430\u044E\u0442\u0441\u044F. \u0421\u0440\u0430\u0432\u043D\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E.")} ${html(mismatch.join(", "))}</p>` : "";
+    const geometry = mismatch.length ? `<p class="warn">${t("Different dimensions. Comparison skipped.", "\u0420\u0430\u0437\u043C\u0435\u0440\u044B \u043E\u0442\u043B\u0438\u0447\u0430\u044E\u0442\u0441\u044F. \u0421\u0440\u0430\u0432\u043D\u0435\u043D\u0438\u0435 \u043F\u0440\u043E\u043F\u0443\u0449\u0435\u043D\u043E.")} ${escapeHtml(mismatch.join(", "))}</p>` : "";
     const info = [combo.target, size(combo).replace("\xD7", "x"), combo.input, t("theme ", "\u0442\u0435\u043C\u0430 ") + combo.theme, combo.locale].filter(Boolean).join(" \xB7 ");
     return `<article id="frame-${i}" tabindex="-1" ${attrs}${i ? " hidden" : ""}>
-      ${state.failure ? '<p class="error">' + html(state.failure) + "</p>" : ""}
-      ${geometry}${views}${fold(t("Audit details", "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u043E\u0441\u0442\u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438"), "<small>" + html(info) + "</small>" + details)}</article>`;
+      ${state.failure ? '<p class="error">' + escapeHtml(state.failure) + "</p>" : ""}
+      ${geometry}${views}${fold(t("Audit details", "\u041F\u043E\u0434\u0440\u043E\u0431\u043D\u043E\u0441\u0442\u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438"), "<small>" + escapeHtml(info) + "</small>" + details)}</article>`;
   }).join("");
   const problems = [...groups.values()].sort((a, b) => b.examples.length - a.examples.length).map(({ finding, examples }) => {
-    const links = [...new Set(examples)].map((i) => `<a data-frame="${i}" href="#frame-${i}">${html(frames[i]?.title ?? "")}</a>`).join("<br>");
+    const links = [...new Set(examples)].map((i) => `<a data-frame="${i}" href="#frame-${i}">${escapeHtml(frames[i]?.title ?? "")}</a>`).join("<br>");
     const rule = finding.rule === "contrast" ? t("Contrast", "\u041A\u043E\u043D\u0442\u0440\u0430\u0441\u0442") : finding.rule;
     const ratio = finding.rule === "contrast" ? /^([\d.]+:1), below ([\d.]+:1)/.exec(finding.detail) : null;
     const title = ratio ? ratio[1] + t(" below ", " \u043F\u0440\u0438 \u043D\u043E\u0440\u043C\u0435 ") + ratio[2] : finding.detail;
     const level = finding.severity === "error" ? t("Error \xB7 ", "\u041E\u0448\u0438\u0431\u043A\u0430 \xB7 ") : "";
-    return fold(`${level}${rule} \xD7 ${examples.length} \xB7 ${title}`, (ratio ? "<p>" + html(finding.detail) + "</p>" : "") + links);
+    return fold(`${level}${rule} \xD7 ${examples.length} \xB7 ${title}`, (ratio ? "<p>" + escapeHtml(finding.detail) + "</p>" : "") + links);
   }).join("");
   const failed2 = errors || failures.length || result.exactFailed;
-  const incomplete = !shots || issues.length || manual || compared < shots;
+  const incomplete = !shots || issues.length || manual;
   const headline = failed2 ? t("Checks failed", "\u0415\u0441\u0442\u044C \u043E\u0448\u0438\u0431\u043A\u0438") : incomplete ? t("Some checks remain open", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043D\u0435\u043F\u043E\u043B\u043D\u0430\u044F") : warnings ? t("Review the warnings", "\u0415\u0441\u0442\u044C \u043F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u044F") : t("No audit errors", "\u041E\u0448\u0438\u0431\u043E\u043A \u0430\u0443\u0434\u0438\u0442\u0430 \u043D\u0435\u0442");
   const filters = Object.entries({ screen: t("Screen", "\u042D\u043A\u0440\u0430\u043D"), state: t("State", "\u0421\u043E\u0441\u0442\u043E\u044F\u043D\u0438\u0435"), resolution: t("Resolution", "\u0420\u0430\u0437\u0440\u0435\u0448\u0435\u043D\u0438\u0435"), theme: t("Theme", "\u0422\u0435\u043C\u0430") }).map(([key, title]) => `<label>${title}<select name="${key}"></select></label>`).join("");
+  const acceptance = report.acceptance;
+  const view = acceptanceView(report, asset);
+  const architecture = renderArchitecture(acceptance.diagrams, acceptance.files, report.lang);
+  const checks = acceptance.checks.map((check2) => `<tr><th scope="row">${escapeHtml(check2.title)}</th><td>${escapeHtml(check2.result)}</td><td>${escapeHtml(check2.evidence)}</td></tr>`).join("");
+  const checkTable = checks && `<table><thead><tr><th>${t("Check", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430")}</th><th>${t("Result", "\u0420\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442")}</th><th>${t("Evidence", "\u0414\u043E\u043A\u0430\u0437\u0430\u0442\u0435\u043B\u044C\u0441\u0442\u0432\u043E")}</th></tr></thead><tbody>${checks}</tbody></table>`;
+  const sections = [
+    ["risks", t("Risks and decisions", "\u0420\u0438\u0441\u043A\u0438 \u0438 \u0440\u0435\u0448\u0435\u043D\u0438\u044F"), view.risks],
+    ["words", t("Interface text", "\u0422\u0435\u043A\u0441\u0442\u044B \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430"), view.wording],
+    ["examples", t("Visual changes", "\u0418\u0437\u043C\u0435\u043D\u0435\u043D\u0438\u044F \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430"), view.examples],
+    ["architecture", t("Architecture", "\u0410\u0440\u0445\u0438\u0442\u0435\u043A\u0442\u0443\u0440\u0430"), acceptance.diagrams.length],
+    ["code", t("Code structure", "\u0421\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0430 \u043A\u043E\u0434\u0430"), acceptance.files.length],
+    ["checks", t("Checks", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0438"), !result.taskOnly || checks]
+  ];
   return `<!doctype html>
 <html lang="${report.lang}">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${t("UI report", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430")} \xB7 ${html(result.branch)}</title>
+<title>${escapeHtml(acceptance.title || result.branch)} \xB7 ${t("Acceptance report", "\u041F\u0440\u0438\u0451\u043C\u043A\u0430")}</title>
 <style>${STYLE}</style>
 <header>
-<small>Jig / ${t("UI report", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430")}</small>
-<h1>${headline}</h1>
+<button id="theme-switch" type="button" aria-label="${t("Switch theme", "\u041F\u0435\u0440\u0435\u043A\u043B\u044E\u0447\u0438\u0442\u044C \u0442\u0435\u043C\u0443")}">${t("Theme", "\u0422\u0435\u043C\u0430")} \u25D0</button>
+<h1>${escapeHtml(acceptance.title || result.branch)}</h1>
+${!result.taskOnly ? `<p class="${failed2 ? "error" : ""}"><strong>${t("UI verification", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u0438\u043D\u0442\u0435\u0440\u0444\u0435\u0439\u0441\u0430")} \xB7 ${headline}</strong></p>` : ""}
+${acceptance.summary ? "<p>" + escapeHtml(acceptance.summary) + "</p>" : ""}
+</header>
+<div class="layout"><nav aria-label="${t("Contents", "\u0421\u043E\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435")}">${sections.filter(([, , content]) => content).map(([id, title]) => `<a href="#${id}">${title}</a>`).join("")}</nav><main>
+${view.risks}${view.wording}${view.examples}
+${architecture}
+${result.taskOnly ? checks ? `<section id="checks"><h2>${t("Checks", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0438")}</h2>${checkTable}</section>` : "" : `<section id="checks"><h2>${t("Checks", "\u041F\u0440\u043E\u0432\u0435\u0440\u043A\u0438")}</h2>${checkTable}
 <div class="row stats">
 <span>${t("Captures", "\u041A\u0430\u0434\u0440\u044B")} <strong>${shots}</strong></span>
 <span>${t("Compared", "\u0421\u0440\u0430\u0432\u043D\u0435\u043D\u043E \u0441 \u043C\u0430\u043A\u0435\u0442\u043E\u043C")} <strong>${compared} / ${shots}</strong></span>
 <span>${t("Audit errors", "\u041E\u0448\u0438\u0431\u043A\u0438 \u0430\u0443\u0434\u0438\u0442\u0430")} <strong>${errors}</strong></span>
 <span class="warn">${t("Warnings", "\u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0435\u043D\u0438\u044F")} <strong>${warnings}</strong></span>
 </div>
-${failures.map((text6) => '<p class="error">' + html(text6) + "</p>").join("")}
+${failures.map((text6) => '<p class="error">' + escapeHtml(text6) + "</p>").join("")}
 ${result.exactFailed ? '<p class="error">' + t("Exact match not proven", "\u0422\u043E\u0447\u043D\u043E\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0435\u043D\u0438\u0435 \u043D\u0435 \u043F\u043E\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043D\u043E") + "</p>" : ""}
 ${issues.some((text6) => text6.includes("\u2260")) ? '<p class="warn">' + t("Dimensions differ. Incompatible pairs excluded.", "\u0420\u0430\u0437\u043C\u0435\u0440\u044B \u043E\u0442\u043B\u0438\u0447\u0430\u044E\u0442\u0441\u044F. \u041F\u0430\u0440\u044B \u0441 \u0440\u0430\u0437\u043D\u043E\u0439 \u0433\u0435\u043E\u043C\u0435\u0442\u0440\u0438\u0435\u0439 \u0438\u0441\u043A\u043B\u044E\u0447\u0435\u043D\u044B.") + "</p>" : ""}
 ${result.skipped.length ? '<p class="warn">' + t("Missing combinations", "\u041D\u0435\u0442 \u0440\u0435\u0437\u0443\u043B\u044C\u0442\u0430\u0442\u043E\u0432 \u043F\u043E \u043A\u043E\u043C\u0431\u0438\u043D\u0430\u0446\u0438\u044F\u043C") + " \xB7 " + result.skipped.length + "</p>" : ""}
 ${manual ? "<p>" + t("Check manually", "\u041F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0432\u0440\u0443\u0447\u043D\u0443\u044E") + " \xB7 " + manual + "</p>" : ""}
-<p><b>${t("Independent UI review", "\u041D\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0435 UI-\u0440\u0435\u0432\u044C\u044E")}</b> \xB7 ${html(report.review || missing)}</p>
-<p><b>${t("Static comparison", "\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0441\u0432\u0435\u0440\u043A\u0430")}</b> \xB7 ${html(report.mockup || missing)}</p>
-${report.decisions ? "<p><b>" + t("Decisions", "\u0420\u0435\u0448\u0435\u043D\u0438\u044F") + "</b> \xB7 " + html(report.decisions) + "</p>" : ""}
-${fold(t("Deviations and decisions", "\u041E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u044F \u0438 \u0440\u0435\u0448\u0435\u043D\u0438\u044F"), deviations ? "<pre>" + html(deviations) + "</pre>" : "")}
-${problems}
-${fold(t("Skipped and notes", "\u041F\u0440\u043E\u043F\u0443\u0441\u043A\u0438 \u0438 \u043F\u0440\u0438\u043C\u0435\u0447\u0430\u043D\u0438\u044F") + " \xB7 " + issues.length, issues.map((text6) => "<p>" + html(text6) + "</p>").join(""))}
-</header>
-${frames.length ? `<section><div class="filters">${filters}</div>
+<p><b>${t("Independent UI review", "\u041D\u0435\u0437\u0430\u0432\u0438\u0441\u0438\u043C\u043E\u0435 UI-\u0440\u0435\u0432\u044C\u044E")}</b> \xB7 ${escapeHtml(report.review || missing)}</p>
+<p><b>${t("Static comparison", "\u0421\u0442\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0441\u0432\u0435\u0440\u043A\u0430")}</b> \xB7 ${escapeHtml(report.mockup || missing)}</p>
+${report.decisions ? "<p><b>" + t("Decisions", "\u0420\u0435\u0448\u0435\u043D\u0438\u044F") + "</b> \xB7 " + escapeHtml(report.decisions) + "</p>" : ""}
+${fold(t("Deviations and decisions", "\u041E\u0442\u043A\u043B\u043E\u043D\u0435\u043D\u0438\u044F \u0438 \u0440\u0435\u0448\u0435\u043D\u0438\u044F"), deviations ? "<pre>" + escapeHtml(deviations) + "</pre>" : "")}
+${fold(t("Audit findings", "\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0438"), problems)}
+${fold(t("Skipped and notes", "\u041F\u0440\u043E\u043F\u0443\u0441\u043A\u0438 \u0438 \u043F\u0440\u0438\u043C\u0435\u0447\u0430\u043D\u0438\u044F") + " \xB7 " + issues.length, issues.map((text6) => "<p>" + escapeHtml(text6) + "</p>").join(""))}
+</section>`}
+${frames.length ? `<section><details class="captures"${view.examples ? "" : " open"}><summary>${t("All captures", "\u0412\u0441\u0435 \u043A\u0430\u0434\u0440\u044B")} \xB7 ${shots}</summary><div class="filters">${filters}</div>
 <div class="row">${range("zoom", t("Zoom", "\u041C\u0430\u0441\u0448\u0442\u0430\u0431"), 100, 50, 300)}<small id="current" aria-live="polite"></small></div>
-${articles}</section>` : ""}
-<footer><small>${html(result.branch)} \xB7 ${html(result.generatedAt)}</small>
-${fold(t("Sources", "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438"), html([result.reference, result.root, result.tree].filter(Boolean).join(" \xB7 ")))}</footer>
+${articles}</details></section>` : ""}
+<footer><small>${escapeHtml(result.branch)} \xB7 ${escapeHtml(result.generatedAt)}</small>
+${fold(t("Sources", "\u0418\u0441\u0442\u043E\u0447\u043D\u0438\u043A\u0438"), escapeHtml([result.reference, result.root, result.tree].filter(Boolean).join(" \xB7 ")))}</footer></main></div>
+${view.dialog}
+${embeddedAssets}
 <script>${SCRIPT}</script>
 </html>`;
 };
+
+// src/ui/prove/portable.ts
+function readEvidenceImage(directory, file) {
+  if (/[:\\\x00-\x1f]/.test(file) || file.split("/").some((part) => !part || part === "." || part === "..")) throw new Error("invalid evidence path");
+  const root = realpathSync6(directory);
+  const path2 = realpathSync6(resolve29(root, file));
+  const inside = relative15(root, path2);
+  if (!inside || inside === ".." || inside.startsWith(".." + sep) || isAbsolute14(inside) || !statSync21(path2).isFile()) throw new Error("image outside evidence directory");
+  return readFileSync63(path2);
+}
+function embeddedPng(directory) {
+  const images = /* @__PURE__ */ new Map();
+  return (file) => {
+    if (!file) return "";
+    const known = images.get(file);
+    if (known !== void 0) return known;
+    try {
+      const image = readEvidenceImage(directory, file);
+      pngSize(image);
+      const url = "data:image/png;base64," + image.toString("base64");
+      images.set(file, url);
+      return url;
+    } catch {
+      return "";
+    }
+  };
+}
+var restoreImages = `
+const sources = JSON.parse(document.getElementById('jig-images').textContent)
+const links = new Map()
+function attach(root) {
+  for (const element of root.querySelectorAll('[data-jig-src],[data-jig-href]')) {
+    if (element.hasAttribute('data-jig-src')) {
+      element.src = sources[element.dataset.jigSrc]
+    } else {
+      const id = element.dataset.jigHref
+      if (!links.has(id)) {
+        const bytes = Uint8Array.from(atob(sources[id].split(',')[1]), c => c.charCodeAt(0))
+        links.set(id, URL.createObjectURL(new Blob([bytes], {type:'image/png'})))
+      }
+      element.href = links.get(id)
+    }
+  }
+}
+attach(document)
+for (const template of document.querySelectorAll('template')) attach(template.content)
+`;
+function writeAcceptancePage(dir2, result, deviations, report) {
+  mkdirSync28(dir2, { recursive: true });
+  const image = embeddedPng(dir2);
+  const sources = /* @__PURE__ */ new Map();
+  const asset = (file) => {
+    const url = image(file);
+    if (!url) return "";
+    const id = sources.get(url) ?? sources.size;
+    sources.set(url, id);
+    return "#jig-png-" + id;
+  };
+  const marker = "<!--jig-embedded-images-->";
+  const page = renderPage2(result, deviations, report, asset, marker).replace(/\b(src|href)="#jig-png-(\d+)"/g, 'data-jig-$1="$2"');
+  const embedded = sources.size ? `<script type="application/json" id="jig-images">${JSON.stringify([...sources.keys()])}</script><script>{${restoreImages}}</script>` : "";
+  writeFileAtomic(resolve29(dir2, EVIDENCE_PAGE), page.replace(marker, () => embedded));
+}
 
 // src/ui/prove/prove.ts
 var PROVE_USAGE = `usage: jig ui prove [--lang en|ru] [--collect] [--states <use case>[,<use case>...]] [--target <name>] [--exact] [--launched <theme or locale>[,...]] [--json]
@@ -15921,15 +16263,15 @@ var skipReason = (ui2, combo, { launched, lang }) => {
 };
 var readPrevious = (file) => {
   try {
-    return JSON.parse(readFileSync62(file, "utf8"));
+    return JSON.parse(readFileSync64(file, "utf8"));
   } catch {
     return void 0;
   }
 };
-var loadRefImages = (root, entries, notes) => entries.flatMap((entry) => {
+var loadRefImages = (dir2, entries, notes) => entries.flatMap((entry) => {
   if (entry.image === void 0 || entry.covers === "context") return [];
   try {
-    const image = readFileSync62(referencePath2(root, entry.image));
+    const image = readEvidenceImage(dir2, entry.image);
     return [{ entry, image, ...pngSize(image), rel: entry.image }];
   } catch (error) {
     notes.push(`reference ${entry.n} image not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -15937,6 +16279,7 @@ var loadRefImages = (root, entries, notes) => entries.flatMap((entry) => {
   }
 });
 function compareReferences(dir2, ui2, combos, report, refs, exact, notes) {
+  const scopedPairs = /* @__PURE__ */ new Set();
   const states = new Set(combos.flatMap((combo) => combo.states.map((item) => item.state)));
   const targets = ui2.targets.map((t) => t.name);
   const themes = ui2.themes.map((t) => t.name);
@@ -15963,15 +16306,16 @@ function compareReferences(dir2, ui2, combos, report, refs, exact, notes) {
         if (!frame.shot || names.length && !names.includes(frame.state)) continue;
         if (groups.length && !groups.includes(report.screens.get(frame.state) ?? "")) continue;
         try {
-          const image = readFileSync62(join64(dir2, frame.shot));
+          const image = readEvidenceImage(dir2, frame.shot);
           const { width, height } = pngSize(image);
+          scopedPairs.add(JSON.stringify([frame.shot, ref.rel]));
           if (width !== ref.width || height !== ref.height) {
             frame.referenceNotes.push(`${label} \xB7 ${ref.width}\xD7${ref.height} \u2260 ${width}\xD7${height}`);
             continue;
           }
           const diff = diffImages(decodePng(ref.image), decodePng(image), exact ? 0 : PIXEL_TOLERANCE);
           const map = `diffs/${id}/${index}-ref${n}.png`;
-          mkdirSync28(dirname25(join64(dir2, map)), { recursive: true });
+          mkdirSync29(dirname25(join64(dir2, map)), { recursive: true });
           writeFileSync27(join64(dir2, map), diff.map);
           frame.diffs.push({ n, reference: ref.rel, map, differing: diff.differing, total: diff.total, ratio: diff.ratio, sizeMismatch: false });
           compared = true;
@@ -15982,9 +16326,10 @@ function compareReferences(dir2, ui2, combos, report, refs, exact, notes) {
     }
     if (!compared) notes.push(`${label} \xB7 ${ru ? "\u043D\u0435\u0442 \u043F\u043E\u0434\u0445\u043E\u0434\u044F\u0449\u0435\u0433\u043E \u043A\u0430\u0434\u0440\u0430" : "no matching frame"}`);
   }
+  return scopedPairs;
 }
 var loadState = (state, combo, comboDir, files, scaleFactor) => {
-  const shown = (file) => toSlash(relative15(state.dir, join64(comboDir, file)));
+  const shown = (file) => toSlash(relative16(state.dir, join64(comboDir, file)));
   if (files.failure !== void 0) return { state: { state: files.name, failure: files.failure, audits: [], diffs: [], referenceNotes: [] } };
   const shot = join64(comboDir, files.shot ?? SHOT_FILE);
   const auditFile = join64(comboDir, files.audit ?? AUDIT_FILE);
@@ -15992,22 +16337,22 @@ var loadState = (state, combo, comboDir, files, scaleFactor) => {
   if (!existsSync42(auditFile)) return { problem: `${shown(files.audit ?? AUDIT_FILE)}: no such file` };
   let width;
   try {
-    width = pngSize(readFileSync62(shot)).width;
+    width = pngSize(readEvidenceImage(state.dir, shown(files.shot ?? SHOT_FILE))).width;
   } catch (error) {
     return { problem: `${shown(files.shot ?? SHOT_FILE)}: ${error instanceof Error ? error.message : String(error)}` };
   }
   const expected = Math.round(combo.width * scaleFactor);
   if (width !== expected) return { problem: `${shown(files.shot ?? SHOT_FILE)} is ${width} px wide, the combination ${combo.width} px${scaleFactor === 1 ? "" : ` at device scale ${scaleFactor}`}: capture it at the combination's width` };
-  const parsed = parseAudit(readFileSync62(auditFile, "utf8"));
+  const parsed = parseAudit(readFileSync64(auditFile, "utf8"));
   if (parsed.audits === void 0) return { problem: `${shown(files.audit ?? AUDIT_FILE)} is not a jig audit (schema/ui-audit.schema.json): ${parsed.errors.join("; ")}` };
-  const audits = parsed.audits.map((audit) => audit.shot === void 0 ? audit : { ...audit, shot: toSlash(relative15(state.dir, join64(dirname25(auditFile), audit.shot))) });
+  const audits = parsed.audits.map((audit) => audit.shot === void 0 ? audit : { ...audit, shot: toSlash(relative16(state.dir, join64(dirname25(auditFile), audit.shot))) });
   return { state: { state: files.name, shot: shown(files.shot ?? SHOT_FILE), audits, diffs: [], referenceNotes: [] } };
 };
 var latestEdit = (root) => {
   const base = resolveUiBase(root, void 0, "ui prove");
   let latest2;
   for (const file of changedFiles3(root, base.tracked).filter((path2) => !path2.startsWith(".jig/"))) {
-    const at2 = statSync21(join64(root, file)).mtimeMs;
+    const at2 = statSync22(join64(root, file)).mtimeMs;
     if (latest2 === void 0 || at2 > latest2.at) latest2 = { file, at: at2 };
   }
   return latest2;
@@ -16017,7 +16362,7 @@ var collectCombo = (state, combo, edit) => {
   const comboDir = join64(state.dir, id);
   const resultFile = join64(comboDir, COMBO_RESULT_FILE);
   if (!existsSync42(resultFile)) return { problems: [`${id}/${COMBO_RESULT_FILE}: no result for ${comboLabel(combo)}`] };
-  const parsed = parseComboResult(readFileSync62(resultFile, "utf8"));
+  const parsed = parseComboResult(readFileSync64(resultFile, "utf8"));
   if (parsed.result === void 0) return { problems: [`${id}/${COMBO_RESULT_FILE} is not a jig result (schema/ui-result.schema.json): ${parsed.errors.join("; ")}`] };
   const { scaleFactor, failure: failure2, states: files } = parsed.result;
   const problems = [];
@@ -16028,7 +16373,7 @@ var collectCombo = (state, combo, edit) => {
   for (const file of files) {
     for (const name of [file.shot, file.audit]) {
       if (name === void 0 || edit === void 0 || !existsSync42(join64(comboDir, name))) continue;
-      if (statSync21(join64(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
+      if (statSync22(join64(comboDir, name)).mtimeMs < edit.at) problems.push(`${id}/${name} was written before the last edit of ${edit.file}: capture ${comboLabel(combo)} again`);
     }
     const loaded = loadState(state, combo, comboDir, file, scaleFactor);
     if ("problem" in loaded) problems.push(loaded.problem);
@@ -16055,11 +16400,11 @@ var driveCombo = (state, combo, driver, run3, root) => {
   const files = [];
   for (const [index, name] of names.entries()) {
     const out = state.options.states.length > 0 ? join64(comboDir, index + "-" + slug(name)) : comboDir;
-    mkdirSync28(out, { recursive: true });
+    mkdirSync29(out, { recursive: true });
     rmSync19(join64(out, SHOT_FILE), { force: true });
     rmSync19(join64(out, AUDIT_FILE), { force: true });
     const values = quotedValues(combo, name, out);
-    const toCombo = (file) => toSlash(relative15(comboDir, join64(out, file)));
+    const toCombo = (file) => toSlash(relative16(comboDir, join64(out, file)));
     if (driver.prepare !== void 0) {
       const prepared = run3(fillTemplate(driver.prepare, values), root);
       if (prepared.code !== 0) {
@@ -16121,7 +16466,7 @@ var prove = async (args, ctx) => {
   }
   const run3 = ctx.run ?? shellRunner;
   const dir2 = uiBranchDir(root);
-  mkdirSync28(dir2, { recursive: true });
+  mkdirSync29(dir2, { recursive: true });
   const tree = (() => {
     try {
       return workingTree(root);
@@ -16131,7 +16476,7 @@ var prove = async (args, ctx) => {
   })();
   const notes = [];
   const report = readReport(dir2, options.lang);
-  const refs = loadRefImages(root, references.entries, notes);
+  const refs = loadRefImages(dir2, references.entries, notes);
   const state = { dir: dir2, options, tree };
   const ran = [];
   let skipped = [];
@@ -16183,7 +16528,11 @@ var prove = async (args, ctx) => {
       frame.referenceNotes = [];
     }
   }
-  compareReferences(dir2, ui2, merged2, report, refs, options.exact, notes);
+  const scopedPairs = compareReferences(dir2, ui2, merged2, report, refs, options.exact, notes);
+  const invalidPairs = report.acceptance.examples.filter((example) => example.reference && !scopedPairs.has(JSON.stringify([example.shot, example.reference])));
+  const scopeErrors = invalidPairs.map((example) => options.lang === "ru" ? `\u041F\u0440\u0438\u043C\u0435\u0440 \xAB${example.title}\xBB: \u043C\u0430\u043A\u0435\u0442 ${example.reference} \u043D\u0435 \u043F\u0440\u0438\u0432\u044F\u0437\u0430\u043D \u043A \u043A\u0430\u0434\u0440\u0443 ${example.shot}` : `Example "${example.title}": reference ${example.reference} is not scoped to capture ${example.shot}`);
+  notes.push(...scopeErrors);
+  report.acceptance.examples = report.acceptance.examples.filter((example) => !invalidPairs.includes(example));
   for (const item of ran) ctx.io.out(`${describeCombo(item).join("\n")}
 `);
   const pixelFailures = options.exact ? merged2.flatMap((combo) => combo.states).filter((frame) => frame.diffs.some((diff) => diff.differing > 0)).length : 0;
@@ -16208,7 +16557,7 @@ var prove = async (args, ctx) => {
   writeFileSync27(resultFile, `${JSON.stringify(proven, null, 2)}
 `);
   const deviationsFile = join64(dir2, DEVIATIONS_FILE);
-  writeFileSync27(join64(dir2, EVIDENCE_PAGE), renderPage2(proven, existsSync42(deviationsFile) ? readFileSync62(deviationsFile, "utf8") : void 0, report));
+  writeAcceptancePage(dir2, proven, existsSync42(deviationsFile) ? readFileSync64(deviationsFile, "utf8") : void 0, report);
   if (aborted !== void 0) {
     ctx.io.err(`jig: ${aborted}
 evidence of the ${ran.length} combinations done: ${join64(dir2, EVIDENCE_PAGE)}
@@ -16222,6 +16571,7 @@ evidence of the ${ran.length} combinations read: ${join64(dir2, EVIDENCE_PAGE)}
 `);
     return EXIT_FINDINGS2;
   }
+  if (scopeErrors.length) throw new UsageError3(scopeErrors.join("\n"));
   const errors = merged2.reduce((sum, combo) => sum + auditErrors(combo), 0);
   const failures = merged2.flatMap(failuresOf);
   for (const note of notes) ctx.io.out(`${note}
@@ -16245,8 +16595,8 @@ evidence: ${join64(dir2, EVIDENCE_PAGE)}
 };
 
 // src/ui/reference.ts
-import { existsSync as existsSync43, readFileSync as readFileSync63 } from "node:fs";
-import { join as join65, resolve as resolve29 } from "node:path";
+import { existsSync as existsSync43, readFileSync as readFileSync65 } from "node:fs";
+import { join as join65, resolve as resolve30 } from "node:path";
 import { parseArgs as parseArgs17 } from "node:util";
 var REFERENCE_USAGE = `usage: jig ui reference
        jig ui reference add "<source>" [--covers "<screen or state>"] [--no-fetch]
@@ -16295,12 +16645,12 @@ var attachChecked = (root, entry, image, tree) => {
   let next = entry;
   if (image !== void 0) {
     if (!existsSync43(image)) throw new UsageError3(`${image}: no such file`);
-    if (!readFileSync63(image).subarray(0, 8).equals(PNG_SIGNATURE)) throw new UsageError3(`${image}: not a PNG file`);
+    if (!readFileSync65(image).subarray(0, 8).equals(PNG_SIGNATURE)) throw new UsageError3(`${image}: not a PNG file`);
     next = attachFile(root, next, "image", image);
   }
   if (tree !== void 0) {
     if (!existsSync43(tree)) throw new UsageError3(`${tree}: no such file`);
-    const parsed = parseTree(readFileSync63(tree, "utf8"));
+    const parsed = parseTree(readFileSync65(tree, "utf8"));
     if (parsed.tree === void 0) throw new UsageError3(`${tree} is not a jig node tree (schema/ui-tree.schema.json):
 ${parsed.errors.join("\n")}`);
     next = attachFile(root, next, "tree", tree);
@@ -16370,7 +16720,7 @@ var attach = (args, root, ctx) => {
       return entry;
     }
   };
-  const next = reason === void 0 ? attachChecked(root, fetched2(), values.image === void 0 ? void 0 : resolve29(ctx.cwd, values.image), values.tree === void 0 ? void 0 : resolve29(ctx.cwd, values.tree)) : { ...entry, unattached: reason };
+  const next = reason === void 0 ? attachChecked(root, fetched2(), values.image === void 0 ? void 0 : resolve30(ctx.cwd, values.image), values.tree === void 0 ? void 0 : resolve30(ctx.cwd, values.tree)) : { ...entry, unattached: reason };
   writeReferences(root, replaceEntry(references, next));
   ctx.io.out(`${describeEntry(next)}
 `);
@@ -16391,7 +16741,7 @@ var reference = (args, ctx) => {
 // src/ui/council/council.ts
 import { spawnSync as spawnSync11 } from "node:child_process";
 import { createHash as createHash15 } from "node:crypto";
-import { existsSync as existsSync44, mkdirSync as mkdirSync29, readFileSync as readFileSync64, rmSync as rmSync20, writeFileSync as writeFileSync28 } from "node:fs";
+import { existsSync as existsSync44, mkdirSync as mkdirSync30, readFileSync as readFileSync66, rmSync as rmSync20, writeFileSync as writeFileSync28 } from "node:fs";
 import { join as join66 } from "node:path";
 import { parseArgs as parseArgs18 } from "node:util";
 
@@ -16511,15 +16861,15 @@ var reviewersOf = (ui2) => {
 var readKey = (dir2) => {
   const path2 = join66(dir2, KEY_FILE);
   if (!existsSync44(path2)) throw new UsageError3("no council pack on this branch: capture before and after, then run jig ui council pack");
-  return JSON.parse(readFileSync64(path2, "utf8"));
+  return JSON.parse(readFileSync66(path2, "utf8"));
 };
 var scoreFile = (dir2, name) => join66(dir2, SCORES_DIR, `${name}.md`);
 var provenanceFile = (dir2, name) => scoreFile(dir2, name) + ".command";
-var scoreHash = (dir2, reviewer, text6) => createHash15("sha256").update(JSON.stringify([reviewer.name, reviewer.command, reviewer.harness, reviewer.model, text6])).update(readFileSync64(join66(dir2, KEY_FILE))).digest("hex");
+var scoreHash = (dir2, reviewer, text6) => createHash15("sha256").update(JSON.stringify([reviewer.name, reviewer.command, reviewer.harness, reviewer.model, text6])).update(readFileSync66(join66(dir2, KEY_FILE))).digest("hex");
 var saveScore = (dir2, key, name, text6) => {
   const { problems } = parseReply(text6, key);
   if (problems.length > 0) return problems;
-  mkdirSync29(join66(dir2, SCORES_DIR), { recursive: true });
+  mkdirSync30(join66(dir2, SCORES_DIR), { recursive: true });
   writeFileSync28(scoreFile(dir2, name), text6);
   return [];
 };
@@ -16551,7 +16901,7 @@ ${result.missing.map((line) => `  ${line}`).join("\n")}
   );
   return 0;
 };
-var readAnswer = (file) => readFileSync64(file ?? 0, "utf8");
+var readAnswer = (file) => readFileSync66(file ?? 0, "utf8");
 var scoreStep = (args, ctx) => {
   const { values, positionals } = parseArgs18({ args, allowPositionals: true, strict: true, options: { file: { type: "string" } } });
   const [name] = positionals;
@@ -16613,9 +16963,9 @@ var summarizeStep = (args, ctx) => {
   }
   const replies = {};
   for (const reviewer of reviewers) {
-    const score = readFileSync64(scoreFile(dir2, reviewer.name), "utf8");
+    const score = readFileSync66(scoreFile(dir2, reviewer.name), "utf8");
     const proof = provenanceFile(dir2, reviewer.name);
-    if (ui2.council?.requireIndependent === true && (!existsSync44(proof) || readFileSync64(proof, "utf8") !== scoreHash(dir2, reviewer, score))) {
+    if (ui2.council?.requireIndependent === true && (!existsSync44(proof) || readFileSync66(proof, "utf8") !== scoreHash(dir2, reviewer, score))) {
       throw new UsageError3("reviewer " + reviewer.name + " has no command score for this pack and route; run jig ui council run");
     }
     const { reply, problems } = parseReply(score, key);
@@ -16728,15 +17078,44 @@ var uiAsync = async (args, ctx) => {
 };
 var runUi = (args) => uiAsync(args, { cwd: process.cwd(), io: { out: (text6) => process.stdout.write(text6), err: (text6) => process.stderr.write(text6) } });
 
-// src/worktree/worktree.ts
+// src/ui/task-report.ts
 import { existsSync as existsSync45 } from "node:fs";
-import { basename as basename12, resolve as resolve31 } from "node:path";
-import { createInterface } from "node:readline/promises";
+import { join as join67 } from "node:path";
 import { parseArgs as parseArgs21 } from "node:util";
+function runReport(args) {
+  const { values } = parseArgs21({ args, options: { lang: { type: "string", default: "en" } } });
+  if (values.lang !== "en" && values.lang !== "ru") throw new UsageError3("usage: jig report [--lang en|ru]");
+  const root = projectRootOf(process.cwd());
+  const dir2 = uiBranchDir(root);
+  if (existsSync45(join67(dir2, "result.json"))) throw new UsageError3("UI evidence exists: regenerate the acceptance page with jig ui prove --collect and the original proof options");
+  const report = readReport(dir2, values.lang);
+  if (!report.acceptance.summary) throw new UsageError3("write acceptance.summary in " + join67(dir2, "report.json"));
+  if (report.acceptance.examples.length || report.acceptance.wording.some((row) => row.shot)) {
+    throw new UsageError3("use jig ui prove to bind screenshots to their verified states");
+  }
+  writeAcceptancePage(dir2, {
+    taskOnly: true,
+    branch: gitCurrentBranch(root) ?? "",
+    tree: "",
+    generatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    combos: [],
+    skipped: [],
+    notes: [],
+    manual: []
+  }, void 0, report);
+  process.stdout.write(join67(dir2, EVIDENCE_PAGE) + "\n");
+  return 0;
+}
+
+// src/worktree/worktree.ts
+import { existsSync as existsSync46 } from "node:fs";
+import { basename as basename12, resolve as resolve32 } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { parseArgs as parseArgs22 } from "node:util";
 
 // src/worktree/sweep.ts
 import { spawnSync as spawnSync12 } from "node:child_process";
-import { basename as basename11, resolve as resolve30 } from "node:path";
+import { basename as basename11, resolve as resolve31 } from "node:path";
 var KEPT_BUCKETS = /* @__PURE__ */ new Set(["hold-current", "hold-locked", "hold-wip"]);
 var RECENT_MS = 24 * 60 * 60 * 1e3;
 var MS_PER_SECOND = 1e3;
@@ -16789,7 +17168,7 @@ var matchItems = (rows2, items, cwd) => {
   for (const item of items) {
     const slot = SLOT_ITEM.exec(item)?.[1];
     const row = rows2.find(
-      (candidate) => slot === void 0 ? samePath(candidate.path, resolve30(cwd, item)) : candidate.slot === Number(slot)
+      (candidate) => slot === void 0 ? samePath(candidate.path, resolve31(cwd, item)) : candidate.slot === Number(slot)
     );
     if (row === void 0) {
       unknown.push(item);
@@ -16827,8 +17206,8 @@ var mainCheckout = (cwd) => {
 var checkoutTarget = (positionals, usage2) => {
   const [target] = positionals;
   if (positionals.length !== 1 || target === void 0) return fail5(`usage: ${usage2}`, 2);
-  const dir2 = resolve31(target);
-  if (!existsSync45(dir2)) return fail5(`no such dir ${toSlash(dir2)}`, 1);
+  const dir2 = resolve32(target);
+  if (!existsSync46(dir2)) return fail5(`no such dir ${toSlash(dir2)}`, 1);
   const toplevel = gitToplevel(dir2);
   if (toplevel === void 0 || !samePath(toplevel, dir2)) return fail5(`${toSlash(dir2)} is not the root of a git worktree`, 1);
   const main = mainCheckout(dir2);
@@ -16837,7 +17216,7 @@ var checkoutTarget = (positionals, usage2) => {
   return { dir: dir2, main, config };
 };
 var worktreeSeed = (args) => {
-  const { positionals } = parseArgs21({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs22({ args, options: {}, allowPositionals: true, strict: true });
   const target = checkoutTarget(positionals, "worktree seed <dir>");
   if (typeof target === "number") return target;
   if (samePath(target.main, target.dir)) return fail5(`${toSlash(target.dir)} is the main checkout, seed fills another worktree from it`, 1);
@@ -16849,7 +17228,7 @@ var worktreeSeed = (args) => {
 };
 var DEPS_USAGE = "worktree deps <dir> [--save [--force] | --refresh] | worktree deps --prune [--dry-run]";
 var worktreeDeps = (args) => {
-  const { values, positionals } = parseArgs21({
+  const { values, positionals } = parseArgs22({
     args,
     options: { save: { type: "boolean" }, force: { type: "boolean" }, refresh: { type: "boolean" }, prune: { type: "boolean" }, "dry-run": { type: "boolean" } },
     allowPositionals: true,
@@ -16873,11 +17252,11 @@ var worktreeDeps = (args) => {
   return outcome.kind === "failed" ? 1 : 0;
 };
 var worktreeRemove = (args) => {
-  const { positionals } = parseArgs21({ args, options: {}, allowPositionals: true, strict: true });
+  const { positionals } = parseArgs22({ args, options: {}, allowPositionals: true, strict: true });
   const [target] = positionals;
   if (positionals.length !== 1 || target === void 0) return fail5("usage: worktree remove <dir>", 2);
-  const dir2 = resolve31(target);
-  const worktrees = listWorktrees(existsSync45(dir2) ? dir2 : process.cwd());
+  const dir2 = resolve32(target);
+  const worktrees = listWorktrees(existsSync46(dir2) ? dir2 : process.cwd());
   const main = worktrees[0]?.path;
   if (main === void 0) return fail5(`no git worktrees found from ${toSlash(dir2)}`, 1);
   if (samePath(main, dir2)) return fail5(`${toSlash(dir2)} is the main checkout, remove takes a linked worktree`, 1);
@@ -16919,7 +17298,7 @@ var removeRows = (rows2, mainRoot) => {
   return code;
 };
 var worktreeSweep = async (args, confirm = terminalConfirm()) => {
-  const { values } = parseArgs21({
+  const { values } = parseArgs22({
     args,
     options: { json: { type: "boolean" }, ask: { type: "boolean" }, yes: { type: "string", multiple: true } },
     strict: true
@@ -17000,6 +17379,7 @@ var commands = /* @__PURE__ */ new Map([
   ["pre-mr", runPreMr],
   ["skip-verify", runSkipVerify],
   ["ui", runUi],
+  ["report", runReport],
   ["version", runVersion]
 ]);
 var fail6 = (message) => {

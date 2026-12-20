@@ -9,12 +9,12 @@ import { EXIT_FINDINGS, projectRootOf, requireReferences, requireUi, UsageError,
 import { DEVIATIONS_FILE, EVIDENCE_PAGE, uiBranchDir } from '../dir'
 import { buildMatrix, type Combo } from '../matrix'
 import { recordPassed } from '../proof'
-import { referencePath, type ReferenceEntry } from '../references'
+import type { ReferenceEntry } from '../references'
 import { changedFiles } from '../reuse'
 import { failureOf, fillTemplate, shellRunner, type CommandRunner } from '../run'
 import { readReport, type Language, type Report } from './report'
 import { AUDIT_FILE, COMBO_RESULT_FILE, DEFAULT_STATE, parseAudit, parseComboResult, SHOT_FILE, type StateFiles } from './formats'
-import { renderPage } from './page'
+import { readEvidenceImage, writeAcceptancePage } from './portable'
 import { decodePng, diffImages, pngSize } from './png'
 import { auditErrors, failuresOf, pixelPercent, type ComboResult, type ProveResult, type SkippedCombo, type StateResult } from './result'
 
@@ -119,11 +119,11 @@ interface RunState {
   tree: string
 }
 
-const loadRefImages = (root: string, entries: readonly ReferenceEntry[], notes: string[]): RefImage[] =>
+const loadRefImages = (dir: string, entries: readonly ReferenceEntry[], notes: string[]): RefImage[] =>
   entries.flatMap((entry) => {
     if (entry.image === undefined || entry.covers === 'context') return []
     try {
-      const image = readFileSync(referencePath(root, entry.image))
+      const image = readEvidenceImage(dir, entry.image)
       return [{ entry, image, ...pngSize(image), rel: entry.image }]
     } catch (error) {
       notes.push(`reference ${entry.n} image not read: ${error instanceof Error ? error.message : String(error)}`)
@@ -132,6 +132,7 @@ const loadRefImages = (root: string, entries: readonly ReferenceEntry[], notes: 
   })
 
 function compareReferences(dir: string, ui: UiConfig, combos: ComboResult[], report: Report, refs: RefImage[], exact: boolean, notes: string[]) {
+  const scopedPairs = new Set<string>()
   const states = new Set(combos.flatMap(combo => combo.states.map(item => item.state)))
   const targets = ui.targets.map(t => t.name)
   const themes = ui.themes.map(t => t.name)
@@ -158,8 +159,9 @@ function compareReferences(dir: string, ui: UiConfig, combos: ComboResult[], rep
         if (!frame.shot || (names.length && !names.includes(frame.state))) continue
         if (groups.length && !groups.includes(report.screens.get(frame.state) ?? '')) continue
         try {
-          const image = readFileSync(join(dir, frame.shot))
+          const image = readEvidenceImage(dir, frame.shot)
           const { width, height } = pngSize(image)
+          scopedPairs.add(JSON.stringify([frame.shot, ref.rel]))
           if (width !== ref.width || height !== ref.height) {
             frame.referenceNotes.push(`${label} · ${ref.width}×${ref.height} ≠ ${width}×${height}`)
             continue
@@ -177,6 +179,7 @@ function compareReferences(dir: string, ui: UiConfig, combos: ComboResult[], rep
     }
     if (!compared) notes.push(`${label} · ${ru ? 'нет подходящего кадра' : 'no matching frame'}`)
   }
+  return scopedPairs
 }
 
 type Loaded = { state: StateResult } | { problem: string }
@@ -190,7 +193,7 @@ const loadState = (state: RunState, combo: Combo, comboDir: string, files: State
   if (!existsSync(auditFile)) return { problem: `${shown(files.audit ?? AUDIT_FILE)}: no such file` }
   let width: number
   try {
-    width = pngSize(readFileSync(shot)).width
+    width = pngSize(readEvidenceImage(state.dir, shown(files.shot ?? SHOT_FILE))).width
   } catch (error) {
     return { problem: `${shown(files.shot ?? SHOT_FILE)}: ${error instanceof Error ? error.message : String(error)}` }
   }
@@ -336,7 +339,7 @@ export const prove = async (args: string[], ctx: UiContext): Promise<number> => 
   })()
   const notes: string[] = []
   const report = readReport(dir, options.lang)
-  const refs = loadRefImages(root, references.entries, notes)
+  const refs = loadRefImages(dir, references.entries, notes)
   const state: RunState = { dir, options, tree }
 
   const ran: ComboResult[] = []
@@ -392,7 +395,14 @@ export const prove = async (args: string[], ctx: UiContext): Promise<number> => 
       frame.referenceNotes = []
     }
   }
-  compareReferences(dir, ui, merged, report, refs, options.exact, notes)
+  const scopedPairs = compareReferences(dir, ui, merged, report, refs, options.exact, notes)
+  const invalidPairs = report.acceptance.examples.filter(example =>
+    example.reference && !scopedPairs.has(JSON.stringify([example.shot, example.reference])))
+  const scopeErrors = invalidPairs.map(example => options.lang === 'ru'
+    ? `Пример «${example.title}»: макет ${example.reference} не привязан к кадру ${example.shot}`
+    : `Example "${example.title}": reference ${example.reference} is not scoped to capture ${example.shot}`)
+  notes.push(...scopeErrors)
+  report.acceptance.examples = report.acceptance.examples.filter(example => !invalidPairs.includes(example))
   for (const item of ran) ctx.io.out(`${describeCombo(item).join('\n')}\n`)
   const pixelFailures = options.exact ? merged.flatMap(combo => combo.states).filter(frame => frame.diffs.some(diff => diff.differing > 0)).length : 0
   const unavailable = merged.some(combo => combo.states.some(frame => frame.referenceNotes.length > 0 && !frame.diffs.length))
@@ -415,7 +425,7 @@ export const prove = async (args: string[], ctx: UiContext): Promise<number> => 
   }
   writeFileSync(resultFile, `${JSON.stringify(proven, null, 2)}\n`)
   const deviationsFile = join(dir, DEVIATIONS_FILE)
-  writeFileSync(join(dir, EVIDENCE_PAGE), renderPage(proven, existsSync(deviationsFile) ? readFileSync(deviationsFile, 'utf8') : undefined, report))
+  writeAcceptancePage(dir, proven, existsSync(deviationsFile) ? readFileSync(deviationsFile, 'utf8') : undefined, report)
 
   if (aborted !== undefined) {
     ctx.io.err(`jig: ${aborted}\nevidence of the ${ran.length} combinations done: ${join(dir, EVIDENCE_PAGE)}\n`)
@@ -425,6 +435,7 @@ export const prove = async (args: string[], ctx: UiContext): Promise<number> => 
     ctx.io.err(`jig: ui prove --collect found ${problems.length} problems:\n${problems.map((problem) => `  ${problem}`).join('\n')}\nevidence of the ${ran.length} combinations read: ${join(dir, EVIDENCE_PAGE)}\n`)
     return EXIT_FINDINGS
   }
+  if (scopeErrors.length) throw new UsageError(scopeErrors.join('\n'))
 
   const errors = merged.reduce((sum, combo) => sum + auditErrors(combo), 0)
   const failures = merged.flatMap(failuresOf)

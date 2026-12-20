@@ -24,6 +24,6 @@ CLI: `node "<root>/bin/jig.mjs" task-status <log|agent|plan|open|path>`. `<root>
 4. Questions in an unattended run. Log the question and go on with the default: `log question "<question>" --why "<the option you went with and why>" --result open`. When the user answers, log the same question text with `--result "answered: <answer>"` and follow the answer. The page lets the user answer an open question and copy all answers; the pasted text gives each question on its own line followed by `→ <answer>`. In an attended session ask in your reply instead.
 5. Corrections. The journal is append-only: a wrong row gets a new row that supersedes it.
 6. Audit before handing back. Walk the rows of your run against what happened (`git log`, the diff, your transcript): every row maps to a real decision, every evidence pointer resolves and shows what the row claims, and every fork or abandoned approach that shaped the work has a row. Fix gaps with new rows.
-7. Report. Run `task-status open` in the session language as the last command of the run, and give the user the page path and the journal path once.
+7. Keep the journal as working evidence. Generate the progress page with `task-status open` only when the user requests it.
 
 The journal stays local by default. When a reviewer needs the trail to trust the result, copy it into the merge request or commit it under a path the user names.

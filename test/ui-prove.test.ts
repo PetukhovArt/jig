@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -103,6 +103,12 @@ describe('jig ui prove with ui.driver', () => {
   })
 
   it('drives each combination, fails on an audit error without recording, and writes the evidence page', async () => {
+    const unrelated = solid(7, 9, [1, 2, 3])
+    write('private/other.png', unrelated)
+    symlinkSync(join(root, 'private'), join(evidenceDir(), 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
+    write('.jig/ui/feature/report.json', JSON.stringify({ acceptance: {
+      wording: [{ text: 'Unavailable preview', component: 'Editor', shot: 'linked/other.png' }],
+    } }))
     expect(await proveWith(fakeDriver((width) => width === 390))).toBe(1)
 
     expect(commands.filter((command) => command.startsWith('prepare'))).toEqual(['prepare "light"', 'prepare "dark"', 'prepare "light"', 'prepare "dark"'])
@@ -111,6 +117,10 @@ describe('jig ui prove with ui.driver', () => {
     expect(out.join('')).toContain('check by hand: ios')
 
     const page = readFileSync(join(evidenceDir(), 'index.html'), 'utf8')
+    const capture = readFileSync(join(evidenceDir(), 'phone-390-light/shot.png'))
+    expect(page).toContain('data:image/png;base64,' + capture.toString('base64'))
+    expect(page).toContain('Unavailable preview')
+    expect(page).not.toContain(unrelated.toString('base64'))
     expect(page).toContain('phone · 390 x 844 px · coarse · theme light')
     expect(page).toContain('<td>offscreen</td><td class="sev-error">error</td><td><code>testid=card</code></td><td>past the right edge</td>')
     expect(page).toContain('<code>ios</code>')
@@ -196,6 +206,17 @@ describe('jig ui prove with ui.driver', () => {
     expect(empty.referenceNotes.join(' ')).toContain('800×120')
     expect(result.notes.join(' ')).toContain('audti')
     expect(await proveWith(fakeDriver(), ...args, '--exact')).toBe(1)
+    const example = { title: 'Preview', shot: empty.shot, reference: 'references/4/image.png' }
+    const metadata = (reference: string) => write('.jig/ui/feature/report.json', JSON.stringify({
+      acceptance: { examples: [{ ...example, reference }] },
+    }))
+    metadata(example.reference)
+    expect(await proveWith(fakeDriver(), ...args)).toBe(0)
+    for (const reference of ['references/1/image.png', 'references/3/image.png']) {
+      metadata(reference)
+      expect(await proveWith(fakeDriver(), ...args)).toBe(2)
+      expect(err.join('')).toContain(`reference ${reference} is not scoped to capture`)
+    }
   })
 
   it('exits 2 and keeps the evidence of the combinations done when a capture command fails', async () => {

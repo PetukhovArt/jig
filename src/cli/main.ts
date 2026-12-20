@@ -23,6 +23,7 @@ import { runSlot } from '../slot/slot'
 import { runTaskStatus } from '../task-status/task-status'
 import { runTiers } from '../tiers/tiers'
 import { runUi } from '../ui/ui'
+import { runReport } from '../ui/task-report'
 import { runWorktree } from '../worktree/worktree'
 
 type Command = (args: string[]) => number | Promise<number>
@@ -63,6 +64,7 @@ const commands = new Map<string, Command>([
   ['pre-mr', runPreMr],
   ['skip-verify', runSkipVerify],
   ['ui', runUi],
+  ['report', runReport],
   ['version', runVersion],
 ])
 

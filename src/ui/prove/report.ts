@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { Validator } from '../../core/validator'
 import { UsageError } from '../command'
+import { readAcceptance } from './acceptance'
 
 export type Language = 'ru' | 'en'
 
@@ -16,7 +17,8 @@ export function readReport(dir: string, lang: Language) {
       throw new UsageError(`${file}: invalid JSON`)
     }
   }
-  const input = validator.object(raw, '$', ['screens', 'labels', 'review', 'mockup', 'decisions']) ?? {}
+  const input = validator.object(raw, '$', ['screens', 'labels', 'review', 'mockup', 'decisions', 'acceptance']) ?? {}
+  const acceptance = readAcceptance(input.acceptance === undefined ? {} : input.acceptance, validator)
   const screens = new Map<string, string>()
   const labels = new Map<string, string>()
   for (const [id, value] of Object.entries(validator.object(input.screens ?? {}, 'screens', undefined) ?? {})) {
@@ -35,7 +37,7 @@ export function readReport(dir: string, lang: Language) {
   const mockup = summary('mockup')
   const decisions = summary('decisions')
   if (validator.errors.length) throw new UsageError(`${file}: ${validator.errors.join('; ')}`)
-  return { lang, screens, labels, review, mockup, decisions }
+  return { lang, screens, labels, review, mockup, decisions, acceptance }
 }
 
 export type Report = ReturnType<typeof readReport>

@@ -4,6 +4,24 @@ The [`mr`](../skills/jig/flows/mr.md) step runs `jig pre-mr [<base>] [-- <pathsp
 
 `jig pre-mr` runs nothing for the UI. It only checks that the branch has fresh receipts of the [`ui`](../skills/jig/flows/ui.md) flow, and for each missing one it names the command that creates it.
 
+## Acceptance page
+
+One file, `.jig/ui/<branch>/index.html`, presents the task outcome. The UI flow updates it with `jig ui prove`. For work without UI proof, write the same branch's `report.json` and run `jig report --lang en` or `--lang ru`. On an existing UI run, repeat its proof command with the original options. Captures, receipts and the status journal remain inputs for verification. The page embeds local PNG evidence and renders supplied Mermaid flowcharts offline. A status page is available separately on explicit request.
+
+The flow author prepares the optional `acceptance` object in `report.json` before rendering. Write its user-facing text in the conversation language. `--lang` sets the language of the controls. Refresh the assessment from the current revision, retain raw evidence in its original language and describe historical failures with their revision and retest status.
+
+| Field | What to provide |
+|---|---|
+| `title`, `summary` | Task name and readiness in one sentence. A standalone report requires a summary. |
+| `risks[]` | Each open issue in priority order, with `title`, user `impact`, `cause`, next `action` and `evidence`. Say when a cause is unknown. |
+| `wording[]` | Only new wording without a reference or wording changed from the design. Compare against both the base diff and the design text, including tooltips and errors. Supply `text`, `component`, optional `shot` and `area`. Omit the shot when the text cannot be seen in a capture. |
+| `examples[]` | Representative screen or state, with `title`, actual `shot`, and optionally its matched `reference` or a `before` capture. With neither, show the annotated implementation. Exclude context images such as legends. Each optional `notes[]` entry contains `text` and an `area` on the implementation. |
+| `diagrams[]` | Each has a `title` and Mermaid `source` beginning with `flowchart TD` or `flowchart LR`. Show the actual components and label edges with the operation or event. Split independent mechanisms into separate diagrams. |
+| `files[]` | From the actual diff, supply a repository-relative `path`, localized `change` and brief `description` of responsibility. Omit unchanged files and layers. |
+| `checks[]` | Record each significant check with `title`, observed `result`, and `evidence` such as the tested revision and command output. |
+
+Image paths are relative to the branch evidence directory. An area is `[left, top, width, height]` in percentages of the original frame. For example, `{"text":"Retry","component":"Upload error","shot":"desktop/error.png","area":[62,72,12,8]}` opens the captured label. The evidence viewer keeps the complete capture matrix available for inspection.
+
 ## Receipts
 
 A receipt is a journal record bound to the state of the working tree. It counts until a file of the branch is changed after it. Only a `jig ui` command writes a receipt, and only on success; it cannot be written by hand.
@@ -81,7 +99,7 @@ Axes by default: `visual`, `layout`, `glance`, `polish`, `states` and `consisten
 
 ## Evidence page
 
-`.jig/ui/<branch>/index.html` is one file with inline CSS and no network, readable in a light and a dark system theme, with images by relative path. For every combination and state it shows the reference, the result and the diff map side by side, the audit table (rule, severity, target, detail, a link to the screenshot with the findings marked), then the targets to check by hand, the notes (skipped combinations, a reference that could not be obtained) and the accepted deviations from `.jig/ui/<branch>/deviations.md` when the file exists. The folder is git-ignored; the key images go into the merge request description as attachments, Before (the reference) and After (the result), not as committed images.
+The [acceptance page](#acceptance-page) includes the complete capture matrix, audit details, comparison maps, skipped combinations and recorded deviations. Its folder is git-ignored.
 
 Visual scope and runtime behavior are separate. Factory delivery requires a fresh behavior declaration through jig pre-mr behavior changed|none. A changed declaration requires fresh break-it evidence even when visuals are out of scope. Do not waive that evidence with skip-verify.
 

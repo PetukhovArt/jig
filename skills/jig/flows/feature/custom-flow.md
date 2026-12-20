@@ -14,6 +14,6 @@ Skills: prove, worker, design, do-less.
 4. Verify the whole against step 1's predicate on the real product, not only the harness. A correction you made twice becomes a check (skill `correct`).
 5. Code changed: `flows/mr.md`; else `skip: no code changed`.
 
-Run `jig task-status open` in the session language before the reply.
+Deliver the acceptance page following the jig skill.
 
 Reply: the workflow, the rigor and why, the trail, what is verified against the predicate, what is open.

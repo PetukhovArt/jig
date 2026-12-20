@@ -13,6 +13,6 @@ Skills: prove, worker, design, do-less.
 3. Attempts, one change and one measurement each: a hypothesis naming a mechanism from step 1 (a speed metric orders them as `flows/bug-fix/perf.md` step 2), made by a delegate with a tight brief, its diff reviewed by you; independent ones in parallel, each in its own agent worktree. Keep only a move past the noise with the suite green, else revert in full; one commit per kept win, staging only its files. `jig task-status log` every attempt (fields: `<root>/skills/jig-task-status/SKILL.md`: hypothesis, change, before, after, delta, tests, kept or reverted); read the log before each.
 4. After several rejects change category or combine near-misses. Correctness and simplicity outrank the number. Stop when the predicate holds or the remaining ideas cost more than they can win; never relax the predicate. Then `flows/mr.md` with the kept commits in landing order.
 
-Run `jig task-status open` in the session language before the reply.
+Deliver the acceptance page following the jig skill.
 
 Reply: metric and target, baseline to final with percent delta and run count, attempts (kept and reverted), each kept win in one line, the log, the next idea.

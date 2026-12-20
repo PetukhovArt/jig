@@ -1,6 +1,6 @@
 export const STYLE = `
-:root{color-scheme:light dark;--bg:#f4f6f9;--paper:#fff;--ink:#17243a;--sub:#506178;--line:#d5dde7;--link:#075bb9;--warn:#894400;--err:#ad2133}
-@media(prefers-color-scheme:dark){:root{--bg:#10151e;--paper:#192231;--ink:#edf3ff;--sub:#b2bfd2;--line:#39485e;--link:#89beff;--warn:#ffc578;--err:#ff989f}}
+:root{color-scheme:light;--bg:#fff;--paper:#f7f8fa;--ink:#20232a;--sub:#485365;--line:#c8cfd8;--link:#123e82;--warn:#764100;--err:#a2162a}
+:root[data-theme=dark]{color-scheme:dark;--bg:#1e1f22;--paper:#2b2d30;--ink:#f2f4f8;--sub:#c0c6d1;--line:#525863;--link:#c2dfff;--warn:#ffd08c;--err:#ffacb3}
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif;max-width:1280px;margin:auto;padding:clamp(10px,2vw,28px);overflow-wrap:anywhere}
 h1,h2,p{margin:0 0 .45rem}
@@ -32,9 +32,47 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 td,th{text-align:left;vertical-align:top;padding:6px;border-bottom:1px solid var(--line)}
 .scroll{overflow:auto}
 pre{white-space:pre-wrap;font:inherit}
+.layout{display:grid;grid-template-columns:minmax(155px,205px) minmax(0,1fr);gap:clamp(16px,4vw,48px)}
+nav{position:sticky;top:24px;align-self:start;display:grid;gap:4px}nav a{font-size:14px;text-decoration:none;padding:7px 10px;border-radius:6px}nav a:hover,nav a:focus-visible{background:var(--paper)}
+header{background:var(--bg);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:24px 0;margin-bottom:26px}
+section,footer{background:var(--bg);border:0;padding:0 0 24px;margin:0 0 24px;border-bottom:1px solid var(--line);border-radius:0;scroll-margin:20px}
+h1{font-size:clamp(28px,4vw,44px)}h2{font-size:clamp(20px,3vw,26px)}h3{margin:12px 0 8px}
+.risk{padding:14px 18px;background:var(--paper);border-inline-start:4px solid var(--warn);margin:10px 0}
+dl{margin:4px 0}dt{font-weight:bold}dd{margin:0 0 6px}
+button,select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--sub);border-radius:6px;padding:7px 10px}button{cursor:pointer}button:focus-visible{outline:3px solid var(--link);outline-offset:3px}
+#theme-switch{float:right;margin-left:12px}.word-table{table-layout:fixed}.word-table th:first-child{width:50%}.word-table th:last-child{width:clamp(76px,15%,125px)}
+.image-link{background:none;color:var(--link);border:0;text-decoration:underline;text-align:start;padding:4px}
+.example>.image-link{display:block}.pair{display:flex;gap:12px;align-items:flex-start}.pair>div{flex:1;min-width:0}.thumbnail{display:block;width:100%;border:0;padding:0;cursor:zoom-in}
+.picture{display:block;position:relative}.mark{position:absolute;border:2px solid #ffcf38;box-shadow:0 0 0 1px #171717;pointer-events:none}.mark b{position:absolute;bottom:100%;left:0;background:#ffcf38;color:#141414;font:700 13px/1.3 system-ui;padding:1px 5px}
+dialog{width:min(96vw,1500px);max-width:96vw;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px}dialog::backdrop{background:#121820da}dialog .row{justify-content:space-between;margin-bottom:8px}.detail-body{max-height:73vh;overflow:auto}
+@media(max-width:720px){.layout{display:block}nav{position:static;display:flex;flex-wrap:wrap;gap:0;margin-bottom:16px}.pair{flex-direction:column}.pair>div{width:100%}}
 `
 
 export const SCRIPT = `
+const themeButton=document.getElementById('theme-switch')
+const root=document.documentElement
+root.dataset.theme=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'
+themeButton.onclick=()=>{root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'}
+const dialog=document.getElementById('detail')
+if(dialog){
+  const body=dialog.querySelector('.detail-body'), zoom=document.getElementById('detail-zoom')
+  let mark
+  const center=()=>{if(mark){const a=body.getBoundingClientRect(),b=mark.getBoundingClientRect();body.scrollLeft+=b.left-a.left+(b.width-a.width)/2;body.scrollTop+=b.top-a.top+(b.height-a.height)/2}}
+  zoom.oninput=()=>{body.firstElementChild.style.width=zoom.value+'%';center()}
+  document.getElementById('close-detail').onclick=()=>dialog.close()
+  for(const button of document.querySelectorAll('[data-image]')){
+    const template=document.getElementById('image-'+button.dataset.image)
+    if(button.hasAttribute('data-preview'))button.append(template.content.cloneNode(true))
+    button.onclick=()=>{
+      body.replaceChildren(template.content.cloneNode(true))
+      document.getElementById('detail-title').textContent=button.getAttribute('aria-label')
+      mark=button.dataset.point===undefined?null:body.querySelectorAll('.mark')[Number(button.dataset.point)]
+      const img=body.querySelector('img');img.onload=center
+      zoom.value=mark?Math.max(100,Math.min(450,8500/parseFloat(mark.style.width))):100
+      dialog.showModal();zoom.oninput()
+    }
+  }
+}
 const frames = Array.from(document.querySelectorAll('article'))
 const filters = Array.from(document.querySelectorAll('.filters select'))
 function show(frame, changed) {
@@ -51,18 +89,23 @@ function show(frame, changed) {
   if (changed) document.getElementById('current').textContent = filters.map(s => s.selectedOptions[0].text).join(' · ')
 }
 if (frames.length) {
-  const fromLink = () => show(frames.find(frame => '#' + frame.id === location.hash) ?? frames[0], false)
+  const fromLink = () => {
+    const frame = frames.find(item => '#' + item.id === location.hash)
+    if(frame) frame.closest('.captures').open=true
+    show(frame ?? frames[0], false)
+  }
   fromLink()
   addEventListener('hashchange', fromLink)
   for (const filter of filters) filter.onchange = () => show(null,true)
   for (const link of document.querySelectorAll('[data-frame]')) {
     link.onclick = () => {
       const frame = frames[Number(link.dataset.frame)]
+      frame.closest('.captures').open=true
       show(frame,true)
       frame.focus()
     }
   }
-  for (const input of document.querySelectorAll('input[type=range]')) {
+  for (const input of document.querySelectorAll('.captures input[type=range]')) {
     input.oninput = () => {
       input.closest('section').style.setProperty('--'+input.name, input.value+'%')
       for (const peer of document.getElementsByName(input.name)) {

@@ -64,6 +64,7 @@ export interface SkippedCombo {
 }
 
 export interface ProveResult {
+  taskOnly?: boolean
   exactFailed?: boolean
   branch: string
   generatedAt: string

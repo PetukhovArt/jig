@@ -2,10 +2,10 @@ import type { Combo } from '../matrix'
 import { auditErrors, failuresOf, pixelPercent, type AuditFinding, type ProveResult } from './result'
 import type { Report } from './report'
 import { SCRIPT, STYLE } from './viewer'
+import { acceptanceView, escapeHtml as html } from './acceptance-view'
+import { renderArchitecture } from './architecture'
 
-const html = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-
-function asset(path?: string) {
+function relativeAsset(path?: string) {
   if (!path || !/(?:\.png|(?:^|\/)[^.\/]+)$/i.test(path) || /[:\\\x00-\x1f]/.test(path)) return ''
   const parts = path.split('/')
   return parts.some(part => !part || part === '..' || part === '.') ? '' : parts.map(encodeURIComponent).join('/')
@@ -23,7 +23,7 @@ const link = (path: string, title: string) => path ? `<a href="${path}">${html(t
 const range = (name: string, title: string, start: number, min: number, max: number) =>
   `<label>${title} <input name="${name}" type="range" min="${min}" max="${max}" value="${start}"><output>${start}%</output></label>`
 
-export const renderPage = (result: ProveResult, deviations: string | undefined, report: Report): string => {
+export const renderPage = (result: ProveResult, deviations: string | undefined, report: Report, asset = relativeAsset, embeddedAssets = ''): string => {
   const ru = report.lang === 'ru'
   const t = (en: string, russian: string) => ru ? russian : en
   const label = (id: string) => report.labels.get(id) ?? id
@@ -89,19 +89,39 @@ export const renderPage = (result: ProveResult, deviations: string | undefined, 
     return fold(`${level}${rule} × ${examples.length} · ${title}`, (ratio ? '<p>' + html(finding.detail) + '</p>' : '') + links)
   }).join('')
   const failed = errors || failures.length || result.exactFailed
-  const incomplete = !shots || issues.length || manual || compared < shots
+  const incomplete = !shots || issues.length || manual
   const headline = failed ? t('Checks failed','Есть ошибки') : incomplete ? t('Some checks remain open','Проверка неполная') :
     warnings ? t('Review the warnings','Есть предупреждения') : t('No audit errors','Ошибок аудита нет')
   const filters = Object.entries({screen:t('Screen','Экран'),state:t('State','Состояние'),resolution:t('Resolution','Разрешение'),theme:t('Theme','Тема')})
     .map(([key,title]) => `<label>${title}<select name="${key}"></select></label>`).join('')
+  const acceptance = report.acceptance
+  const view = acceptanceView(report, asset)
+  const architecture = renderArchitecture(acceptance.diagrams, acceptance.files, report.lang)
+  const checks = acceptance.checks.map(check => `<tr><th scope="row">${html(check.title)}</th><td>${html(check.result)}</td><td>${html(check.evidence)}</td></tr>`).join('')
+  const checkTable = checks && `<table><thead><tr><th>${t('Check','Проверка')}</th><th>${t('Result','Результат')}</th><th>${t('Evidence','Доказательство')}</th></tr></thead><tbody>${checks}</tbody></table>`
+  const sections = [
+    ['risks',t('Risks and decisions','Риски и решения'),view.risks],
+    ['words',t('Interface text','Тексты интерфейса'),view.wording],
+    ['examples',t('Visual changes','Изменения интерфейса'),view.examples],
+    ['architecture',t('Architecture','Архитектура'),acceptance.diagrams.length],
+    ['code',t('Code structure','Структура кода'),acceptance.files.length],
+    ['checks',t('Checks','Проверки'),!result.taskOnly || checks],
+  ]
   return `<!doctype html>
 <html lang="${report.lang}">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${t('UI report','Проверка интерфейса')} · ${html(result.branch)}</title>
+<title>${html(acceptance.title || result.branch)} · ${t('Acceptance report','Приёмка')}</title>
 <style>${STYLE}</style>
 <header>
-<small>Jig / ${t('UI report','Проверка интерфейса')}</small>
-<h1>${headline}</h1>
+<button id="theme-switch" type="button" aria-label="${t('Switch theme','Переключить тему')}">${t('Theme','Тема')} ◐</button>
+<h1>${html(acceptance.title || result.branch)}</h1>
+${!result.taskOnly ? `<p class="${failed ? 'error' : ''}"><strong>${t('UI verification','Проверка интерфейса')} · ${headline}</strong></p>` : ''}
+${acceptance.summary ? '<p>'+html(acceptance.summary)+'</p>' : ''}
+</header>
+<div class="layout"><nav aria-label="${t('Contents','Содержание')}">${sections.filter(([, , content])=>content).map(([id,title])=>`<a href="#${id}">${title}</a>`).join('')}</nav><main>
+${view.risks}${view.wording}${view.examples}
+${architecture}
+${result.taskOnly ? (checks ? `<section id="checks"><h2>${t('Checks','Проверки')}</h2>${checkTable}</section>` : '') : `<section id="checks"><h2>${t('Checks','Проверки')}</h2>${checkTable}
 <div class="row stats">
 <span>${t('Captures','Кадры')} <strong>${shots}</strong></span>
 <span>${t('Compared','Сравнено с макетом')} <strong>${compared} / ${shots}</strong></span>
@@ -117,14 +137,16 @@ ${manual ? '<p>' + t('Check manually','Проверить вручную') + ' �
 <p><b>${t('Static comparison','Статическая сверка')}</b> · ${html(report.mockup || missing)}</p>
 ${report.decisions ? '<p><b>' + t('Decisions','Решения') + '</b> · ' + html(report.decisions) + '</p>' : ''}
 ${fold(t('Deviations and decisions','Отклонения и решения'), deviations ? '<pre>' + html(deviations) + '</pre>' : '')}
-${problems}
+${fold(t('Audit findings','Замечания проверки'),problems)}
 ${fold(t('Skipped and notes','Пропуски и примечания') + ' · ' + issues.length,issues.map(text => '<p>' + html(text) + '</p>').join(''))}
-</header>
-${frames.length ? `<section><div class="filters">${filters}</div>
+</section>`}
+${frames.length ? `<section><details class="captures"${view.examples ? '' : ' open'}><summary>${t('All captures','Все кадры')} · ${shots}</summary><div class="filters">${filters}</div>
 <div class="row">${range('zoom',t('Zoom','Масштаб'),100,50,300)}<small id="current" aria-live="polite"></small></div>
-${articles}</section>` : ''}
+${articles}</details></section>` : ''}
 <footer><small>${html(result.branch)} · ${html(result.generatedAt)}</small>
-${fold(t('Sources','Источники'),html([result.reference,result.root,result.tree].filter(Boolean).join(' · ')))}</footer>
+${fold(t('Sources','Источники'),html([result.reference,result.root,result.tree].filter(Boolean).join(' · ')))}</footer></main></div>
+${view.dialog}
+${embeddedAssets}
 <script>${SCRIPT}</script>
 </html>`
 }
