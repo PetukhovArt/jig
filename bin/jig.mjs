@@ -15574,7 +15574,12 @@ function readAcceptance(raw, validator) {
       };
     }),
     diagrams: rows2("diagrams", ["title", "source"], (row, path2) => ({ title: text6(row, path2, "title"), source: text6(row, path2, "source") })),
-    files: rows2("files", ["path", "change", "description"], (row, path2) => ({ path: text6(row, path2, "path"), change: text6(row, path2, "change"), description: text6(row, path2, "description") }))
+    files: rows2("files", ["path", "change", "description", "kind"], (row, path2) => ({
+      path: text6(row, path2, "path"),
+      change: text6(row, path2, "change"),
+      description: text6(row, path2, "description"),
+      kind: row.kind === void 0 ? void 0 : validator.oneOf(row.kind, path2 + ".kind", ["added", "modified", "deleted", "renamed"])
+    }))
   };
 }
 
@@ -15772,7 +15777,22 @@ a:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{o
 select{min-height:40px;display:block;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;color:var(--ink);background:var(--bg);font:inherit;font-size:15px}
 input{min-height:32px;accent-color:var(--link);max-width:100%;vertical-align:middle}
 article{margin-top:12px}
-figure{margin:6px 0 0;overflow:auto;max-height:76vh;background:var(--bg);border-radius:6px}
+article figure{margin:6px 0 0;overflow:auto;max-height:76vh;background:var(--bg);border-radius:6px}
+.jig-diagram{margin:20px 0 32px}
+.jig-diagram figcaption{font-size:17px;font-weight:650;margin-bottom:12px}
+.jig-diagram iframe{display:block;width:100%;border:0;background:transparent}
+.diagram-actions{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:8px;color:var(--sub)}
+.code-tree{list-style:none;padding:clamp(10px,2vw,22px);margin:12px 0 0;background:var(--paper);border:1px solid var(--line);border-radius:12px;font-size:14px;line-height:1.75}
+.code-file{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:8px 20px}
+.code-path{display:flex;min-width:0;font-family:"JetBrains Mono",Consolas,ui-monospace,monospace}
+.code-path code{font:inherit;min-width:0}
+.code-branches{white-space:pre;color:var(--sub);flex-shrink:0}
+.code-description{color:var(--sub)}
+.code-path .file-added{color:#075c32;font-weight:650}
+.code-path .file-modified,.code-path .file-renamed{color:var(--link);font-weight:650}
+.code-path .file-deleted{color:var(--err);font-weight:650}
+:root[data-theme=dark] .code-path .file-added{color:#85edaa}
+@media(max-width:720px){.code-file{grid-template-columns:minmax(0,1fr);gap:0;margin-bottom:6px}.code-description{padding-inline-start:1rem}}
 .canvas{position:relative;width:var(--zoom,100%)}
 img{display:block;width:100%;background:white}
 .overlay{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
@@ -15916,6 +15936,14 @@ import { readFileSync as readFileSync62 } from "node:fs";
 import { gunzipSync } from "node:zlib";
 var escape = (text6) => text6.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 var layers = ["app", "pages", "features", "entities", "shared", "core"];
+var kindOf3 = (file) => {
+  if (file.kind) return file.kind;
+  const change = file.change.trim().toLowerCase();
+  if (/^(a|add(?:ed)?|new|новый|новая|добавлен[ао]?)$/.test(change)) return "added";
+  if (/^(d|deleted|removed|удал[её]н[ао]?)$/.test(change)) return "deleted";
+  if (/^(r|renamed|переименован[ао]?)$/.test(change)) return "renamed";
+  return "modified";
+};
 function codeTree(files) {
   const root = { children: /* @__PURE__ */ new Map() };
   for (const file of files) {
@@ -15924,8 +15952,7 @@ function codeTree(files) {
       if (!node.children.has(part)) node.children.set(part, { children: /* @__PURE__ */ new Map() });
       node = node.children.get(part);
     }
-    node.description = file.description;
-    node.change = file.change;
+    node.file = file;
   }
   const rank2 = (name) => layers.includes(name) ? layers.indexOf(name) : layers.length;
   const lines2 = [];
@@ -15933,19 +15960,26 @@ function codeTree(files) {
     const children = [...node.children].sort(([a], [b]) => rank2(a) - rank2(b) || a.localeCompare(b));
     children.forEach(([name, child], index) => {
       const last = index === children.length - 1;
-      const label = escape(name) + (child.children.size ? "/" : "");
-      lines2.push(prefix + (last ? "\u2514\u2500 " : "\u251C\u2500 ") + label + (child.change ? "  \xB7 " + escape(child.change) : "") + (child.description ? "  " + escape(child.description) : ""));
+      const branch2 = '<span class="code-branches" aria-hidden="true">' + prefix + (last ? "\u2514\u2500 " : "\u251C\u2500 ") + "</span>";
+      if (child.file) {
+        const { change, description } = child.file;
+        lines2.push('<li class="code-file"><span class="code-path">' + branch2 + '<code class="file-' + kindOf3(child.file) + '">' + escape(name) + '</code></span><span class="code-description"><strong>' + escape(change) + "</strong> \xB7 " + escape(description) + "</span></li>");
+      } else {
+        lines2.push('<li><span class="code-path">' + branch2 + "<code>" + escape(name) + "/</code></span></li>");
+      }
       walk2(child, prefix + (last ? "   " : "\u2502  "));
     });
   }
   walk2(root, "");
-  return lines2.join("\n");
+  return '<ul class="code-tree">' + lines2.join("\n") + "</ul>";
 }
 var frameScript = `
 addEventListener('message', async event => {
   if(event.source !== parent || !event.data?.diagram) return;
   const {diagram, dark, failure} = event.data;
   const host = document.getElementById('diagram');
+  document.documentElement.style.backgroundColor = dark ? '#1e1f22' : '#fff';
+  document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
   try {
     if(!/^\\s*(?:flowchart|graph)\\s+(?:LR|RL|TB|BT|TD)\\b/.test(diagram) || /%%\\{|^\\s*click\\s/im.test(diagram)) throw Error();
     mermaid.initialize({startOnLoad:false, securityLevel:'strict', htmlLabels:false,
@@ -15967,9 +16001,9 @@ function diagramsView(diagrams, lang) {
   const location2 = new URL(import.meta.url.endsWith(".ts") ? "../../../bin/" + asset : "./" + asset, import.meta.url);
   const license = readFileSync62(new URL("mermaid-LICENSE", location2), "utf8");
   const library = Buffer.concat([Buffer.from("/* Mermaid 11.12.3\n" + license + "\n*/\n"), gunzipSync(readFileSync62(location2))]).toString("base64");
-  const frame = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'nonce-jig';style-src 'unsafe-inline';form-action 'none';base-uri 'none'"><style>body{margin:0;font:15px system-ui;color:#757575}#diagram{text-align:center}svg{display:block;margin:auto}</style><div id="diagram"></div><script nonce="jig" src="data:text/javascript;base64,` + library + '"></script><script nonce="jig">' + frameScript + "</script>";
+  const frame = `<meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'nonce-jig';style-src 'unsafe-inline';form-action 'none';base-uri 'none'"><style>html,body{background:transparent;overflow:hidden}body{margin:0;font:15px system-ui;color:#757575}#diagram{text-align:center}svg{display:block;margin:auto;max-width:100%;height:auto}</style><div id="diagram"></div><script nonce="jig" src="data:text/javascript;base64,` + library + '"></script><script nonce="jig">' + frameScript + "</script>";
   const copy = lang === "ru" ? "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C Mermaid" : "Copy Mermaid";
-  const figures = diagrams.map((d) => '<figure class="jig-diagram"><figcaption>' + escape(d.title) + '</figcaption><iframe sandbox="allow-scripts" style="border:0;width:100%" title="' + escape(d.title) + '"></iframe><button type="button">' + copy + '</button><span role="status"></span><template>' + escape(d.source) + "</template></figure>").join("");
+  const figures = diagrams.map((d) => '<figure class="jig-diagram"><figcaption>' + escape(d.title) + '</figcaption><iframe sandbox="allow-scripts" title="' + escape(d.title) + '"></iframe><div class="diagram-actions"><span role="status"></span><button type="button">' + copy + "</button></div><template>" + escape(d.source) + "</template></figure>").join("");
   return figures + `<script>(()=>{
     const frames = new Map();
     const dark = () => (document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'))==='dark';
@@ -15988,7 +16022,7 @@ function diagramsView(diagrams, lang) {
         figure.querySelector('[role=status]').textContent=copied?${JSON.stringify(lang === "ru" ? "\u0421\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u043E" : "Copied")}:${JSON.stringify(lang === "ru" ? "\u041A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D\u0438\u0435 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u043E" : "Copy unavailable")};
       }
     }
-    addEventListener('message',e=>{const frame=frames.get(e.source);if(frame&&Number.isFinite(e.data?.architectureHeight))frame.style.height=Math.min(6000,Math.max(32,e.data.architectureHeight))+'px'});
+    addEventListener('message',e=>{const frame=frames.get(e.source);if(frame&&Number.isFinite(e.data?.architectureHeight))frame.style.height=Math.max(32,e.data.architectureHeight)+'px'});
     let theme=dark();const update=()=>{if(dark()===theme)return;theme=dark();for(const f of frames.values())f.srcdoc=markup};
     new MutationObserver(update).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
     matchMedia('(prefers-color-scheme:dark)').addEventListener('change',update);
@@ -15996,7 +16030,7 @@ function diagramsView(diagrams, lang) {
 }
 function renderArchitecture(diagrams, files, lang) {
   const architecture = diagrams.length ? '<section id="architecture"><h2>' + (lang === "ru" ? "\u0410\u0440\u0445\u0438\u0442\u0435\u043A\u0442\u0443\u0440\u0430" : "Architecture") + "</h2>" + diagramsView(diagrams, lang) + "</section>" : "";
-  const structure = files.length ? '<section id="code"><h2>' + (lang === "ru" ? "\u0421\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0430 \u043A\u043E\u0434\u0430" : "Code structure") + "</h2><pre>" + codeTree(files) + "</pre></section>" : "";
+  const structure = files.length ? '<section id="code"><h2>' + (lang === "ru" ? "\u0421\u0442\u0440\u0443\u043A\u0442\u0443\u0440\u0430 \u043A\u043E\u0434\u0430" : "Code structure") + "</h2>" + codeTree(files) + "</section>" : "";
   return architecture + structure;
 }
 

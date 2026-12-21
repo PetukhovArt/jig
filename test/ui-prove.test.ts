@@ -108,6 +108,10 @@ describe('jig ui prove with ui.driver', () => {
     symlinkSync(join(root, 'private'), join(evidenceDir(), 'linked'), process.platform === 'win32' ? 'junction' : 'dir')
     write('.jig/ui/feature/report.json', JSON.stringify({ acceptance: {
       wording: [{ text: 'Unavailable preview', component: 'Editor', shot: 'linked/other.png' }],
+      files: [
+        { path: 'src/shared/format.ts', change: 'Updated', description: 'Formats a label' },
+        { path: 'src/pages/editor.ts', change: 'Introduced', kind: 'added', description: 'Renders <editor>' },
+      ],
     } }))
     expect(await proveWith(fakeDriver((width) => width === 390))).toBe(1)
 
@@ -120,6 +124,11 @@ describe('jig ui prove with ui.driver', () => {
     const capture = readFileSync(join(evidenceDir(), 'phone-390-light/shot.png'))
     expect(page).toContain('data:image/png;base64,' + capture.toString('base64'))
     expect(page).toContain('Unavailable preview')
+    expect(page).toContain('<code class="file-added">editor.ts</code>')
+    expect(page).toContain('<code class="file-modified">format.ts</code>')
+    expect(page).toContain('Renders &lt;editor&gt;')
+    expect(page.indexOf('pages/')).toBeLessThan(page.indexOf('shared/'))
+    expect(page).not.toContain('features/')
     expect(page).not.toContain(unrelated.toString('base64'))
     expect(page).toContain('phone · 390 x 844 px · coarse · theme light')
     expect(page).toContain('<td>offscreen</td><td class="sev-error">error</td><td><code>testid=card</code></td><td>past the right edge</td>')

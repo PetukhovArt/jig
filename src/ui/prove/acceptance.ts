@@ -53,6 +53,9 @@ export function readAcceptance(raw: unknown, validator: Validator) {
         })) }
     }),
     diagrams: rows('diagrams',['title','source'],(row,path) => ({ title: text(row,path,'title'), source: text(row,path,'source') })),
-    files: rows('files',['path','change','description'],(row,path) => ({ path: text(row,path,'path'), change: text(row,path,'change'), description: text(row,path,'description') })),
+    files: rows('files',['path','change','description','kind'],(row,path) => ({
+      path: text(row,path,'path'), change: text(row,path,'change'), description: text(row,path,'description'),
+      kind: row.kind === undefined ? undefined : validator.oneOf(row.kind,path + '.kind',['added','modified','deleted','renamed']),
+    })),
   }
 }
