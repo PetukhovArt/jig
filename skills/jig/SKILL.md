@@ -17,7 +17,7 @@ argument-hint: "<task, with how you will know it is done>"
 - **Context window.** Bulk reading goes to a subagent with pointers; you own its output.
 
 ## Before the first step
-Restate the goal, the done check (can pass or fail; none given: propose one), the proof you will show and the constraints. Pick the flow, and its variant when one fits (variant `feature/custom-flow` when none fits or the work is large and cross-cutting). Copy the numbered steps of what you picked verbatim into a todo list; a step you skip stays as `skip: <reason>`.
+Restate the goal, the done check (can pass or fail; none given: propose one), the proof you will show and the constraints. Pick the flow, and its variant when one fits (variant `feature/custom-flow` for an epic, when none fits or the work is large and cross-cutting). Copy the numbered steps of what you picked verbatim into a todo list; a step you skip stays as `skip: <reason>`.
 
 ## While working
 - A skill a step or a `Skills:` line names: invoke it first (`jig:<name>` through the host's skill tool, else read `<root>/skills/<name>/SKILL.md`). Invoke also a discipline whose trigger in the index below matches your next action.

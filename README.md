@@ -98,7 +98,7 @@ It repeats the task back with a done check, picks a flow and puts the flow's ste
 | [factory-lite](skills/jig/flows/factory-lite.md) | run a narrow ticket with intact proof. |
 | [factory](skills/jig/flows/factory.md) | drive a ticket through the factory blueprint in one coordinator session via role subagents. |
 | [feature](skills/jig/flows/feature.md) | build new behavior with the right data shape, or change structure (refactoring, deepening, a new interface, a design fork, large cross-cutting work), and prove it on the running product. |
-| [feature/custom-flow](skills/jig/flows/feature/custom-flow.md) | no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail. |
+| [feature/custom-flow](skills/jig/flows/feature/custom-flow.md) | an epic, large cross-cutting work, or no flow fits: frame it, design its workflow, delegate each unit as an experiment, leave a decision trail. |
 | [feature/deepening](skills/jig/flows/feature/deepening.md) | find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks. |
 | [feature/module-design](skills/jig/flows/feature/module-design.md) | ground, sketch two shapes in parallel, pick by depth, implement against the sketch. |
 | [feature/prototype](skills/jig/flows/feature/prototype.md) | settle a design decision with a throwaway instrument. |

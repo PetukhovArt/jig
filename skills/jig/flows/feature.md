@@ -10,7 +10,7 @@ Skills: design, do-less, code, worker, prove, ux (UI touched).
 
 Variants: when the task fits one, read it and follow its steps instead of these.
 <!-- variants:start -->
-- `flows/feature/custom-flow.md` (custom-flow): no flow fits, or the work is large and cross-cutting: frame it, design its workflow, run each unit as an experiment, leave a decision trail.
+- `flows/feature/custom-flow.md` (custom-flow): an epic, large cross-cutting work, or no flow fits: frame it, design its workflow, delegate each unit as an experiment, leave a decision trail.
 - `flows/feature/deepening.md` (deepening): find module deepenings in a scope (paths, a merge request, a branch, a scan card), show them as an HTML report, then design and refactor the one the user picks.
 - `flows/feature/module-design.md` (module-design): ground, sketch two shapes in parallel, pick by depth, implement against the sketch.
 - `flows/feature/prototype.md` (prototype): settle a design decision with a throwaway instrument.
