@@ -13,26 +13,21 @@ Agents are good at writing code and bad at noticing when they broke something. A
 
 ## What you get
 
-- **Checks that run whether the agent remembers or not.** Adding an `eslint-disable` or `@ts-ignore` is refused outright. A new or reworded comment is refused every time, so the reason goes into the code or the commit message. A new test case gets bounced once along with the rules for it, so the agent has to think before trying again. At the end of every turn, tsc, ESLint, stratum and your own checks run over the files that session touched, and an error keeps the turn open.
-- **UI changes proven in the app.** Before a merge request, `jig pre-mr` wants a replayed use case and a screenshot for each changed component, or a written reason why there are none.
-- **A review that proves every finding.** Code plans the review from the diff. Finders hunt across 17 angles: bugs, security, architecture, ADRs, the spec, tests. A judge on a different model keeps a bug only with a quoted initiator, path and effect. A re-review reads only the new commits and gives every open thread a status, and `jig-review-cycle` clears your whole review queue in one pass. Each change to the review process has to pass reference merge requests before it ships ([review](docs/review.md)).
-- **Works on an old codebase.** ESLint only looks at the lines the agent changed and tsc only at the files it touched. stratum starts from a baseline, so old violations don't block anyone.
-- **Gets out of the way.** After three blocks in a row the gate stops blocking and writes it down, so the agent never loops on it. Edit hooks have a 300 ms budget (p95), the end-of-turn gate 20 s for 20 files, and the [benchmarks](docs/evals.md#benchmarks) check both.
-- **Several agents at once.** Each task can get its own worktree. Finished branches can be shown in a slot with its own dev server and ports. Each session's gate only looks at its own files, and heavy checks take turns instead of all running at once.
-- **Overnight runs you can check in the morning.** `afk-mode` keeps a log of every decision, and a separate agent compares that log with `git log` before you read the summary.
-- **It improves from its own journal.** Every refusal, block and crash is written down. `/jig:correct` reads the repeats, your corrections in past sessions and the review threads, and turns each repeated mistake into a type, lint or test proven on the real mistake; nothing changes until you approve it. A schedule may start it (`/loop 7d /jig:correct`): then it only proposes.
-- **Changes to it get measured.** Evals run the same tasks with and without the plugin, and a change to a rule goes through the [`eval`](skills/jig/flows/investigation/eval.md) flow before it stays.
-- **Cheap models where they're enough.** Each subagent role has a tier: fast models prune comments and post threads, stronger ones judge findings and designs.
-- **Light.** One CLI on Node 20+, no runtime dependencies. In your project it only creates `.jig/`.
+- Hooks enforce checks whether the agent remembers or not. Adding an `eslint-disable` or `@ts-ignore` is refused outright. A new or reworded comment is refused so the reason goes into the code or commit message, and a new test case gets bounced once with the test rules before the agent tries again. At the end of every turn, tsc, ESLint, stratum and your own checks run over the files that session touched, keeping the turn open on any error.
+- Before a merge request, `jig pre-mr` requires a replayed use case and a screenshot for each changed UI component, or a written reason why there are none.
+- Code plans the review from the diff, finders check 17 angles (bugs, security, architecture, ADRs, spec, tests), and a judge on a different model keeps a finding only with a quoted initiator, path and effect. Re-reviews read only new commits and update every open thread, and `jig-review-cycle` clears the review queue in one pass. Changes to the review process are tested against reference merge requests before shipping ([review](docs/review.md)).
+- Works on legacy codebases: ESLint only checks changed lines, tsc only checks touched files, and stratum starts from a baseline so old violations don't block work.
+- After three blocks in a row, a gate stops blocking and logs the repeat so the agent never loops on it. Edit hooks have a 300 ms budget (p95) and the end-of-turn gate has 20 s for 20 files, tracked in [benchmarks](docs/evals.md#benchmarks).
+- Supports parallel agents: each task can get its own worktree, finished branches can run in a slot with a dedicated dev server and ports, each session checks only its own files, and heavy checks serialize instead of competing.
+- `afk-mode` logs every decision during overnight runs, and a separate agent cross-checks that log against `git log` before you read the summary.
+- Every refusal, block and crash is logged. `/jig:correct` reads repeated failures, past user corrections and review threads, and proposes turning each repeat into a type, lint or test proven on the real mistake; nothing changes until you approve (or run `/loop 7d /jig:correct` in proposal-only mode).
+- Evals run the same tasks with and without the plugin, and rule changes go through the [`eval`](skills/jig/flows/investigation/eval.md) flow before staying.
+- Subagent roles are tiered by cost: fast models prune comments and post threads, stronger ones judge findings and designs.
+- Ships as a single Node 20+ CLI with no runtime dependencies and writes only `.jig/` in your project.
 
 ## Who it's for
 
-The core doesn't care which agent, language or framework you use: it deals in events, files and checks. In practice it was built for, and is best at, **Claude Code, TypeScript and frontend** apps (web, Electron, Tauri, monorepos included). Four things matter most:
-
-- **Deterministic checks.** If code can decide something, code decides it: the gates, the review plan, whether a merge request may go, which merge requests need review. Same input, same answer. The model only gets the questions no tool can answer.
-- **Architecture.** [stratum](https://github.com/PetukhovArt/stratum) checks module layers and boundaries on every edit, and the `module-design` flow sketches two designs before writing either.
-- **Verification.** Types and lint every turn, the UI checked against its reference and proven in the running app, review findings confirmed by a second model.
-- **Extensibility.** Other languages plug in through your own `checks`, other agents through an adapter, your team's review process through a [process adapter](docs/review-cycle.md#process-adapter).
+The core works on events, files and checks without assuming a specific agent, language or framework. In practice it is built for **Claude Code, TypeScript and frontend** apps (web, Electron, Tauri and monorepos), combining deterministic gates, [stratum](https://github.com/PetukhovArt/stratum) boundary checks, `module-design` sketches, live UI verification and two-model code review. Other languages plug in through custom `checks`, other agents through an adapter, and team workflows through a [process adapter](docs/review-cycle.md#process-adapter).
 
 | | works today | needs an extension |
 | --- | --- | --- |
@@ -154,7 +149,7 @@ The model can start some of them on its own, because a flow, an agent or a sched
 
 ## How it's built
 
-**Basics first.** Think of Maslow's pyramid. An agent that can break the build gets nothing out of a clever plan, so the lower layers come first. They also last longest. The upper layers get thinner with each model release, because models learn to do that part themselves, so jig keeps them small ([more](docs/agents.md#the-harness-pyramid)).
+The lower layers come first: an agent that breaks the build gets nothing out of a clever plan, and the lower layers also last longest. The upper layers get thinner with each model release as models take over more planning, so jig keeps them small ([more](docs/agents.md#the-harness-pyramid)).
 
 ```text
        evolution       journal, /jig:correct                 ┐
@@ -165,15 +160,13 @@ The model can start some of them on its own, because a flow, an agent or a sched
        execution       worktrees, slots with a running app   ┘
 ```
 
-**Rules live in hooks.** A rule that a tool can enforce goes in a hook. The model can't skip a hook, argue with it or forget it after compaction ([hooks and gates](docs/hooks.md)).
+Any rule a tool can enforce lives in a hook rather than a prompt, so the model can't skip it, argue with it or forget it after compaction ([hooks and gates](docs/hooks.md)). Module layers and boundaries live in a [stratum](https://github.com/PetukhovArt/stratum) config and run on every edit.
 
-**UI proof means the real app.** Passing tests don't show that a screen still works. The agent brings the app up and acts as a user would, with whatever app control tool the environment gives it (for example agent-view, a browser DevTools client or computer use). The UI part of a task is compared with its reference, and every target, width and theme of the project's matrix is captured and audited; `jig pre-mr` checks the receipts ([UI proof](docs/ui-proof.md)).
+For UI changes, passing unit tests aren't enough: the agent launches the real app and drives it as a user would through whatever app control tool the environment provides (such as agent-view, a browser DevTools client or computer use). Changed screens are compared against their reference across every target, width and theme in the project matrix, and `jig pre-mr` checks the receipts ([UI proof](docs/ui-proof.md)).
 
-**Architecture gets checked too.** Module layers and boundaries live in a [stratum](https://github.com/PetukhovArt/stratum) config and are checked on every edit, fast enough that nobody notices.
+Review splits discovery from judgment: finders search for problems aggressively, each with its own angle, and a judge on a different model keeps only what it can prove on quoted lines so one model's blind spot can't confirm itself. Severity comes from a closed list where `Important` blocks merge ([review](docs/review.md)).
 
-**Review findings need evidence.** Finders look for problems aggressively, each with its own question. Then a judge on a different model keeps only what it can prove on quoted lines, so one model's blind spot can't confirm itself. Severity comes from a closed list: `Important` means the merge waits ([review](docs/review.md)).
-
-**Short rules, read when they apply.** There's no giant system prompt. The rules live in eight discipline skills with a one-line trigger each, and the agent loads one only when the work matches.
+Instead of a giant system prompt, rules live in nine short discipline skills with a one-line trigger each, loaded only when the task matches.
 
 ## Disciplines and agents
 
@@ -241,7 +234,7 @@ Disciplines are those short rules: skills the model or an agent loads when their
 
 ## Agents
 
-Adapters exist for Claude Code (the plugin's hooks), Grok Build (it reads the same plugin hooks) Codex CLI (`jig hooks codex --install`) and OpenCode (`jig hooks opencode --install`). The core doesn't depend on the agent, so a Cursor adapter can be added ([what each agent lets a plugin do](docs/agents.md)).
+Adapters exist for Claude Code (the plugin's hooks), Grok Build (it reads the same plugin hooks), Codex CLI (`jig hooks codex --install`) and OpenCode (`jig hooks opencode --install`). The core doesn't depend on the agent, so a Cursor adapter can be added ([what each agent lets a plugin do](docs/agents.md)).
 
 ## Docs
 
