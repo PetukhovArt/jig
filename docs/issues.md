@@ -39,5 +39,5 @@ An issue moves through four states: filed, triaged, fixed on `main`, released. L
 ## Release
 
 - The push to `main` closes every issue named by `Fixes #<n>`. The changesets action opens or updates the version pull request; a push releases nothing.
-- Every Monday at 06:00 UTC the `Weekly release` workflow merges the version pull request when one is open and CI on `main` passed; no pull request means no changes and no release. A red `main` skips the week with a failed run. `gh workflow run release-weekly.yml` releases now.
+- Every Monday at 06:00 UTC the `Weekly release` workflow merges the open version pull request only when CI has passed on `main` and on the exact version PR commit, and the merge is a fast-forward. No version pull request means no release; unmet checks fail the workflow without releasing. `gh workflow run release-weekly.yml` starts the same workflow immediately and can release if those checks pass.
 - When the version pull request is merged, the `Release` workflow tags the version, comments `Released in jig <version>` on every closed `fixed-on-main` issue and removes the label.
