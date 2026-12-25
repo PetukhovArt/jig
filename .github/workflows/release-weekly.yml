@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pull-requests: read
 
@@ -21,17 +22,36 @@ jobs:
           ref: main
           fetch-depth: 0
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
-      - name: Land the version pull request when main is green
+      - name: Land the version pull request when its CI and main CI are green
         run: |
-          pr=$(gh pr list --head changeset-release/main --state open --json number -q '.[0].number')
+          branch=changeset-release/main
+          pr=$(gh pr list --base main --head "$branch" --state open --json number,isCrossRepository -q '.[] | select(.isCrossRepository == false) | .number')
           if [ -z "$pr" ]; then
             echo "no version pull request: nothing to release"
             exit 0
           fi
           main=$(git rev-parse HEAD)
-          ci=$(gh run list --workflow ci.yml --branch main --commit "$main" --limit 1 --json conclusion -q '.[0].conclusion')
+          ci=$(gh run list --workflow ci.yml --event push --branch main --commit "$main" --limit 1 --json conclusion -q '.[0].conclusion')
           if [ "$ci" != "success" ]; then
             echo "::error::CI on main $main is '${ci:-not run}': no release this week"
+            exit 1
+          fi
+          git fetch origin "$branch"
+          candidate=$(git rev-parse FETCH_HEAD)
+          if ! git merge-base --is-ancestor "$main" "$candidate"; then
+            echo "::error::Version PR #$pr is not a fast-forward from main $main"
+            exit 1
+          fi
+          ci=$(gh api 'repos/{owner}/{repo}/actions/workflows/ci.yml/runs' --method GET \
+            -f "head_sha=$candidate" -f "branch=$branch" -f event=pull_request -F per_page=1 \
+            -q ".workflow_runs[0] | select(.status == \"completed\" and any(.pull_requests[]?; .number == $pr)) | .conclusion")
+          if [ "$ci" != "success" ]; then
+            echo "::error::CI for version PR #$pr at $candidate is '${ci:-not completed}': no release this week"
+            exit 1
+          fi
+          head=$(gh pr view "$pr" --json state,baseRefName,headRefOid -q 'select(.state == "OPEN" and .baseRefName == "main") | .headRefOid')
+          if [ "$head" != "$candidate" ]; then
+            echo "::error::Version PR #$pr is no longer open against main at $candidate"
             exit 1
           fi
           # main takes changes only through a pull request its owner approved, and GITHUB_TOKEN cannot
@@ -39,5 +59,4 @@ jobs:
           # `Release`, which a push made with GITHUB_TOKEN does not. The changesets action rebuilds the
           # branch as one commit on top of main after every push, so a fast-forward lands it and marks
           # the pull request merged; a branch not on top of main yet is refused until the next run.
-          git fetch origin changeset-release/main
-          git push origin FETCH_HEAD:main
+          git push origin "$candidate:refs/heads/main"
