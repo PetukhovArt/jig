@@ -11,6 +11,8 @@ const SHELL_CALL = 'shell'
 const PATCH_START = '*** Begin Patch'
 const PATCH_FILE = /^\*\*\* (Update|Add|Delete) File: (.+)$/
 
+const GROK_RELOAD = 'load'
+
 const SESSION_SOURCES: readonly SessionSource[] = ['startup', 'resume', 'clear', 'compact', 'fork']
 
 const agentDetails = (input: Json) => {
@@ -126,7 +128,8 @@ const touchEvent = (toolName: string | undefined, input: Json, paths: PathContex
 }
 
 const sessionStartEvent = (input: Json): JigEvent => {
-  const source = SESSION_SOURCES.find((candidate) => candidate === input['source']) ?? 'startup'
+  const given = input['source'] === GROK_RELOAD ? 'resume' : input['source']
+  const source = SESSION_SOURCES.find((candidate) => candidate === given) ?? 'startup'
   return { kind: 'session-start', source }
 }
 

@@ -25,7 +25,7 @@ import {
   writeState,
   type SessionState,
 } from '../core/state'
-import { gateBrief, gateEdit, pruneGateClaims, resetGateSkills } from '../rules/gate'
+import { claimBrief, gateBrief, gateEdit, pruneGateClaims, releaseBrief, resetGateSkills } from '../rules/gate'
 import { deliver, markTold, resetTold } from '../context/deliver'
 import { RULE_FILES } from '../context/chain'
 import { checkEdit } from '../gates/edit'
@@ -84,27 +84,23 @@ const deliverPostTool = (ctx: HookContext, state: SessionState, parts: readonly 
   return NONE
 }
 
-const editBrief = (ctx: HookContext): string[] => {
-  const role = ctx.agent === MAIN_AGENT ? roleOfCall(ctx) : jigRoleOf(ctx)
-  if (role !== undefined && !canRoleEdit(ctx.pluginRoot, role)) return []
-  return noteOf(ctx, () => gateBrief(loadConfig(ctx.projectRoot)))
-}
+const briefOnce = (ctx: HookContext): string[] =>
+  noteOf(ctx, () => {
+    if (ctx.startContext === undefined || !claimBrief(ctx)) return undefined
+    const role = ctx.agent === MAIN_AGENT ? roleOfCall(ctx) : jigRoleOf(ctx)
+    return role !== undefined && !canRoleEdit(ctx.pluginRoot, role) ? undefined : gateBrief(loadConfig(ctx.projectRoot))
+  })
 
-const forgetBrief = (ctx: HookContext, state: SessionState): void => {
-  if (state.briefed !== undefined) state.briefed = state.briefed.filter((agent) => agent !== ctx.agent)
-}
-
-const briefOnce = (ctx: HookContext, state: SessionState): string[] => {
-  if (ctx.startContext === undefined || state.briefed?.includes(ctx.agent) === true) return []
-  state.briefed = [...(state.briefed ?? []), ctx.agent]
-  return editBrief(ctx)
-}
-
-const briefAtStart = (event: EventOf<'session-start'>, ctx: HookContext, state: SessionState): string[] => {
-  if (ctx.startContext?.session !== true || event.source === 'resume') return []
-  forgetBrief(ctx, state)
-  const brief = briefOnce(ctx, state)
-  return event.source === 'fork' ? [] : brief
+const briefAtStart = (event: EventOf<'session-start'>, ctx: HookContext, hadState: boolean): string[] => {
+  if (ctx.startContext === undefined) return []
+  const takesContext = ctx.startContext.session
+  if (event.source === 'resume' || event.source === 'fork') {
+    if (takesContext || !hadState) claimBrief(ctx)
+    return []
+  }
+  if (!takesContext) return []
+  releaseBrief(ctx)
+  return briefOnce(ctx)
 }
 
 const flushPendingContext = (ctx: HookContext): Outcome => {
@@ -202,7 +198,8 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
   pruneGateClaims(ctx.projectRoot, now)
   rotateJournal(ctx.projectRoot, now)
   const snapshot = takeSnapshot(ctx.projectRoot)
-  const state = readState(ctx.projectRoot, ctx.sessionId) ?? createSessionState(ctx.sessionId, snapshot)
+  const known = readState(ctx.projectRoot, ctx.sessionId)
+  const state = known ?? createSessionState(ctx.sessionId, snapshot)
   resetSnapshot(state, snapshot)
   trackTurn(ctx, state)
   if (event.source !== 'compact' && ctx.agent === MAIN_AGENT) state.launchDir = ctx.cwd
@@ -217,7 +214,7 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
   }
   parts.push(...noteOf(ctx, () => cwdWorktreeNote(ctx, state)))
   if (ctx.role !== undefined && ctx.agent === MAIN_AGENT) parts.push(roleReportContract(ctx.role, reportSchemaFile(ctx.pluginRoot, ctx.role)))
-  parts.push(...briefAtStart(event, ctx, state))
+  parts.push(...briefAtStart(event, ctx, known !== undefined))
   writeState(ctx.projectRoot, state)
   const driftLine = configDriftLine(plan)
   if (driftLine !== undefined) {
@@ -228,10 +225,10 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
 
 const compact = (ctx: HookContext): Outcome => {
   const state = openSession(ctx)
-  if (ctx.startContext?.session === false) forgetBrief(ctx, state)
   resetTold(state, ctx.agent)
   resetGateSkills(ctx.projectRoot, ctx.sessionId, ctx.agent)
   writeState(ctx.projectRoot, state)
+  if (ctx.agent !== MAIN_AGENT || ctx.startContext?.session === false) releaseBrief(ctx)
   return NONE
 }
 
@@ -250,7 +247,7 @@ const touch = (event: EventOf<'touch'>, ctx: HookContext): Outcome => {
       for (const path of event.paths) markTold(state, ctx.agent, native.onRead(path, launchDirOf(ctx, state)))
     }
   }
-  const parts = [...briefOnce(ctx, state), ...rulesFor(ctx, state, event.paths)]
+  const parts = [...briefOnce(ctx), ...rulesFor(ctx, state, event.paths)]
   const outcome = deliverPostTool(ctx, state, parts)
   writeState(ctx.projectRoot, state)
   return outcome
@@ -354,7 +351,7 @@ const postEdit = async (files: readonly string[], ctx: HookContext): Promise<Out
   const findingLines = collapseFindings(toolFindings)
   const worktreeNote = noteOf(ctx, () => cwdWorktreeNote(ctx, state))
   const rules = rulesFor(ctx, state, files.map((file) => absoluteIn(ctx, file)))
-  const outcome = deliverPostTool(ctx, state, [...briefOnce(ctx, state), ...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote])
+  const outcome = deliverPostTool(ctx, state, [...briefOnce(ctx), ...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote])
   writeState(ctx.projectRoot, state)
   return outcome
 }
@@ -403,14 +400,15 @@ const attributeShellChanges = (ctx: HookContext, state: SessionState, before: Sn
 const postShell = (event: EventOf<'post-shell'>, ctx: HookContext): Outcome => {
   const call = event.isBackground ? undefined : closeShellCall(ctx.projectRoot, ctx.sessionId, event.callId)
   const paths = event.paths ?? []
-  if (call === undefined && paths.length === 0) return NONE
+  const brief = briefOnce(ctx)
+  if (call === undefined && paths.length === 0 && brief.length === 0) return NONE
   const state = rulesSession(ctx)
   markReadRules(ctx, state, paths)
   const rules = rulesFor(ctx, state, paths)
   if (call !== undefined) attributeShellChanges(ctx, state, call.snapshot)
   const before = call?.worktrees
   const worktreeNote = before === undefined ? [] : noteOf(ctx, () => newWorktreesNote(ctx, state, before))
-  const outcome = deliverPostTool(ctx, state, [...briefOnce(ctx, state), ...rules, ...worktreeNote])
+  const outcome = deliverPostTool(ctx, state, [...brief, ...rules, ...worktreeNote])
   writeState(ctx.projectRoot, state)
   return outcome
 }
@@ -422,11 +420,10 @@ const subagentStart = (event: EventOf<'subagent-start'>, ctx: HookContext): Outc
   journal(ctx, { kind: 'subagent-start', tool: 'jig', rule: event.agentType, ...(prompt === undefined ? {} : { message: prompt }) })
   const state = openSession(ctx)
   resetTold(state, ctx.agent)
-  forgetBrief(ctx, state)
-  const brief = ctx.startContext?.subagent === true ? briefOnce(ctx, state) : []
   writeState(ctx.projectRoot, state)
   logToActiveJournal(ctx.projectRoot, agentRow('start', event.agentId, event.agentType, event.details))
-  return contextOf(brief)
+  releaseBrief(ctx)
+  return contextOf(ctx.startContext?.subagent === true ? briefOnce(ctx) : [])
 }
 
 const checkReport = (ctx: HookContext, role: string, reports: readonly (string | undefined)[]): Outcome => {

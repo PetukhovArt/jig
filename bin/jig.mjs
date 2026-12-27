@@ -6220,6 +6220,7 @@ import { resolve as resolve16 } from "node:path";
 var SHELL_CALL2 = "shell";
 var PATCH_START = "*** Begin Patch";
 var PATCH_FILE2 = /^\*\*\* (Update|Add|Delete) File: (.+)$/;
+var GROK_RELOAD = "load";
 var SESSION_SOURCES = ["startup", "resume", "clear", "compact", "fork"];
 var agentDetails = (input) => {
   const parent = text(input, "parent_agent_id");
@@ -6322,7 +6323,8 @@ var touchEvent2 = (toolName, input, paths) => {
   return { kind: "touch", paths: [absoluteOf(raw, paths)], read: toolName === "Read" };
 };
 var sessionStartEvent = (input) => {
-  const source2 = SESSION_SOURCES.find((candidate) => candidate === input["source"]) ?? "startup";
+  const given = input["source"] === GROK_RELOAD ? "resume" : input["source"];
+  const source2 = SESSION_SOURCES.find((candidate) => candidate === given) ?? "startup";
   return { kind: "session-start", source: source2 };
 };
 var toEvent2 = (name, input, paths) => {
@@ -6628,6 +6630,9 @@ var RULE_BRIEFS = {
   "jig/tests": `- new test case, denied once: ${TEST_REMINDER}`
 };
 var gateBrief = (config) => ["jig edit gates:", `- check suppression, denied: ${SUPPRESSION_ADVICE}`, ...JIG_RULE_IDS.filter((rule) => isOn(config, rule)).map((rule) => RULE_BRIEFS[rule])].join("\n");
+var BRIEF_KEY = "brief";
+var claimBrief = (claimant) => claimFirst(claimant, BRIEF_KEY);
+var releaseBrief = ({ projectRoot, sessionId, agent }) => rmSync8(claimPath(projectRoot, sessionId, agent, BRIEF_KEY), { force: true });
 var resetGateSkills = (projectRoot, sessionId, agent) => {
   for (const skill of GATE_SKILLS) {
     rmSync8(claimPath(projectRoot, sessionId, agent, skillKey(skill)), { force: true });
@@ -7416,24 +7421,21 @@ var deliverPostTool = (ctx, state, parts) => {
   state.pendingContext = { ...state.pendingContext, [ctx.agent]: [...queued, parts.join("\n")] };
   return NONE2;
 };
-var editBrief = (ctx) => {
+var briefOnce = (ctx) => noteOf(ctx, () => {
+  if (ctx.startContext === void 0 || !claimBrief(ctx)) return void 0;
   const role = ctx.agent === MAIN_AGENT ? roleOfCall(ctx) : jigRoleOf(ctx);
-  if (role !== void 0 && !canRoleEdit(ctx.pluginRoot, role)) return [];
-  return noteOf(ctx, () => gateBrief(loadConfig(ctx.projectRoot)));
-};
-var forgetBrief = (ctx, state) => {
-  if (state.briefed !== void 0) state.briefed = state.briefed.filter((agent) => agent !== ctx.agent);
-};
-var briefOnce = (ctx, state) => {
-  if (ctx.startContext === void 0 || state.briefed?.includes(ctx.agent) === true) return [];
-  state.briefed = [...state.briefed ?? [], ctx.agent];
-  return editBrief(ctx);
-};
-var briefAtStart = (event, ctx, state) => {
-  if (ctx.startContext?.session !== true || event.source === "resume") return [];
-  forgetBrief(ctx, state);
-  const brief = briefOnce(ctx, state);
-  return event.source === "fork" ? [] : brief;
+  return role !== void 0 && !canRoleEdit(ctx.pluginRoot, role) ? void 0 : gateBrief(loadConfig(ctx.projectRoot));
+});
+var briefAtStart = (event, ctx, hadState) => {
+  if (ctx.startContext === void 0) return [];
+  const takesContext = ctx.startContext.session;
+  if (event.source === "resume" || event.source === "fork") {
+    if (takesContext || !hadState) claimBrief(ctx);
+    return [];
+  }
+  if (!takesContext) return [];
+  releaseBrief(ctx);
+  return briefOnce(ctx);
 };
 var flushPendingContext = (ctx) => {
   const state = readState(ctx.projectRoot, ctx.sessionId);
@@ -7513,7 +7515,8 @@ var sessionStart = (event, ctx) => {
   pruneGateClaims(ctx.projectRoot, now);
   rotateJournal(ctx.projectRoot, now);
   const snapshot3 = takeSnapshot(ctx.projectRoot);
-  const state = readState(ctx.projectRoot, ctx.sessionId) ?? createSessionState(ctx.sessionId, snapshot3);
+  const known = readState(ctx.projectRoot, ctx.sessionId);
+  const state = known ?? createSessionState(ctx.sessionId, snapshot3);
   resetSnapshot(state, snapshot3);
   trackTurn(ctx, state);
   if (event.source !== "compact" && ctx.agent === MAIN_AGENT) state.launchDir = ctx.cwd;
@@ -7528,7 +7531,7 @@ var sessionStart = (event, ctx) => {
   }
   parts.push(...noteOf(ctx, () => cwdWorktreeNote(ctx, state)));
   if (ctx.role !== void 0 && ctx.agent === MAIN_AGENT) parts.push(roleReportContract(ctx.role, reportSchemaFile(ctx.pluginRoot, ctx.role)));
-  parts.push(...briefAtStart(event, ctx, state));
+  parts.push(...briefAtStart(event, ctx, known !== void 0));
   writeState(ctx.projectRoot, state);
   const driftLine = configDriftLine(plan);
   if (driftLine !== void 0) {
@@ -7538,10 +7541,10 @@ var sessionStart = (event, ctx) => {
 };
 var compact = (ctx) => {
   const state = openSession(ctx);
-  if (ctx.startContext?.session === false) forgetBrief(ctx, state);
   resetTold(state, ctx.agent);
   resetGateSkills(ctx.projectRoot, ctx.sessionId, ctx.agent);
   writeState(ctx.projectRoot, state);
+  if (ctx.agent !== MAIN_AGENT || ctx.startContext?.session === false) releaseBrief(ctx);
   return NONE2;
 };
 var isRuleFile = (path2) => RULE_FILES.includes(basename5(path2));
@@ -7557,7 +7560,7 @@ var touch = (event, ctx) => {
       for (const path2 of event.paths) markTold(state, ctx.agent, native.onRead(path2, launchDirOf(ctx, state)));
     }
   }
-  const parts = [...briefOnce(ctx, state), ...rulesFor(ctx, state, event.paths)];
+  const parts = [...briefOnce(ctx), ...rulesFor(ctx, state, event.paths)];
   const outcome = deliverPostTool(ctx, state, parts);
   writeState(ctx.projectRoot, state);
   return outcome;
@@ -7653,7 +7656,7 @@ var postEdit = async (files, ctx) => {
   const findingLines = collapseFindings(toolFindings);
   const worktreeNote = noteOf(ctx, () => cwdWorktreeNote(ctx, state));
   const rules = rulesFor(ctx, state, files.map((file) => absoluteIn(ctx, file)));
-  const outcome = deliverPostTool(ctx, state, [...briefOnce(ctx, state), ...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote]);
+  const outcome = deliverPostTool(ctx, state, [...briefOnce(ctx), ...rules, ...limitLines(findingLines, POST_EDIT_LINE_LIMIT, ctx.pluginRoot), ...worktreeNote]);
   writeState(ctx.projectRoot, state);
   return outcome;
 };
@@ -7692,14 +7695,15 @@ var attributeShellChanges = (ctx, state, before) => {
 var postShell = (event, ctx) => {
   const call = event.isBackground ? void 0 : closeShellCall(ctx.projectRoot, ctx.sessionId, event.callId);
   const paths = event.paths ?? [];
-  if (call === void 0 && paths.length === 0) return NONE2;
+  const brief = briefOnce(ctx);
+  if (call === void 0 && paths.length === 0 && brief.length === 0) return NONE2;
   const state = rulesSession(ctx);
   markReadRules(ctx, state, paths);
   const rules = rulesFor(ctx, state, paths);
   if (call !== void 0) attributeShellChanges(ctx, state, call.snapshot);
   const before = call?.worktrees;
   const worktreeNote = before === void 0 ? [] : noteOf(ctx, () => newWorktreesNote(ctx, state, before));
-  const outcome = deliverPostTool(ctx, state, [...briefOnce(ctx, state), ...rules, ...worktreeNote]);
+  const outcome = deliverPostTool(ctx, state, [...brief, ...rules, ...worktreeNote]);
   writeState(ctx.projectRoot, state);
   return outcome;
 };
@@ -7709,11 +7713,10 @@ var subagentStart = (event, ctx) => {
   journal(ctx, { kind: "subagent-start", tool: "jig", rule: event.agentType, ...prompt2 === void 0 ? {} : { message: prompt2 } });
   const state = openSession(ctx);
   resetTold(state, ctx.agent);
-  forgetBrief(ctx, state);
-  const brief = ctx.startContext?.subagent === true ? briefOnce(ctx, state) : [];
   writeState(ctx.projectRoot, state);
   logToActiveJournal(ctx.projectRoot, agentRow("start", event.agentId, event.agentType, event.details));
-  return contextOf(brief);
+  releaseBrief(ctx);
+  return contextOf(ctx.startContext?.subagent === true ? briefOnce(ctx) : []);
 };
 var checkReport = (ctx, role, reports) => {
   const schemaFile = reportSchemaFile(ctx.pluginRoot, role);

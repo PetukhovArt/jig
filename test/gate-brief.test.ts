@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -107,5 +108,37 @@ describe('every host gets it once per agent, on the first event it reads context
     expect(await briefsIn('grok', [['touch', read], ['compact', {}], ['touch', read], ['touch', read]])).toEqual([1, 0, 1, 0])
     const compacted: Step[] = [['session-start', { source: 'compact' }], ['compact', {}], ['touch', read]]
     expect(await briefsIn('claude', [['session-start', { source: 'startup' }], ...compacted])).toEqual([1, 1, 0, 0])
+    for (const name of ['claude', 'codex']) {
+      const agent = { agent_id: `sub-${name}`, agent_type: 'worker' }
+      const inSubagent: Step[] = [['subagent-start', agent], ['compact', agent], ['touch', { ...agent, ...read }], ['touch', { ...agent, ...read }]]
+      expect(await briefsIn(name, inSubagent), name).toEqual([1, 0, 1, 0])
+    }
+  })
+
+  it('trusts the transcript of a resumed session whose jig state is gone, and briefs one that never had it', async () => {
+    for (const [name, source] of [['claude', 'resume'], ['grok', 'load']] as const) {
+      const gone = { session_id: `gone-${name}` }
+      expect(await briefsIn(name, [['session-start', { ...gone, source }], ['touch', { ...gone, ...read }]]), name).toEqual([0, 0])
+    }
+    expect(await briefsIn('grok', [['user-prompt-submit', { prompt: 'hi' }], ['session-start', { source: 'load' }], ['touch', read]])).toEqual([0, 0, 1])
+  })
+
+  it('comes with a first shell call that names no path, in a project without a config', async () => {
+    const shell: Step = ['post-shell', { tool_name: 'Bash', tool_input: { command: 'date' }, tool_use_id: 't' }]
+    expect(await briefsIn('grok', [shell, shell])).toEqual([1, 0])
+  })
+
+  it('comes once when the first tool calls of an agent end in parallel', async () => {
+    const hook = (): Promise<string> =>
+      new Promise((done, fail) => {
+        const child = spawn(process.execPath, [join(REPO, 'bin', 'jig.mjs'), 'hook', 'touch', '--agent', 'grok'], { env: { ...process.env, JIG_PROJECT_DIR: project, CLAUDE_PLUGIN_ROOT: REPO } })
+        let out = ''
+        child.stdout.on('data', (chunk) => (out += String(chunk)))
+        child.on('error', fail)
+        child.on('close', () => done(out))
+        child.stdin.end(JSON.stringify({ session_id: 'parallel', cwd: project, ...read }))
+      })
+    const outputs = await Promise.all(Array.from({ length: 8 }, hook))
+    expect(outputs.filter((output) => output.includes(HEAD))).toHaveLength(1)
   })
 })

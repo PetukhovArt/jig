@@ -50,7 +50,9 @@ const claimPath = (projectRoot: string, sessionId: string, agent: string, key: s
 
 const skillKey = (skill: GateSkill): string => `atom\n${skill}`
 
-const claimFirst = ({ projectRoot, sessionId, agent }: GateInput, key: string): boolean => {
+type Claimant = Pick<GateInput, 'projectRoot' | 'sessionId' | 'agent'>
+
+const claimFirst = ({ projectRoot, sessionId, agent }: Claimant, key: string): boolean => {
   mkdirSync(sessionDir(projectRoot, sessionId), { recursive: true })
   try {
     writeFileSync(claimPath(projectRoot, sessionId, agent, key), '', { flag: 'wx' })
@@ -145,6 +147,13 @@ const RULE_BRIEFS: Record<JigRuleId, string> = {
 
 export const gateBrief = (config: JigConfig): string =>
   ['jig edit gates:', `- check suppression, denied: ${SUPPRESSION_ADVICE}`, ...JIG_RULE_IDS.filter((rule) => isOn(config, rule)).map((rule) => RULE_BRIEFS[rule])].join('\n')
+
+const BRIEF_KEY = 'brief'
+
+export const claimBrief = (claimant: Claimant): boolean => claimFirst(claimant, BRIEF_KEY)
+
+export const releaseBrief = ({ projectRoot, sessionId, agent }: Claimant): void =>
+  rmSync(claimPath(projectRoot, sessionId, agent, BRIEF_KEY), { force: true })
 
 export const resetGateSkills = (projectRoot: string, sessionId: string, agent: string): void => {
   for (const skill of GATE_SKILLS) {
