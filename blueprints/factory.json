@@ -3,6 +3,7 @@
   "blueprint": 1,
   "name": "jig factory",
   "session": "single",
+  "x-execution": { "profile": "full", "start": "triage" },
   "description": "A ticket the owner hands over goes through triage, plan, implementation, verification and review to a merge request the owner can trust. One coordinator session owns the ticket and delegates each stage to its role subagent. The owner answers the gates and the questions; every other choice a role makes and records with its reason.",
   "states": [
     { "id": "triage", "kind": "work", "description": "Triage decides what the ticket is and where it goes" },
@@ -87,6 +88,14 @@
       "id": "pre-review",
       "state": "pre-review",
       "role": "jig:review-runner",
+      "x-collector": {
+        "field": "verdict",
+        "pass": "clean",
+        "revise": "act-on",
+        "findings": "actOn",
+        "optional": "consider",
+        "independent_of": "implement"
+      },
       "report": "schema/reports/review-runner.schema.json",
       "inputs": ["ticket", "plan", "decisions", "implement", "worktree", "rules"],
       "exits": [

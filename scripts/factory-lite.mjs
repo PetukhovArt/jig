@@ -4,11 +4,12 @@ const full = JSON.parse(readFileSync(new URL('../blueprints/factory.json', impor
 const out = new URL('../blueprints/factory-lite.json', import.meta.url)
 const liteIds = new Set(['spec', 'plan', 'implement', 'pre-review', 'env-ready', 'verify', 'review', 'merge'])
 const liteId = (id) => !liteIds.has(id) ? id : id === 'spec' ? 'lite-plan' : 'lite-' + id
-const liteStage = (id, role, inputs, exits) => ({
+const liteStage = (id, role, inputs, exits, extensions) => ({
   id: liteId(id),
   state: liteId(id === 'plan' ? 'spec' : id),
   role: 'jig:' + role,
   report: 'schema/reports/' + role + '.schema.json',
+  ...extensions,
   inputs,
   exits,
 })
@@ -26,7 +27,13 @@ const stages = [
     ask,
     { when: { field: 'verdict', in: ['act-on'] }, to: 'lite-implement', rounds: 1 },
     { when: { field: 'verdict', in: ['clean'] }, to: 'lite-env-ready' },
-  ]),
+  ], {
+    'x-collector': {
+      ...full.stages.find(({ id }) => id === 'pre-review')['x-collector'],
+      independent_of: 'lite-implement',
+      same_revision: true,
+    },
+  }),
   liteStage('env-ready', 'lite-env-ready', ['ticket', 'lite-plan', 'decisions', 'answers', 'worktree', 'rules'], [
     ask, { to: 'lite-verify' },
   ]),
@@ -37,6 +44,7 @@ const stages = [
 
 const blueprint = {
   ...full,
+  'x-execution': { profile: 'lite', start: 'lite-plan' },
   'x-coordinator': { flow: 'flows/factory-lite.md', blueprint: 'blueprints/factory-lite.json' },
   description: 'Opt-in factory profile: classify narrow tasks first; ask before escalating to a Full run.',
   states: [

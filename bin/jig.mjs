@@ -10821,20 +10821,53 @@ var valuesOf = (schema) => {
   if ("const" in schema) return [String(schema["const"])];
   return void 0;
 };
-var reportField = (schemaFile, path2) => {
+var fieldSchemas = (schemaFile, path2) => {
   let level = branches(loadJson(schemaFile), schemaFile);
   for (const segment of path2.split(".")) {
     level = level.flatMap(({ schema, file }) => {
       const sub = isObject(schema["properties"]) ? schema["properties"][segment] : void 0;
       return isObject(sub) ? branches(sub, file) : [];
     });
-    if (level.length === 0) return { found: false, values: void 0 };
+    if (level.length === 0) break;
   }
+  return level;
+};
+var reportField = (schemaFile, path2) => {
+  const level = fieldSchemas(schemaFile, path2);
+  if (level.length === 0) return { found: false, values: void 0 };
   const lists = level.map(({ schema }) => valuesOf(schema)).filter((list2) => list2 !== void 0);
   const values = lists.reduce((kept, list2) => kept === void 0 ? list2 : kept.filter((value) => list2.includes(value)), void 0);
   return { found: true, values };
 };
 var at = (...parts) => parts.reduce((path2, part) => childPath(path2, part), "$");
+var collectorFields = (collector, schemaFile, location2) => {
+  const problems = [];
+  const names = /* @__PURE__ */ new Set(["status", "questions", "summary", "decisions", "evidence", "notChecked", "head", "base"]);
+  for (const key of ["field", "findings", "optional"]) {
+    const name = collector[key];
+    if (!name.trim() || name.includes(".") || names.has(name)) {
+      problems.push(`${location2}.${key}: expected a distinct, non-reserved report key, got "${name}"`);
+      continue;
+    }
+    names.add(name);
+    const fields = fieldSchemas(schemaFile, name);
+    if (fields.length === 0) {
+      problems.push(`${location2}.${key}: unknown report field "${name}"`);
+    } else if (key !== "field") {
+      const array = fields.some(({ schema }) => schema["type"] === "array");
+      const strings = fields.some(({ schema, file }) => isObject(schema["items"]) && branches(schema["items"], file).some((item) => item.schema["type"] === "string"));
+      if (!array || !strings) problems.push(`${location2}.${key}: expected an array of strings for "${name}"`);
+    }
+  }
+  if (collector.same_revision) {
+    for (const name of ["head", "base"]) {
+      if (!fieldSchemas(schemaFile, name).some(({ schema }) => schema["type"] === "string")) {
+        problems.push(`${location2}.same_revision: expected string "${name}" in the report`);
+      }
+    }
+  }
+  return problems;
+};
 var blueprintProblems = (pluginRoot, file) => {
   const outside = unsupportedKeywords(loadJson(join48(pluginRoot, BLUEPRINT_SCHEMA)));
   if (outside.length > 0) return outside.map((path2) => `${BLUEPRINT_SCHEMA.replaceAll("\\", "/")}: ${path2} is outside the JSON Schema subset jig checks`);
@@ -10857,6 +10890,7 @@ var blueprintProblems = (pluginRoot, file) => {
   };
   duplicates(blueprint.states.map((entry) => entry.id), "states");
   duplicates(blueprint.stages.map((entry) => entry.id), "stages");
+  state(blueprint["x-execution"]?.start, at("x-execution", "start"));
   const schemaOf = /* @__PURE__ */ new Map();
   blueprint.stages.forEach((entry, index) => {
     const path2 = at("stages", index);
@@ -10914,6 +10948,18 @@ var blueprintProblems = (pluginRoot, file) => {
       covered.set(exit.when.field, seen);
     });
     const schemaFile = schemaOf.get(entry.id);
+    const collector = entry["x-collector"];
+    if (collector && schemaFile) {
+      const location2 = at("stages", index, "x-collector");
+      stage(collector.independent_of, location2 + ".independent_of");
+      if (collector.independent_of === entry.id) problems.push(location2 + ".independent_of: expected a different stage");
+      if (collector.pass === collector.revise) problems.push(location2 + ".revise: expected a different value from pass");
+      const { values } = reportField(schemaFile, collector.field);
+      for (const key of ["pass", "revise"]) {
+        if (values && !values.includes(collector[key])) problems.push(`${location2}.${key}: "${collector[key]}" is not a value of ${collector.field}`);
+      }
+      problems.push(...collectorFields(collector, schemaFile, location2));
+    }
     if (otherwise || schemaFile === void 0) return;
     if (!covered.has("status")) covered.set("status", /* @__PURE__ */ new Set());
     for (const [field, seen] of covered) {

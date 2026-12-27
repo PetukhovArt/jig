@@ -3,6 +3,7 @@
   "blueprint": 1,
   "name": "jig factory",
   "session": "single",
+  "x-execution": {"profile":"lite","start":"lite-plan"},
   "description": "Opt-in factory profile: classify narrow tasks first; ask before escalating to a Full run.",
   "states": [
     {"id":"triage","kind":"work","description":"Triage decides what the ticket is and where it goes"},
@@ -94,6 +95,7 @@
       "id": "pre-review",
       "state": "pre-review",
       "role": "jig:review-runner",
+      "x-collector": {"field":"verdict","pass":"clean","revise":"act-on","findings":"actOn","optional":"consider","independent_of":"implement"},
       "report": "schema/reports/review-runner.schema.json",
       "inputs": ["ticket","plan","decisions","implement","worktree","rules"],
       "exits": [
@@ -176,6 +178,7 @@
       "state": "lite-pre-review",
       "role": "jig:lite-reviewer",
       "report": "schema/reports/lite-reviewer.schema.json",
+      "x-collector": {"field":"verdict","pass":"clean","revise":"act-on","findings":"actOn","optional":"consider","independent_of":"lite-implement","same_revision":true},
       "inputs": ["ticket","lite-plan","lite-implement","worktree","rules","answers"],
       "exits": [
         {"when":{"field":"status","in":["issues","blocked","question"]},"ask":true},

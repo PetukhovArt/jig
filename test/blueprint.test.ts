@@ -81,10 +81,54 @@ describe('the factory blueprint a runner compiles', () => {
     })
     expect(blueprintProblems(root, blueprint)).toEqual([])
     edit(blueprint, (json) => {
+      json['x-execution'].start = 'missing'
+      const collector = json.stages.find((stage: { id: string }) => stage.id === 'pre-review')['x-collector']
+      collector.independent_of = 'missing'
+      collector.pass = 'invalid'
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual([
+      expect.stringContaining('unknown state "missing"'),
+      expect.stringContaining('unknown stage "missing"'),
+      expect.stringContaining('.pass: "invalid" is not a value of verdict'),
+    ])
+    edit(blueprint, (json) => {
+      delete json['x-execution']
+      delete json.stages.find((stage: { id: string }) => stage.id === 'pre-review')['x-collector']
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual([])
+    edit(blueprint, (json) => {
       json.unknownTop = true
       json.gates[0].extra = 'nope'
     })
     expect(blueprintProblems(root, blueprint)).toEqual(['$.gates[0].extra: unknown key', '$.unknownTop: unknown key'])
+  })
+
+  it('rejects review collectors that collide with report fields or cannot collect the declared report types', () => {
+    const root = pluginCopy()
+    const blueprint = join(root, FACTORY_BLUEPRINT)
+    for (const optional of ['actOn', 'summary', 'evidence']) {
+      edit(blueprint, (json) => {
+        json.stages.find((stage: { id: string }) => stage.id === 'pre-review')['x-collector'].optional = optional
+      })
+      expect(blueprintProblems(root, blueprint)).toEqual([expect.stringContaining('.optional:')])
+    }
+    edit(blueprint, (json) => {
+      const collector = json.stages.find((stage: { id: string }) => stage.id === 'pre-review')['x-collector']
+      collector.optional = 'consider'
+      collector.same_revision = true
+    })
+    edit(join(root, 'schema', 'reports', 'review-runner.schema.json'), (schema) => {
+      const fields = schema.allOf[1].properties
+      fields.actOn.items.type = 'number'
+      fields.consider = { type: 'string' }
+      fields.head = { type: 'number' }
+    })
+    expect(blueprintProblems(root, blueprint)).toEqual([
+      expect.stringContaining('.findings:'),
+      expect.stringContaining('.optional:'),
+      expect.stringContaining('.same_revision: expected string "head"'),
+      expect.stringContaining('.same_revision: expected string "base"'),
+    ])
   })
 
   it('validates gate.when and rejects a gate declaring both when and skip', () => {

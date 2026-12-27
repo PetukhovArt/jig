@@ -36,6 +36,7 @@ interface Exit {
 
 interface Stage {
   id: string
+  'x-collector'?: { field: string; pass: string; revise: string; findings: string; optional: string; independent_of: string; same_revision?: boolean }
   state?: string
   role: string
   report: string
@@ -45,6 +46,7 @@ interface Stage {
 }
 
 interface Blueprint {
+  'x-execution'?: { start: string }
   states: { id: string; kind: 'work' | 'human' | 'end' }[]
   stages: Stage[]
   gates: { state: string; shows: string[]; approve: string; reject: string; when?: When; skip?: When }[]
@@ -76,21 +78,57 @@ const valuesOf = (schema: Json): string[] | undefined => {
   return undefined
 }
 
-export const reportField = (schemaFile: string, path: string): FieldInfo => {
+const fieldSchemas = (schemaFile: string, path: string) => {
   let level = branches(loadJson(schemaFile), schemaFile)
   for (const segment of path.split('.')) {
     level = level.flatMap(({ schema, file }) => {
       const sub = isObject(schema['properties']) ? schema['properties'][segment] : undefined
       return isObject(sub) ? branches(sub, file) : []
     })
-    if (level.length === 0) return { found: false, values: undefined }
+    if (level.length === 0) break
   }
+  return level
+}
+
+export const reportField = (schemaFile: string, path: string): FieldInfo => {
+  const level = fieldSchemas(schemaFile, path)
+  if (level.length === 0) return { found: false, values: undefined }
   const lists = level.map(({ schema }) => valuesOf(schema)).filter((list): list is string[] => list !== undefined)
   const values = lists.reduce<string[] | undefined>((kept, list) => (kept === undefined ? list : kept.filter((value) => list.includes(value))), undefined)
   return { found: true, values }
 }
 
 const at = (...parts: (string | number)[]): string => parts.reduce<string>((path, part) => childPath(path, part), '$')
+
+const collectorFields = (collector: NonNullable<Stage['x-collector']>, schemaFile: string, location: string): string[] => {
+  const problems: string[] = []
+  const names = new Set(['status', 'questions', 'summary', 'decisions', 'evidence', 'notChecked', 'head', 'base'])
+  for (const key of ['field', 'findings', 'optional'] as const) {
+    const name = collector[key]
+    if (!name.trim() || name.includes('.') || names.has(name)) {
+      problems.push(`${location}.${key}: expected a distinct, non-reserved report key, got "${name}"`)
+      continue
+    }
+    names.add(name)
+    const fields = fieldSchemas(schemaFile, name)
+    if (fields.length === 0) {
+      problems.push(`${location}.${key}: unknown report field "${name}"`)
+    } else if (key !== 'field') {
+      const array = fields.some(({ schema }) => schema['type'] === 'array')
+      const strings = fields.some(({ schema, file }) => isObject(schema['items']) &&
+        branches(schema['items'], file).some((item) => item.schema['type'] === 'string'))
+      if (!array || !strings) problems.push(`${location}.${key}: expected an array of strings for "${name}"`)
+    }
+  }
+  if (collector.same_revision) {
+    for (const name of ['head', 'base']) {
+      if (!fieldSchemas(schemaFile, name).some(({ schema }) => schema['type'] === 'string')) {
+        problems.push(`${location}.same_revision: expected string "${name}" in the report`)
+      }
+    }
+  }
+  return problems
+}
 
 export const blueprintProblems = (pluginRoot: string, file: string): string[] => {
   const outside = unsupportedKeywords(loadJson(join(pluginRoot, BLUEPRINT_SCHEMA)))
@@ -114,6 +152,7 @@ export const blueprintProblems = (pluginRoot: string, file: string): string[] =>
   }
   duplicates(blueprint.states.map((entry) => entry.id), 'states')
   duplicates(blueprint.stages.map((entry) => entry.id), 'stages')
+  state(blueprint['x-execution']?.start, at('x-execution', 'start'))
   const schemaOf = new Map<string, string>()
 
   blueprint.stages.forEach((entry, index) => {
@@ -174,6 +213,18 @@ export const blueprintProblems = (pluginRoot: string, file: string): string[] =>
       covered.set(exit.when.field, seen)
     })
     const schemaFile = schemaOf.get(entry.id)
+    const collector = entry['x-collector']
+    if (collector && schemaFile) {
+      const location = at('stages', index, 'x-collector')
+      stage(collector.independent_of, location + '.independent_of')
+      if (collector.independent_of === entry.id) problems.push(location + '.independent_of: expected a different stage')
+      if (collector.pass === collector.revise) problems.push(location + '.revise: expected a different value from pass')
+      const { values } = reportField(schemaFile, collector.field)
+      for (const key of ['pass', 'revise'] as const) {
+        if (values && !values.includes(collector[key])) problems.push(`${location}.${key}: "${collector[key]}" is not a value of ${collector.field}`)
+      }
+      problems.push(...collectorFields(collector, schemaFile, location))
+    }
     if (otherwise || schemaFile === undefined) return
     if (!covered.has('status')) covered.set('status', new Set())
     for (const [field, seen] of covered) {

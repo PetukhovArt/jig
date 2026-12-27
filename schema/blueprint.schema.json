@@ -16,6 +16,16 @@
       "enum": ["single", "per-stage"],
       "description": "single: one coordinator session per ticket delegates each stage to its role subagent (default); per-stage: a separate top-level session per stage"
     },
+    "x-execution": {
+      "type": "object",
+      "description": "The profile and initial state for runners that execute this version of the graph directly",
+      "required": ["profile", "start"],
+      "additionalProperties": false,
+      "properties": {
+        "profile": { "$ref": "#/$defs/id" },
+        "start": { "$ref": "#/$defs/id" }
+      }
+    },
     "states": {
       "type": "array",
       "minItems": 1,
@@ -44,6 +54,21 @@
         "properties": {
           "id": { "$ref": "#/$defs/id" },
           "state": { "$ref": "#/$defs/id" },
+          "x-collector": {
+            "type": "object",
+            "description": "Report fields and verdict values used to collect independent reviews",
+            "required": ["field", "pass", "revise", "findings", "optional", "independent_of"],
+            "additionalProperties": false,
+            "properties": {
+              "field": { "$ref": "#/$defs/id" },
+              "pass": { "$ref": "#/$defs/id" },
+              "revise": { "$ref": "#/$defs/id" },
+              "findings": { "$ref": "#/$defs/id" },
+              "optional": { "$ref": "#/$defs/id" },
+              "independent_of": { "$ref": "#/$defs/id" },
+              "same_revision": { "type": "boolean" }
+            }
+          },
           "role": { "type": "string", "minLength": 1, "description": "The agent type, jig:<role>; the coordinator invokes it as a subagent inside the ticket's single session (or as a session with JIG_ROLE on hosts without subagents)" },
           "report": { "type": "string", "minLength": 1, "description": "The role's report schema, relative to the blueprint's repository: schema/reports/<role>.schema.json" },
           "description": { "type": "string" },

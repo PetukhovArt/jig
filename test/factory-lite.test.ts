@@ -26,6 +26,11 @@ describe('opt-in factory Lite blueprint', () => {
     expect(blueprintProblems(root, resolve(root, 'blueprints/factory-lite.json'))).toEqual([])
     for (const key of ['stages', 'states', 'gates']) expect(lite[key].slice(0, full[key].length)).toEqual(full[key])
     expect(lite.name).toBe(full.name)
+    expect(full['x-execution']).toEqual({ profile: 'full', start: 'triage' })
+    expect(lite['x-execution']).toEqual({ profile: 'lite', start: 'lite-plan' })
+    const collector = (id: string) => lite.stages.find((stage: { id: string }) => stage.id === id)['x-collector']
+    expect(collector('pre-review').independent_of).toBe('implement')
+    expect(collector('lite-pre-review')).toEqual({ ...collector('pre-review'), independent_of: 'lite-implement', same_revision: true })
     expect(lite.events.find(({ on }: { on: string }) => on === 'ticket.taken').to).toBe('triage')
     expect(lite.events.filter((event: { on: string; in?: string[] }) => event.on === 'ticket.edited' && event.in?.includes('lite-plan')))
       .toEqual([{ on: 'ticket.edited', in: ['lite-plan'], to: 'lite-plan' }])
