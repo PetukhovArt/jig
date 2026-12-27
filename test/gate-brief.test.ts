@@ -1,10 +1,12 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ADAPTERS, resolveAdapter } from '../src/adapters'
-import { handleHook } from '../src/hook/dispatch'
+import { readJournal } from '../src/core/journal'
+import { readState } from '../src/core/state'
+import { dispatch, handleHook, type EventBase, type JigEvent } from '../src/hook/dispatch'
 
 const REPO = resolve(__dirname, '..')
 const HEAD = 'jig edit gates:'
@@ -106,6 +108,9 @@ describe('every host gets it once per agent, on the first event it reads context
 
   it('returns after a compaction once, also where the host starts no session for it', async () => {
     expect(await briefsIn('grok', [['touch', read], ['compact', {}], ['touch', read], ['touch', read]])).toEqual([1, 0, 1, 0])
+    for (const source of ['new', 'clear']) {
+      expect(await briefsIn('grok', [['session-start', { source }], ['touch', read], ['touch', read]]), source).toEqual([0, 1, 0])
+    }
     const compacted: Step[] = [['session-start', { source: 'compact' }], ['compact', {}], ['touch', read]]
     expect(await briefsIn('claude', [['session-start', { source: 'startup' }], ...compacted])).toEqual([1, 1, 0, 0])
     for (const name of ['claude', 'codex']) {
@@ -140,5 +145,75 @@ describe('every host gets it once per agent, on the first event it reads context
       })
     const outputs = await Promise.all(Array.from({ length: 8 }, hook))
     expect(outputs.filter((output) => output.includes(HEAD))).toHaveLength(1)
+  })
+})
+
+describe('a failure of the storage of the brief changes nothing but the brief', () => {
+  const BRIEF_LINE = /^(jig edit gates:|- (check suppression|comment added|new test case))/
+  const claims = (): string => join(project, '.jig', 'cache', 'gates')
+
+  const FAILURES: Record<string, () => void> = {
+    'the claim folder is a file': () => {
+      rmSync(claims(), { recursive: true, force: true })
+      writeFileSync(claims(), '')
+    },
+    'a claim cannot be removed': () => {
+      if (!existsSync(claims())) return
+      for (const session of readdirSync(claims())) {
+        for (const claim of readdirSync(join(claims(), session))) {
+          rmSync(join(claims(), session, claim), { recursive: true })
+          mkdirSync(join(claims(), session, claim, 'held'), { recursive: true })
+        }
+      }
+    },
+  }
+
+  const EVENTS: Record<string, { event: JigEvent; agentId?: string }> = {
+    start: { event: { kind: 'session-start', source: 'startup' } },
+    resume: { event: { kind: 'session-start', source: 'resume' } },
+    clear: { event: { kind: 'session-start', source: 'clear' } },
+    'start after a compaction': { event: { kind: 'session-start', source: 'compact' } },
+    compaction: { event: { kind: 'compact' } },
+    'compaction in a subagent': { event: { kind: 'compact' }, agentId: 'a1' },
+    'subagent start': { event: { kind: 'subagent-start', agentId: 'a1', agentType: 'worker' } },
+    'first tool event': { event: { kind: 'touch', paths: ['other/a.txt'], read: true } },
+  }
+
+  const play = async (startContext: EventBase['startContext'], fail: () => void, { event, agentId }: { event: JigEvent; agentId?: string }) => {
+    rmSync(project, { recursive: true, force: true })
+    mkdirSync(join(project, '.git'), { recursive: true })
+    setRules({})
+    writeFileSync(join(project, '.oxlintrc.json'), '{}')
+    for (const dir of ['pkg', 'other']) {
+      mkdirSync(join(project, dir))
+      writeFileSync(join(project, dir, 'AGENTS.md'), `Rule of ${dir}.\n`)
+    }
+    const send = (step: JigEvent, agent?: string) => {
+      const at = step.kind === 'touch' ? { ...step, paths: step.paths.map((path) => join(project, path)) } : step
+      const base: EventBase = { sessionId: 's', projectRoot: project, cwd: project, role: 'implementer', ...(startContext && { startContext }), ...(agent && { agentId: agent }) }
+      return dispatch(at, base, REPO)
+    }
+    await send({ kind: 'subagent-start', agentId: 'a1', agentType: 'worker' })
+    for (const agent of [undefined, 'a1']) await send({ kind: 'touch', paths: ['pkg/a.txt'], read: true }, agent)
+    fail()
+    const outcome = await send(event, agentId)
+    const later = await send({ kind: 'touch', paths: ['pkg/a.txt'], read: true }, agentId)
+    const lines = outcome.type === 'context' ? outcome.text.split('\n').filter((line) => !BRIEF_LINE.test(line)) : []
+    const { toldRules, toldWorktrees, launchDir, turn } = readState(project, 's') ?? {}
+    const failures = readJournal(project).filter((entry) => entry.kind === 'hook-failure').length
+    return { rest: { lines, toldRules, toldWorktrees, launchDir, turn }, failures, repeated: later.type === 'context' && later.text.includes(HEAD) }
+  }
+
+  const CASES = Object.keys(EVENTS).flatMap((name) => Object.keys(FAILURES).flatMap((failure) => [true, false].map((takes) => ({ name, failure, takes }))))
+
+  it.each(CASES)('$name, $failure, host takes start context: $takes', async ({ name, failure, takes }) => {
+    const step = EVENTS[name]
+    const fail = FAILURES[failure]
+    if (step === undefined || fail === undefined) throw new Error('unknown case')
+    const without = await play(undefined, fail, step)
+    const played = await play({ session: takes, subagent: takes }, fail, step)
+    expect(played.rest).toEqual(without.rest)
+    expect(played.repeated).toBe(false)
+    if (failure === 'the claim folder is a file') expect(played.failures).toBeGreaterThan(without.failures)
   })
 })

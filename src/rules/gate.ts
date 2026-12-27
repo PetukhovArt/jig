@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileSource, type SourceReader } from '../catalog/languages'
 import { JIG_RULE_IDS, type JigConfig, type JigRuleId, type RuleId } from '../core/config'
@@ -150,7 +150,11 @@ export const gateBrief = (config: JigConfig): string =>
 
 const BRIEF_KEY = 'brief'
 
-export const claimBrief = (claimant: Claimant): boolean => claimFirst(claimant, BRIEF_KEY)
+export const claimBrief = (claimant: Claimant): boolean => {
+  if (claimFirst(claimant, BRIEF_KEY)) return true
+  if (existsSync(claimPath(claimant.projectRoot, claimant.sessionId, claimant.agent, BRIEF_KEY))) return false
+  throw new Error('cannot write the claim of the edit gate brief')
+}
 
 export const releaseBrief = ({ projectRoot, sessionId, agent }: Claimant): void =>
   rmSync(claimPath(projectRoot, sessionId, agent, BRIEF_KEY), { force: true })

@@ -84,23 +84,32 @@ const deliverPostTool = (ctx: HookContext, state: SessionState, parts: readonly 
   return NONE
 }
 
-const briefOnce = (ctx: HookContext): string[] =>
+const claimedBrief = (ctx: HookContext): boolean => ctx.startContext !== undefined && attempt(ctx, () => claimBrief(ctx)) === true
+
+const forgetBrief = (ctx: HookContext): void => attempt(ctx, () => releaseBrief(ctx))
+
+const briefText = (ctx: HookContext): string[] =>
   noteOf(ctx, () => {
-    if (ctx.startContext === undefined || !claimBrief(ctx)) return undefined
     const role = ctx.agent === MAIN_AGENT ? roleOfCall(ctx) : jigRoleOf(ctx)
     return role !== undefined && !canRoleEdit(ctx.pluginRoot, role) ? undefined : gateBrief(loadConfig(ctx.projectRoot))
   })
 
-const briefAtStart = (event: EventOf<'session-start'>, ctx: HookContext, hadState: boolean): string[] => {
-  if (ctx.startContext === undefined) return []
-  const takesContext = ctx.startContext.session
-  if (event.source === 'resume' || event.source === 'fork') {
-    if (takesContext || !hadState) claimBrief(ctx)
+const briefOnce = (ctx: HookContext): string[] => (claimedBrief(ctx) ? briefText(ctx) : [])
+
+const briefAtStart = (ctx: HookContext, takesContext: boolean | undefined): string[] => {
+  if (takesContext === undefined) return []
+  if (!takesContext) {
+    forgetBrief(ctx)
     return []
   }
-  if (!takesContext) return []
-  releaseBrief(ctx)
-  return briefOnce(ctx)
+  claimedBrief(ctx)
+  return briefText(ctx)
+}
+
+const briefAtSession = (event: EventOf<'session-start'>, ctx: HookContext, hadState: boolean): string[] => {
+  if (event.source !== 'resume' && event.source !== 'fork') return briefAtStart(ctx, ctx.startContext?.session)
+  if (ctx.startContext?.session === true || !hadState) claimedBrief(ctx)
+  return []
 }
 
 const flushPendingContext = (ctx: HookContext): Outcome => {
@@ -167,14 +176,18 @@ const newWorktreesNote = (ctx: HookContext, state: SessionState, before: readonl
   return tell(ctx, state, missing.map((worktree) => worktree.path), missing)
 }
 
-const noteOf = (ctx: HookContext, note: () => string | undefined): string[] => {
+const attempt = <T>(ctx: HookContext, action: () => T): T | undefined => {
   try {
-    const text = note()
-    return text === undefined ? [] : [text]
+    return action()
   } catch (error) {
     journalFailure(ctx, error)
-    return []
+    return undefined
   }
+}
+
+const noteOf = (ctx: HookContext, note: () => string | undefined): string[] => {
+  const text = attempt(ctx, note)
+  return text === undefined ? [] : [text]
 }
 
 const launchDirOf = (ctx: HookContext, state: SessionState): string => state.launchDir ?? ctx.projectRoot
@@ -214,7 +227,7 @@ const sessionStart = (event: EventOf<'session-start'>, ctx: HookContext): Outcom
   }
   parts.push(...noteOf(ctx, () => cwdWorktreeNote(ctx, state)))
   if (ctx.role !== undefined && ctx.agent === MAIN_AGENT) parts.push(roleReportContract(ctx.role, reportSchemaFile(ctx.pluginRoot, ctx.role)))
-  parts.push(...briefAtStart(event, ctx, known !== undefined))
+  parts.push(...briefAtSession(event, ctx, known !== undefined))
   writeState(ctx.projectRoot, state)
   const driftLine = configDriftLine(plan)
   if (driftLine !== undefined) {
@@ -228,7 +241,7 @@ const compact = (ctx: HookContext): Outcome => {
   resetTold(state, ctx.agent)
   resetGateSkills(ctx.projectRoot, ctx.sessionId, ctx.agent)
   writeState(ctx.projectRoot, state)
-  if (ctx.agent !== MAIN_AGENT || ctx.startContext?.session === false) releaseBrief(ctx)
+  if (ctx.agent !== MAIN_AGENT || ctx.startContext?.session === false) forgetBrief(ctx)
   return NONE
 }
 
@@ -422,8 +435,7 @@ const subagentStart = (event: EventOf<'subagent-start'>, ctx: HookContext): Outc
   resetTold(state, ctx.agent)
   writeState(ctx.projectRoot, state)
   logToActiveJournal(ctx.projectRoot, agentRow('start', event.agentId, event.agentType, event.details))
-  releaseBrief(ctx)
-  return contextOf(ctx.startContext?.subagent === true ? briefOnce(ctx) : [])
+  return contextOf(briefAtStart(ctx, ctx.startContext?.subagent))
 }
 
 const checkReport = (ctx: HookContext, role: string, reports: readonly (string | undefined)[]): Outcome => {
