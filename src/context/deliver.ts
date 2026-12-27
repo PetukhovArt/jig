@@ -1,5 +1,7 @@
+import { createHash as createRuleHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { toSlash } from '../core/paths'
+import { realPath } from '../core/proc'
 import type { SessionState } from '../core/state'
 import { chainFor, pathKey, renderGlossary, renderRules, type Glossary } from './chain'
 
@@ -17,11 +19,23 @@ interface Untold {
 
 const toldSet = (state: SessionState, agent: string): Set<string> => new Set(state.toldRules?.[agent] ?? [])
 
+const ruleKey = (file: string): string => {
+  try {
+    return `content:${createRuleHash('sha256').update(readFileSync(file)).digest('hex')}`
+  } catch {
+    return pathKey(file)
+  }
+}
+
+const saveTold = (state: SessionState, agent: string, told: Set<string>): void => {
+  state.toldRules = { ...state.toldRules, [agent]: [...told] }
+}
+
 export const markTold = (state: SessionState, agent: string, paths: readonly string[]): void => {
   if (paths.length === 0 && state.toldRules?.[agent] !== undefined) return
   const told = toldSet(state, agent)
-  for (const path of paths) told.add(path.startsWith(GLOSSARY_KEY) ? path : pathKey(path))
-  state.toldRules = { ...state.toldRules, [agent]: [...told] }
+  for (const path of paths) told.add(ruleKey(realPath(path)))
+  saveTold(state, agent, told)
 }
 
 export const resetTold = (state: SessionState, agent: string): void => {
@@ -30,15 +44,19 @@ export const resetTold = (state: SessionState, agent: string): void => {
   state.toldRules = rest
 }
 
-const untoldFor = (state: SessionState, agent: string, targets: readonly string[]): Untold => {
-  const told = toldSet(state, agent)
+const untoldFor = (told: Set<string>, targets: readonly string[]): Untold => {
+  const seenPaths = new Set<string>()
   const rules: string[] = []
   const glossaries: Glossary[] = []
   for (const target of targets) {
     const chain = chainFor(target)
     if (chain === undefined) continue
     for (const rule of chain.rules) {
-      const key = pathKey(rule)
+      const file = realPath(rule)
+      const canonical = pathKey(file)
+      if (seenPaths.has(canonical)) continue
+      seenPaths.add(canonical)
+      const key = ruleKey(file)
       if (told.has(key)) continue
       told.add(key)
       rules.push(rule)
@@ -89,9 +107,10 @@ export interface Delivery {
 }
 
 export const deliver = (state: SessionState, agent: string, targets: readonly string[], options: { requireRules?: boolean } = {}): Delivery | undefined => {
-  const { rules, glossaries } = untoldFor(state, agent, targets)
+  const told = toldSet(state, agent)
+  const { rules, glossaries } = untoldFor(told, targets)
   if (rules.length === 0 && (glossaries.length === 0 || options.requireRules === true)) return undefined
   const { inline, byPath } = withinBudget(rules)
-  markTold(state, agent, [...inline, ...glossaries.map((glossary) => GLOSSARY_KEY + pathKey(glossary.path))])
+  saveTold(state, agent, told)
   return { text: render(inline, byPath, glossaries), hasRules: rules.length > 0 }
 }

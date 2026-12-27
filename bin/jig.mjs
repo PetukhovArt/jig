@@ -6633,31 +6633,46 @@ var pruneGateClaims = (projectRoot, now = Date.now(), maxAgeMs = STATE_MAX_AGE_M
 };
 
 // src/context/deliver.ts
+import { createHash as createRuleHash } from "node:crypto";
 import { readFileSync as readFileSync31 } from "node:fs";
 var CONTEXT_BUDGET = 9e3;
 var GLOSSARY_KEY = "glossary:";
 var HEADER2 = "jig: project instructions for the paths you just touched that your harness has not loaded. They bind the code there like CLAUDE.md and AGENTS.md:";
 var toldSet = (state, agent) => new Set(state.toldRules?.[agent] ?? []);
+var ruleKey = (file) => {
+  try {
+    return `content:${createRuleHash("sha256").update(readFileSync31(file)).digest("hex")}`;
+  } catch {
+    return pathKey2(file);
+  }
+};
+var saveTold = (state, agent, told) => {
+  state.toldRules = { ...state.toldRules, [agent]: [...told] };
+};
 var markTold = (state, agent, paths) => {
   if (paths.length === 0 && state.toldRules?.[agent] !== void 0) return;
   const told = toldSet(state, agent);
-  for (const path2 of paths) told.add(path2.startsWith(GLOSSARY_KEY) ? path2 : pathKey2(path2));
-  state.toldRules = { ...state.toldRules, [agent]: [...told] };
+  for (const path2 of paths) told.add(ruleKey(realPath(path2)));
+  saveTold(state, agent, told);
 };
 var resetTold = (state, agent) => {
   if (state.toldRules?.[agent] === void 0) return;
   const { [agent]: _dropped, ...rest } = state.toldRules;
   state.toldRules = rest;
 };
-var untoldFor = (state, agent, targets) => {
-  const told = toldSet(state, agent);
+var untoldFor = (told, targets) => {
+  const seenPaths = /* @__PURE__ */ new Set();
   const rules = [];
   const glossaries = [];
   for (const target of targets) {
     const chain = chainFor(target);
     if (chain === void 0) continue;
     for (const rule of chain.rules) {
-      const key = pathKey2(rule);
+      const file = realPath(rule);
+      const canonical2 = pathKey2(file);
+      if (seenPaths.has(canonical2)) continue;
+      seenPaths.add(canonical2);
+      const key = ruleKey(file);
       if (told.has(key)) continue;
       told.add(key);
       rules.push(rule);
@@ -6698,10 +6713,11 @@ var render = (inline, byPath, glossaries) => [
   ...glossaries.map(renderGlossary)
 ].join("\n\n");
 var deliver = (state, agent, targets, options = {}) => {
-  const { rules, glossaries } = untoldFor(state, agent, targets);
+  const told = toldSet(state, agent);
+  const { rules, glossaries } = untoldFor(told, targets);
   if (rules.length === 0 && (glossaries.length === 0 || options.requireRules === true)) return void 0;
   const { inline, byPath } = withinBudget(rules);
-  markTold(state, agent, [...inline, ...glossaries.map((glossary) => GLOSSARY_KEY + pathKey2(glossary.path))]);
+  saveTold(state, agent, told);
   return { text: render(inline, byPath, glossaries), hasRules: rules.length > 0 };
 };
 
