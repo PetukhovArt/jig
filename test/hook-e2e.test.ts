@@ -114,8 +114,9 @@ describe('hooks through bin/jig.mjs', () => {
   it('says once at session start that the project drifted from its config', () => {
     write('.oxlintrc.json', '{}\n')
     const context: string = JSON.parse(hook('session-start', { hook_event_name: 'SessionStart', source: 'startup' })).hookSpecificOutput.additionalContext
-    expect(context.split('\n')).toHaveLength(1)
-    expect(context).toMatch(/^jig: found oxlint, not in config.*\. Run jig init --update to settle the project config\.$/)
+    const drift = context.split('\n').filter((line) => line.includes('oxlint'))
+    expect(drift).toHaveLength(1)
+    expect(drift[0]).toMatch(/^jig: found oxlint, not in config.*\. Run jig init --update to settle the project config\.$/)
   })
 
   it('answers nothing to a clean edit', () => {

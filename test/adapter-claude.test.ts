@@ -83,7 +83,8 @@ describe('hook input that cannot be read', () => {
   const inputs = ['', 'not json', '[]', 'null', '{"session_id":1}', '{"session_id":"s1","cwd":"."}']
 
   it.each(inputs)('%j gives an empty answer for every hook name', async (raw) => {
-    for (const name of ['pre-edit', 'post-edit', 'session-start', 'unknown']) {
+    const isSession = raw.includes('"s1"')
+    for (const name of ['pre-edit', 'post-edit', 'unknown', ...(isSession ? [] : ['session-start'])]) {
       await expect(handleHook(name, raw, env())).resolves.toBe('')
     }
   })
@@ -148,7 +149,7 @@ describe('pre-edit and subagent-start through the adapter', () => {
       prompt: 'Read /p/agents/finder.md, then hunt in src/a.ts',
     })
 
-    expect(await handleHook('subagent-start', input, env())).toBe('')
+    await handleHook('subagent-start', input, env())
     const record = readJournal(project).find((entry) => entry.kind === 'subagent-start')
     expect(record).toMatchObject({ agent: 'ag-1', rule: 'general-purpose', message: 'Read agent jig:finder, then hunt in src/a.ts' })
   })

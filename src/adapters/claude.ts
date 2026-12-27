@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import { pathsInCommand, pathsInPatch } from '../context/touched'
 import { NATIVE_RULES } from '../context/native'
 import { toProjectPath } from '../core/paths'
-import type { EditPair, EventBase, FileEdit, JigEvent, NativeRules, Outcome, SessionSource } from '../hook/types'
+import type { EditPair, EventBase, FileEdit, JigEvent, NativeRules, Outcome, SessionSource, StartContext } from '../hook/types'
 import type { AgentAdapter } from './adapter'
 import { AGENT_PROJECT_DIRS, JIG_PROJECT_DIR } from './project-dir'
 import { absoluteOf, buildHookParser, forgeCall, isObject, readCurrent, text, type Json, type PathContext } from './shared'
@@ -239,15 +239,16 @@ export const formatOutcome = (kind: JigEvent['kind'], outcome: Outcome): string 
 
 const askAsDeny = (kind: JigEvent['kind'], outcome: Outcome): string => formatOutcome(kind, outcome.type === 'ask' ? { type: 'deny', reason: outcome.reason } : outcome)
 
-const compatible = (name: string, native: NativeRules, projectDirEnvs: readonly string[], format = askAsDeny): AgentAdapter => ({
+const compatible = (name: string, native: NativeRules, projectDirEnvs: readonly string[], startContext: StartContext, format = askAsDeny): AgentAdapter => ({
   name,
   attributesShell: true,
+  startContext,
   native,
   parseHookInput: parserFor(projectDirEnvs),
   formatOutcome: format,
 })
 
-export const claude: AgentAdapter = compatible('claude', NATIVE_RULES.claude, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude], formatOutcome)
-export const codex: AgentAdapter = compatible('codex', NATIVE_RULES.codex, [JIG_PROJECT_DIR])
-export const opencode: AgentAdapter = compatible('opencode', NATIVE_RULES.opencode, [JIG_PROJECT_DIR])
-export const grok: AgentAdapter = compatible('grok', NATIVE_RULES.grok, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude])
+export const claude: AgentAdapter = compatible('claude', NATIVE_RULES.claude, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude], { session: true, subagent: true }, formatOutcome)
+export const codex: AgentAdapter = compatible('codex', NATIVE_RULES.codex, [JIG_PROJECT_DIR], { session: true, subagent: true })
+export const opencode: AgentAdapter = compatible('opencode', NATIVE_RULES.opencode, [JIG_PROJECT_DIR], { session: true, subagent: false })
+export const grok: AgentAdapter = compatible('grok', NATIVE_RULES.grok, [JIG_PROJECT_DIR, AGENT_PROJECT_DIRS.claude], { session: false, subagent: false })

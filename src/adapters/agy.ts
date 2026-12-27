@@ -189,6 +189,7 @@ export const agy: AgentAdapter = {
   name: 'agy',
   attributesShell: true,
   buffersPostToolContext: true,
+  startContext: { session: true, subagent: false },
   native: NATIVE_RULES.agy,
   parseHookInput: parseAgyHookInput,
   formatOutcome: formatAgyOutcome,

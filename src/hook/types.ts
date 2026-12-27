@@ -36,6 +36,11 @@ export interface NativeRules {
   onRead: (file: string, launchDir: string) => string[]
 }
 
+export interface StartContext {
+  session: boolean
+  subagent: boolean
+}
+
 export interface EventBase {
   sessionId: string
   agentId?: string
@@ -43,6 +48,7 @@ export interface EventBase {
   cwd: string
   attributesShell?: boolean
   buffersPostToolContext?: boolean
+  startContext?: StartContext
   role?: string
   agentType?: string
   native?: NativeRules

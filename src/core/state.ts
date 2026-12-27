@@ -29,6 +29,7 @@ export interface SessionState {
   toldWorktrees?: Record<string, string[]>
   toldRules?: Record<string, string[]>
   pendingContext?: Record<string, string[]>
+  briefed?: string[]
   launchDir?: string
 }
 

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileSource, type SourceReader } from '../catalog/languages'
-import type { JigConfig, JigRuleId, RuleId } from '../core/config'
+import { JIG_RULE_IDS, type JigConfig, type JigRuleId, type RuleId } from '../core/config'
 import { parseFrontmatter } from '../core/frontmatter'
 import { jigPaths, toSlash } from '../core/paths'
 import { STATE_MAX_AGE_MS } from '../core/state'
@@ -78,18 +78,22 @@ const where = (file: string, comment: AddedComment): string =>
 
 const fileLineOf = (comment: AddedComment): { line?: number } => (comment.lineIn === 'file' ? { line: comment.line } : {})
 
+const SUPPRESSION_ADVICE = 'Fix the cause instead; only a human adds suppressions.'
+
 const suppressionHits = (file: string, comments: readonly AddedComment[]): GateHit[] =>
   comments.flatMap((comment) => {
     const directive = findSuppression(comment.text)
     if (directive === undefined) return []
-    const message = `jig/comments: "${directive}" at ${where(file, comment)} silences a check. Fix the cause instead; only a human adds suppressions.`
+    const message = `jig/comments: "${directive}" at ${where(file, comment)} silences a check. ${SUPPRESSION_ADVICE}`
     return [{ rule: 'jig/comments', ...fileLineOf(comment), message }]
   })
 
 const MAX_KEY_LENGTH = 80
 
+const REASON_PLACE = 'put the reason into a name, a type, the structure or the commit message'
+
 const COMMENT_ADVICE =
-  'Remove it and put the reason into a name, a type, the structure or the commit message; removing a comment or part of its text passes, config files are not checked, and a comment that must exist (license header, tool directive) is added by a human, or the project turns the gate off with "rules": { "jig/comments": "off" } in .jig/config.jsonc.'
+  `Remove it and ${REASON_PLACE}; removing a comment or part of its text passes, config files are not checked, and a comment that must exist (license header, tool directive) is added by a human, or the project turns the gate off with "rules": { "jig/comments": "off" } in .jig/config.jsonc.`
 
 const shortKey = (key: string): string => (key.length > MAX_KEY_LENGTH ? `${key.slice(0, MAX_KEY_LENGTH)}...` : key)
 
@@ -133,6 +137,14 @@ export const gateEdit = (input: GateInput): GateVerdict => {
   const texts = [...suppressions.map((hit) => hit.message), ...sections.map((section) => section.text)]
   return { reason: texts.join('\n\n'), hits }
 }
+
+const RULE_BRIEFS: Record<JigRuleId, string> = {
+  'jig/comments': `- comment added or reworded in code (doc comments too), denied: ${REASON_PLACE}.`,
+  'jig/tests': `- new test case, denied once: ${TEST_REMINDER}`,
+}
+
+export const gateBrief = (config: JigConfig): string =>
+  ['jig edit gates:', `- check suppression, denied: ${SUPPRESSION_ADVICE}`, ...JIG_RULE_IDS.filter((rule) => isOn(config, rule)).map((rule) => RULE_BRIEFS[rule])].join('\n')
 
 export const resetGateSkills = (projectRoot: string, sessionId: string, agent: string): void => {
   for (const skill of GATE_SKILLS) {

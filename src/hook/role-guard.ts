@@ -1,3 +1,19 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseFrontmatter } from '../core/frontmatter'
+
+const EDIT_TOOL = /edit|write/i
+
+export const canRoleEdit = (pluginRoot: string, role: string): boolean => {
+  if (!/^[\w-]+$/.test(role)) return true
+  try {
+    const tools = parseFrontmatter(readFileSync(join(pluginRoot, 'agents', `${role}.md`), 'utf8'))?.data['tools']
+    return !Array.isArray(tools) || tools.some((tool) => EDIT_TOOL.test(tool))
+  } catch {
+    return true
+  }
+}
+
 const HIDDEN_SCENARIOS = /jig:hidden-scenarios|\bHID-\d+\b/
 
 export const isImplementer = (role: string | undefined): boolean => role === 'implementer' || role === 'lite-implementer'
