@@ -113,7 +113,13 @@ const collectorFields = (collector: NonNullable<Stage['x-collector']>, schemaFil
     const fields = fieldSchemas(schemaFile, name)
     if (fields.length === 0) {
       problems.push(`${location}.${key}: unknown report field "${name}"`)
-    } else if (key !== 'field') {
+    } else if (key === 'field') {
+      const string = fields.some(({ schema }) => schema['type'] === 'string' ||
+        (Array.isArray(schema['enum']) && schema['enum'].every((value) => typeof value === 'string')))
+      if (!string || fields.some(({ schema }) => 'type' in schema && schema['type'] !== 'string')) {
+        problems.push(`${location}.field: expected string "${name}" in the report`)
+      }
+    } else {
       const array = fields.some(({ schema }) => schema['type'] === 'array')
       const strings = fields.some(({ schema, file }) => isObject(schema['items']) &&
         branches(schema['items'], file).some((item) => item.schema['type'] === 'string'))

@@ -119,11 +119,13 @@ describe('the factory blueprint a runner compiles', () => {
     })
     edit(join(root, 'schema', 'reports', 'review-runner.schema.json'), (schema) => {
       const fields = schema.allOf[1].properties
+      fields.verdict = { type: 'number' }
       fields.actOn.items.type = 'number'
       fields.consider = { type: 'string' }
       fields.head = { type: 'number' }
     })
     expect(blueprintProblems(root, blueprint)).toEqual([
+      expect.stringContaining('.field: expected string "verdict"'),
       expect.stringContaining('.findings:'),
       expect.stringContaining('.optional:'),
       expect.stringContaining('.same_revision: expected string "head"'),
