@@ -27,9 +27,49 @@ describe('resolveTiers', () => {
     config.tiers.custom = { pro: ['gpt-6.3-astra'] }
     expect(() => tierResolver('custom', config)('high', true)).toThrow('Review excludes Max')
   })
-  it('replaces the built-in default per tier key, not per agent', () => {
+  it('keeps native aliases in their own tiers', () => {
+    vi.stubEnv('MODEL_CATALOG_CONFIG', userConfigFile('{}'))
     const tiers = resolveTiers('claude', { tiers: { claude: { fast: ['sonnet'] } }, prices: {} })
-    expect(tiers).toEqual({ max: ['fable'], pro: ['opus'], balanced: ['sonnet'], fast: ['sonnet'] })
+    expect(tiers).toEqual({ max: ['fable'], pro: ['opus'], balanced: ['sonnet'], fast: ['haiku'] })
+  })
+
+  it('recovers the current models when legacy pins are missing or belong to another tier', () => {
+    const inventory = ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'].map(id => ({ id }))
+    vi.stubEnv('MODEL_CATALOG_CONFIG', userConfigFile(JSON.stringify({ inventories: { codex: inventory } })))
+    const { config } = loadUserConfig({ JIG_USER_CONFIG: userConfigFile(JSON.stringify({
+      tiers: { codex: { deep: ['gpt-6-luna', 'gpt-5.6-terra'], standard: ['gpt-5.6-terra'], fast: ['gpt-6-luna'] } },
+    })) })
+    const resolve = tierResolver('codex', config)
+    for (const effort of ['low', 'medium', 'high']) {
+      expect(resolve(effort, true)).toEqual({ pro: ['gpt-6.2-sol'], balanced: ['gpt-6.1-terra'], fast: ['gpt-6-luna'] })
+    }
+  })
+
+  it('honors pin order within a custom inventory and falls back at unsupported efforts', () => {
+    const inventory = [
+      { id: 'vendor/a', tier: 'pro', efforts: ['medium'] },
+      { id: 'vendor/b', tier: 'pro', efforts: ['medium'] },
+      { id: 'vendor/c', tier: 'pro' },
+      { id: 'vendor/d', tier: 'fast' },
+    ]
+    vi.stubEnv('MODEL_CATALOG_CONFIG', userConfigFile(JSON.stringify({ inventories: { other: inventory } })))
+    const resolve = tierResolver('other', { tiers: { other: { pro: ['vendor/d', 'vendor/a', 'vendor/b'] } }, prices: {} })
+    expect(resolve('medium', true)?.pro).toEqual(['vendor/a', 'vendor/b'])
+    expect(resolve('high', true)?.pro).toEqual(['vendor/c'])
+  })
+
+  it('excludes Carbon and orchestrators and recognizes the host families across providers', () => {
+    const inventory = ['gemini-4-carbon-high', 'gemini-helium-high', 'claude-sonnet-5-5-high', 'gemini-pro-orchestrator-neon-high'] as const
+    vi.stubEnv('MODEL_CATALOG_CONFIG', userConfigFile(JSON.stringify({ inventories: { agy: inventory.map(id => ({ id })) } })))
+    const resolve = tierResolver('agy', { tiers: { agy: { max: [inventory[0]] } }, prices: {} })
+    expect(resolve('high')).toEqual({ balanced: [inventory[2]], fast: [inventory[1]] })
+    expect(resolve('high', true)).toEqual(resolve('high'))
+  })
+
+  it('keeps Grok Heavy out of review on any host', () => {
+    const inventory = ['grok-4-heavy', 'grok-4', 'grok-4-fast'].map(id => ({ id }))
+    vi.stubEnv('MODEL_CATALOG_CONFIG', userConfigFile(JSON.stringify({ inventories: { other: inventory } })))
+    expect(tierResolver('other', { tiers: {}, prices: {} })('medium', true)).toEqual({ pro: ['grok-4'], fast: ['grok-4-fast'] })
   })
 })
 

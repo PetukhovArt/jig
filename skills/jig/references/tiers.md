@@ -9,4 +9,4 @@ Use `node "<root>/bin/jig.mjs" tiers --effort medium` with the role's actual eff
 
 The host comes from `--agent`, JIG_AGENT or environment detection. Codex and Antigravity use their model lists, Claude uses native aliases. An unavailable CLI falls back to the bundled catalog. A missing tier requires an explicit compatible host choice. Never silently upgrade to Max. OpenCode uses jig-pro, jig-balanced and jig-fast during review.
 
-The user file `~/.jig/config.jsonc` pins ordered model IDs per host under tiers. Older deep and standard keys map to pro and balanced. The review plan chooses the second model from the verify list, then Balanced for Pro verification.
+The user file `~/.jig/config.jsonc` orders models within a tier. Older deep and standard keys map to pro and balanced. If no pin matches the tier and effort, jig uses the host catalog for that tier. Carbon and orchestrators are excluded. The review plan chooses the second model from the verify list, then Balanced for Pro verification.

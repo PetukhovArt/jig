@@ -73,10 +73,19 @@
   },
   "carbon": {
     "host": "agy",
-    "tier": "balanced",
+    "tier": "max",
+    "disabled": true,
     "id": "gemini-4-carbon",
     "input": 4,
     "output": 20,
+    "vision": true
+  },
+  "helium": {
+    "host": "agy",
+    "tier": "fast",
+    "id": "gemini-helium",
+    "input": 1.5,
+    "output": 7.5,
     "vision": true
   },
   "hydrogen": {

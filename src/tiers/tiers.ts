@@ -165,14 +165,17 @@ export const tierResolver = (agent: string, userConfig: UserConfig) => {
     const pins = userConfig.tiers[agent]
     for (const tier of TIERS) {
       if (review && tier === 'max') continue
-      const model = select(tier, effort)
-      const list = pins?.[tier] ?? (model ? [model] : [])
+      const list = pins?.[tier] ?? []
       for (const id of list) {
         if (review && (pins?.max?.includes(id) || select.isMax(id))) {
           throw new Error('Review excludes Max: ' + id + ' is mapped to ' + tier)
         }
       }
-      const compatible = list.filter(id => select.supports(id, effort))
+      const compatible = list.filter(id => select.supports(id, effort, tier))
+      if (!compatible.length) {
+        const model = select(tier, effort)
+        if (model && !(review && pins?.max?.includes(model))) compatible.push(model)
+      }
       if (compatible.length) map[tier] = compatible
     }
     return Object.keys(map).length ? map : undefined

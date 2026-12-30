@@ -4536,10 +4536,19 @@ var families_default = {
   },
   carbon: {
     host: "agy",
-    tier: "balanced",
+    tier: "max",
+    disabled: true,
     id: "gemini-4-carbon",
     input: 4,
     output: 20,
+    vision: true
+  },
+  helium: {
+    host: "agy",
+    tier: "fast",
+    id: "gemini-helium",
+    input: 1.5,
+    output: 7.5,
     vision: true
   },
   hydrogen: {
@@ -4567,7 +4576,7 @@ function discover2(host) {
   if (host === "agy") {
     return execFileSync("agy", ["models"], options).split(/\r?\n/).flatMap((line) => {
       const id = line.trim().split(/\s+/)[0];
-      return /^gemini-[\d.]+-[a-z]+-(low|medium|high|xhigh)$/.test(id) ? [{ id }] : [];
+      return /-(low|medium|high|xhigh)$/.test(id) ? [{ id }] : [];
     });
   }
 }
@@ -4578,41 +4587,53 @@ function catalog(host, inventory, overrides) {
     overrides = config.overrides?.[host] ?? {};
     inventory ??= config.inventories?.[host];
   }
+  let offline = false;
   if (inventory === void 0) {
     try {
       inventory = discover2(host);
     } catch {
+      offline = true;
       process.stderr.write("Model discovery unavailable for " + host + ", using the bundled snapshot.\n");
     }
   }
   if (inventory != null && (!Array.isArray(inventory) || inventory.some((m) => !m || typeof m.id !== "string" || !m.id.trim()))) {
     throw Error("Expected an inventory of model IDs for " + host);
   }
-  const isMax = (id) => overrides.max === id || overrides.max && overrides.max === familyOf(id) || inventory?.some((m) => m.id === id && m.tier === "max") || families_default[familyOf(id)]?.tier === "max";
+  function tierOf(model) {
+    const key = familyOf(model.id);
+    const family = families_default[key];
+    const words = model.id.toLowerCase().split(/[^a-z0-9]+/);
+    if (family?.disabled || words.includes("orchestrator")) return null;
+    if (model.tier === "max" || overrides.max === model.id || key && overrides.max === key) return "max";
+    if (family) return family.tier;
+    if (words.includes("grok")) return words.includes("heavy") ? "max" : words.includes("fast") ? "fast" : "pro";
+    return model.tier;
+  }
+  const snapshot3 = (effort) => Object.values(families_default).filter((f) => f.host === host).map((f) => ({
+    id: f.id + (host === "agy" ? "-" + effort : "")
+  }));
+  const isMax = (id) => tierOf(inventory?.find((m) => m.id === id) ?? { id }) === "max";
+  const available = (m, effort) => (host !== "agy" || m.id.endsWith("-" + effort)) && (!m.efforts || m.efforts.includes(effort));
   function select(tier, effort, vision = false) {
     const choice = overrides[tier];
-    const key = choice ? familyOf(choice) : Object.keys(families_default).find((k) => families_default[k].host === host && families_default[k].tier === tier);
-    const family = families_default[key];
-    const pin = choice && choice !== key ? choice : void 0;
-    const fallback = pin || family && family.id + (family.host === "agy" ? "-" + effort : "");
-    const candidates2 = inventory ?? (fallback ? [{ id: fallback }] : []);
+    const pin = choice && choice !== familyOf(choice) ? choice : void 0;
+    const candidates2 = inventory ?? snapshot3(effort);
+    if (!inventory && !offline && pin) candidates2.unshift({ id: pin });
+    const preferred = (m) => Boolean(choice && (pin ? m.id === pin : familyOf(m.id) === choice));
     const matches = candidates2.filter((m) => {
-      if (pin) {
-        if (m.id !== pin) return false;
-      } else {
-        if (m.stable === false || m.stable !== true && /(?:^|[-./_])(preview|beta|legacy|experimental|orchestrator|canary)(?:$|[-./_])/i.test(m.id)) return false;
-        const classified = m.tier ?? families_default[familyOf(m.id)]?.tier;
-        if (choice ? familyOf(m.id) !== key : classified !== tier) return false;
-      }
-      if (host === "agy" && !m.id.endsWith("-" + effort)) return false;
-      if (tier !== "max" && isMax(m.id)) return false;
-      return (!vision || (m.vision ?? families_default[familyOf(m.id)]?.vision)) && (!m.efforts || m.efforts.includes(effort));
+      const classified = tierOf(m);
+      if (classified !== tier && !(classified === void 0 && m.id === pin)) return false;
+      if (m.id !== pin && (m.stable === false || m.stable !== true && /(?:^|[-./_])(preview|beta|legacy|experimental|canary)(?:$|[-./_])/i.test(m.id))) return false;
+      return available(m, effort) && (!vision || (m.vision ?? families_default[familyOf(m.id)]?.vision));
     });
-    return matches.sort((a, b) => Number(!!b.recommended) - Number(!!a.recommended) || b.id.localeCompare(a.id, "en", { numeric: true }))[0]?.id;
+    return matches.sort((a, b) => Number(preferred(b)) - Number(preferred(a)) || Number(!!b.recommended) - Number(!!a.recommended) || b.id.localeCompare(a.id, "en", { numeric: true }))[0]?.id;
   }
-  function supports(id, effort) {
-    if (!inventory) return true;
-    return inventory.some((m) => m.id === id && (!m.efforts || m.efforts.includes(effort)) && (host !== "agy" || id.endsWith("-" + effort)));
+  function supports(id, effort, tier) {
+    const models = inventory ?? (offline ? snapshot3(effort) : void 0);
+    const model = models ? models.find((m) => m.id === id) : { id };
+    if (!model || !available(model, effort)) return false;
+    const classified = tierOf(model);
+    return classified === void 0 || classified === tier;
   }
   return Object.assign(select, { isMax, supports });
 }
@@ -4741,14 +4762,17 @@ var tierResolver = (agent, userConfig) => {
     const pins = userConfig.tiers[agent];
     for (const tier of TIERS) {
       if (review && tier === "max") continue;
-      const model = select(tier, effort);
-      const list2 = pins?.[tier] ?? (model ? [model] : []);
+      const list2 = pins?.[tier] ?? [];
       for (const id of list2) {
         if (review && (pins?.max?.includes(id) || select.isMax(id))) {
           throw new Error("Review excludes Max: " + id + " is mapped to " + tier);
         }
       }
-      const compatible2 = list2.filter((id) => select.supports(id, effort));
+      const compatible2 = list2.filter((id) => select.supports(id, effort, tier));
+      if (!compatible2.length) {
+        const model = select(tier, effort);
+        if (model && !(review && pins?.max?.includes(model))) compatible2.push(model);
+      }
       if (compatible2.length) map[tier] = compatible2;
     }
     return Object.keys(map).length ? map : void 0;
