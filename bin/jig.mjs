@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // package.json
-var version = "0.10.0";
+var version = "0.11.0";
 
 // src/adapters/install.ts
 import { existsSync as existsSync3, mkdirSync as mkdirSync3, readFileSync as readFileSync3, rmSync as rmSync2, writeFileSync as writeFileSync3 } from "node:fs";

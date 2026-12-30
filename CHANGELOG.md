@@ -1,5 +1,89 @@
 # jig
 
+## 0.11.0
+
+### Minor Changes
+
+- [`aeef1c9`](https://github.com/PetukhovArt/jig/commit/aeef1c9b2d7b2b2f9117d7115c261134cd587bb5) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Deliver one offline task acceptance page with annotated captures, changed interface wording, copyable Mermaid diagrams and a tree of changed files.
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `jig task-status` shows the current run's agent tree with responsibilities, timing and host-reported model and effort when available.
+
+- [`a75d9c5`](https://github.com/PetukhovArt/jig/commit/a75d9c5182834ff9aeb45a40e2ecfbe0a0175737) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - The process adapter gains an optional author side: `author-queue` marks your merge requests the team returned (`jig mr status`), and `jig mr handback <iid>` sends one back for review the team's way and counts the rounds; mr-watching hands back after a pass that addressed every thread, asks the person after the third round, and with `reviewCycle.declineReplies: "draft"` keeps decline and defer replies as drafts ([#55](https://github.com/PetukhovArt/jig/issues/55))
+
+- [`2019007`](https://github.com/PetukhovArt/jig/commit/201900799f2faf6890ca0065d832f3a3f7a5ae47) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Module design weighs where files go: a sketched shape names its files and imports, fitted to the project's architecture tool (`architecture.context` in the config, asked through `jig architecture context <file>...`); the referee judges depth, locality, seam placement and fit with the architecture rules; the chosen shape is built as a skeleton that passes `jig check edit` before any logic; the planner runs the design for a module or architecture depth task and the card shows the chosen and the rejected shapes ([#63](https://github.com/PetukhovArt/jig/issues/63))
+
+- [`079a8d8`](https://github.com/PetukhovArt/jig/commit/079a8d8ab9e8946d60e0bffd313d039b50d014ee) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Sessions and subagents on every supported host are told which edit gates are on in the project (suppressions, comments, new tests) up front, instead of learning them from a denial. A host that takes no context at a start gets the brief with its first event that does.
+
+- [`ac735a7`](https://github.com/PetukhovArt/jig/commit/ac735a747be355efd61ab069bfd048229bf04f8f) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - jig owns the factory blueprint format, `schema/blueprint.schema.json`, and ships its factory in it, `blueprints/factory.json`: states, the role and report field behind each move, human gates and events. `jig blueprint check [file]` validates a blueprint against the schema and the roles, and names each problem by its JSON path ([#66](https://github.com/PetukhovArt/jig/issues/66)).
+
+- [`c74fc52`](https://github.com/PetukhovArt/jig/commit/c74fc525b3cafaec5965ceb592a3bb48021743c1) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Declare the starting state and independent review contract in the Full and Lite factory blueprints so runners can read both from the installed graph.
+
+- [`bae9a0d`](https://github.com/PetukhovArt/jig/commit/bae9a0d845192970ba4a262b895d337aca163ce5) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Allow `x-*` extension fields and conditional `gates[].when` predicates in `schema/blueprint.schema.json` and `jig blueprint check`; add pinned `startingRepoRefs` and multi-harness `configurations` matrix runs to `evals/roles.mjs`; add declarative post-run scorers (`schema/scorer.schema.json`) and `jig score` (`check`, `sample`, `note`) feeding failing evaluations into `jig:learning-triage`.
+
+- [`f0aa52e`](https://github.com/PetukhovArt/jig/commit/f0aa52eaf43e99229edc284e6579690b2e02fa47) Thanks [@dot](https://github.com/dot)! - Add an opt-in Lite factory path for narrow tasks, with one independent pre-review, Full escalation before editing, and unchanged live evidence requirements.
+
+- [#74](https://github.com/PetukhovArt/jig/pull/74) [`2d8e624`](https://github.com/PetukhovArt/jig/commit/2d8e6242ec35ce09bfc2ef533f8156b5f8eb9e9c) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Add pinned replay controls for factory evaluations and separate behavior evidence from visual review. Carry project environment requirements to verification and reject a mock for a required real DEV check.
+
+- [`e312af7`](https://github.com/PetukhovArt/jig/commit/e312af76c18d5b0cb31f20a4787a75c961fcd9d2) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - The `jig:fixer` report carries the merge request (`mr`: forge, project, iid) and, per thread, the `reply` to post and whether it is a `draft` waiting for the person, so a runner can send, edit or return a decline or defer reply ([#55](https://github.com/PetukhovArt/jig/issues/55)).
+
+- [`ddfbffd`](https://github.com/PetukhovArt/jig/commit/ddfbffda8cbff7aefff01b7dc752b2b1bbe67ca9) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Agent `jig:examiner` writes hidden scenarios `HID-<n>` the implementer never sees; the verifier checks them with the visible ones, reports them apart, and turns a hidden scenario the spec does not back into a question instead of a failure ([#65](https://github.com/PetukhovArt/jig/issues/65))
+
+- [`b892281`](https://github.com/PetukhovArt/jig/commit/b8922810cdd62d21d0a248b7fbfd6709592cd2be) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Agent `jig:learning-triage` sorts one improvement note into an exit: drop, strengthen a rule, knowledge, a rule, a task to write a check, a standards change, a harness issue draft or a tooling fix. Only drop and strengthen go ahead without the owner, and the hook denies the role commits, pushes and posts ([#64](https://github.com/PetukhovArt/jig/issues/64)).
+
+- [`72cefbf`](https://github.com/PetukhovArt/jig/commit/72cefbf538e58b6acd82fb459be30c5d9e888912) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `jig pre-mr --json` lists `evidence` (the verifier, UI and break-it proofs bound to the current files) and puts each item the verifier could not prove in `notChecked` with its reason; the merge request description takes both from it, with a Not checked block first ([#59](https://github.com/PetukhovArt/jig/issues/59))
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Explore UI proof offline in English or Russian. Group warnings, switch captures and compare only explicitly matched references with compatible dimensions.
+
+- [`6272e31`](https://github.com/PetukhovArt/jig/commit/6272e317f5045ff9f5ec48e275b707b4191fe792) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Project rules in `.jig/rules/*.md` (id, kind, paths, why, evidence), team or personal: `jig policy <kind> --for <files>` returns the ones that apply for a role's brief, with conflicts as questions; `jig rules sync` writes them for Claude Code, Cursor and `AGENTS.md`; `jig doctor` warns about a rule whose evidence is gone, and review reads the rules that match the change ([#61](https://github.com/PetukhovArt/jig/issues/61))
+
+- [`65d7fae`](https://github.com/PetukhovArt/jig/commit/65d7faec0d48633d9382077c625fe32400f1f2c5) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `/jig-review-cycle !<n>` (or `#<n>`, or a merge request URL as the first argument) runs the full pass for that one merge request: review, post, resolve and verdict; `jig review-cycle queue --mr <ref>` narrows the queue and prints `NOT-WAITING` when the merge request does not wait on you ([#56](https://github.com/PetukhovArt/jig/issues/56))
+
+- [`a522f74`](https://github.com/PetukhovArt/jig/commit/a522f7470ffb111b2535dfb18ab36d0050b04f1b) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `jig pre-mr risk` records a risk rating on five axes, and `jig pre-mr` shows it raised to a floor from the `risk` section of the config (sensitive paths, shared code, size); the implementer reports it and the merge request description carries it ([#60](https://github.com/PetukhovArt/jig/issues/60))
+
+- [`93e3128`](https://github.com/PetukhovArt/jig/commit/93e3128aa62638498e4a67f3ae1c436c05064917) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Factory role evals: `evals/roles/` holds labelled cases per target (triage exit, self-grill questions, verifier seeded bugs), `node evals/roles.mjs run <target>` scores a role against them, and `npm run check` fails when a role changed since its baseline, scores below its bar, or a case leaks a tracker key or a private name ([#69](https://github.com/PetukhovArt/jig/issues/69))
+
+- [`bb72cbb`](https://github.com/PetukhovArt/jig/commit/bb72cbb524ee793c5abec7c8b35477099e078848) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Resolve model families per host and effort. Review uses Pro, Balanced and Fast, excludes Max and accepts legacy tier keys.
+
+- [`aae7a96`](https://github.com/PetukhovArt/jig/commit/aae7a963c807e9af8fcbf6aede4365793fce04ac) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `slots.stand` turns slots into shared stands held by a lease: `jig slot acquire` takes a free one or refuses at once naming the holder and the lease end, `jig slot release` ends the lease, an idle stand stops, and a stand may run on an SSH host with its ports forwarded back ([#57](https://github.com/PetukhovArt/jig/issues/57))
+
+- [`deb522c`](https://github.com/PetukhovArt/jig/commit/deb522cdc19eac8ee206123b2b1389f8ca305546) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Agent `jig:splitter` splits a task that triage sent to `split` into tickets with skill `to-tickets` in a role mode: vertical slices in dependency order with acceptance, blockers and a mark for the factory or a person, reported as JSON for the runner to create; `to-tickets` is now model-invocable ([#68](https://github.com/PetukhovArt/jig/issues/68))
+
+- [`5e2520c`](https://github.com/PetukhovArt/jig/commit/5e2520c0018fc5b61923f2c1cfdac05ed5b2b267) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `reviewCycle.process` gives a GitLab team a built-in process adapter without a script: issue statuses in Jira (review, returned, ready) or merge request labels, the author side included; handback moves the issue or the labels and sets the configured reviewers, and a status the config names but Jira lacks fails at start ([#70](https://github.com/PetukhovArt/jig/issues/70))
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Record a reason per added test and carry it into local pre-merge review. Distinguish later additions to the same file from retries.
+
+### Patch Changes
+
+- [`61fabce`](https://github.com/PetukhovArt/jig/commit/61fabce005ffaf9e5aa9ce1d72ed8edb435a124a) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Keep model preferences within their catalog tier. Recover the current model when a pinned ID disappears or lacks the requested effort. Recognize Helium and Grok variants and exclude Carbon and orchestrators.
+
+- [`92796fa`](https://github.com/PetukhovArt/jig/commit/92796fa5584b31ec004632725e70bb6e26295aa7) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `/jig` routes an epic to `feature/custom-flow`: the coordinator writes no code, logs contradictions and design departures, checks done against a source the delegates do not write, gives each file one owner, sends fix rounds to a fresh delegate and reports unmet criteria as implementation defects or platform limits.
+
+- [`58a877d`](https://github.com/PetukhovArt/jig/commit/58a877df15e67c03da1ed2773a3a9f36a018dd2a) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - The fixer fixes a review thread only when a user or a caller meets its defect in production. It declines a dev-only case, or one that no user reaches, and gives that reason.
+
+- [`c7c0647`](https://github.com/PetukhovArt/jig/commit/c7c064707748893624dbff2fc936edf7130befd0) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Show acceptance diagrams at their full height and make the changed-file tree easier to scan in both themes.
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Guard pull and merge request creation after failed verification. The agent must rerun the check successfully or leave the exception to a person.
+
+- [`8f2cfc1`](https://github.com/PetukhovArt/jig/commit/8f2cfc1df88d2e702c86dd2877b99963ad83b99e) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `jig mr handback <iid> --json` prints `configured`, `lines`, `round` and `maxRounds`, so a runner reads a missing handback op without parsing text ([#55](https://github.com/PetukhovArt/jig/issues/55)).
+
+- [#77](https://github.com/PetukhovArt/jig/pull/77) [`626c6fb`](https://github.com/PetukhovArt/jig/commit/626c6fb15cdd4cdc6d3ed04ff1539df47014b783) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `mr-watching` makes `jig mr handback` its own step, also when the user's checklist leaves it out, and treats a nonzero exit as a failure to report. The process adapter contract says what `handback !<iid>` means (the tracker refs that request names) and that an adapter with `handback` answers `author-queue` too.
+
+- [`aa26e7a`](https://github.com/PetukhovArt/jig/commit/aa26e7ac9fb8f085be4a286232f43179ef6deec8) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Declare tools for every role. Antigravity now installs explicit tool lists, including file edits and shell commands for the implementer. Workers report missing capabilities as blocked.
+
+- [`fa6b1a7`](https://github.com/PetukhovArt/jig/commit/fa6b1a78c54701c2d87ae50e033523c952bf6938) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Run the Lite factory planner on the Pro tier with high effort.
+
+- [`3980477`](https://github.com/PetukhovArt/jig/commit/3980477e2dd3a0fb222d74562ee871a93de08feb) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Run the local Lite factory reviewer with high effort.
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `jig ui mockup` skips Vue directive expressions and technical markup attributes when finding new and duplicate labels. It still checks literal text in bound props.
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Require measurable, independently observed outcomes in acceptance scenarios, trace competing writes and choose reasoning effort within host and user limits.
+
+- [`5a7e5d9`](https://github.com/PetukhovArt/jig/commit/5a7e5d983f35aed98ba02d0e9abd40bc853d587d) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - A session started with `JIG_ROLE` gets its report contract at start (the common fields and its role's schema), so a role run as a top-level session passes the report check on its first answer ([#54](https://github.com/PetukhovArt/jig/issues/54))
+
+- [`bf2aa93`](https://github.com/PetukhovArt/jig/commit/bf2aa938f5a82b0770d7bc5a178381b27de279b6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - `jig pre-mr verdict --report <file>` records the verifier's own JSON rows. Ambiguous text receipts can no longer hide a failed check behind a passing one, and long reports keep every item.
+
+- [`cfb06eb`](https://github.com/PetukhovArt/jig/commit/cfb06eb0e8d114827e090ab94b415ba5676113e6) Thanks [@PetukhovArt](https://github.com/PetukhovArt)! - Preserve the Git index time when checking evidence so a fast edit of the same size is included in the verification snapshot.
+
 ## 0.10.0
 
 ### Minor Changes
